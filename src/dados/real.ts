@@ -111,15 +111,30 @@ async function urlsAssinadas(bucket: string, caminhos: string[]): Promise<{ urls
 }
 
 /** Chama a Edge Function painel-ia com o JWT de quem está logado. */
+// Falha passageira do servidor (função da IA não subiu a tempo — BOOT_ERROR —, 502/503/504 ou rede caiu): tenta de
+// novo sozinho, até 2 vezes, antes de mostrar erro.
+const ESPERAS_IA_MS = [1500, 4000];
+
 async function painelIa(corpo: Record<string, unknown>) {
   const { data } = await sb().auth.getSession();
   const jwt = data.session?.access_token;
   if (!jwt) throw new ErroDados('Sessão expirada. Entre de novo.');
-  const r = await fetch(`${SUPABASE_URL}/functions/v1/painel-ia`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${jwt}` },
-    body: JSON.stringify(corpo),
-  });
+  let r: Response | null = null;
+  for (let tentativa = 0; ; tentativa++) {
+    try {
+      r = await fetch(`${SUPABASE_URL}/functions/v1/painel-ia`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${jwt}` },
+        body: JSON.stringify(corpo),
+      });
+    } catch (e) {
+      if (tentativa >= ESPERAS_IA_MS.length) throw new ErroDados('Sem conexão com a IA agora. Tente de novo.');
+      await new Promise((ok) => setTimeout(ok, ESPERAS_IA_MS[tentativa]));
+      continue;
+    }
+    if (![502, 503, 504].includes(r.status) || tentativa >= ESPERAS_IA_MS.length) break;
+    await new Promise((ok) => setTimeout(ok, ESPERAS_IA_MS[tentativa]));
+  }
   let j: unknown = null;
   try {
     j = await r.json();

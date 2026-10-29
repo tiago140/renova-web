@@ -150,6 +150,8 @@ LADO_MAX_PX = 700        # lado maior da foto com 3 colunas (~58 mm): nítido im
 QUALIDADE = 68
 
 RODAPE = "Renova Vistorias · Rua Miranda Azevedo, 304 - Centro · Sorocaba/SP · suporte@renovavistoria.com.br"
+RODAPE_EMPRESA = "Renova Vistorias · Rua Miranda Azevedo, 304 - Centro · Sorocaba/SP"
+RODAPE_EMAIL = "suporte@renovavistoria.com.br"   # linha própria no rodapé do PDF (numa linha só ele era cortado)
 ASSETS = Path(__file__).parent / "assets"
 BANNER = ASSETS / "banner_renova.jpg"
 CABECALHO_CLARO = ASSETS / "cabecalho_renova_claro.png"   # cabeçalho claro (29/10/2026), LAUDO_CAPA=cabecalho_claro
@@ -435,11 +437,37 @@ def _agrupar(fotos):
 
 
 def _quadro_foto(c, x, y, w, h, raio):
-    """Contorno fino cinza em volta da caixa da foto: todas as fotos no mesmo quadro, inteiras (sem recorte)."""
+    """Quadro da foto: mesmo tamanho para todas (foto inteira, sem recorte), agora SEM linha — invisível (pedido do
+    Tiago, 29/10/2026). Mantida para o caso de voltar o contorno."""
+    return
+
+
+def marca_dagua_data(c, ix, iy, w, h, texto, tam=6.4):
+    """Data e hora da foto em branco sobre a própria foto, no canto inferior direito (marca d'água, estilo carimbo de
+    câmera), sobre uma tarja escura translúcida: aparece em foto clara e escura. Foto estreita: ano com 2 dígitos."""
+    texto = str(texto or "").strip()
+    if not texto or w < 8 * mm or h < 6 * mm:
+        return
+    pad = 0.9 * mm
+    caber = lambda t, z: c.stringWidth(t, SANS_B, z) + 2 * pad <= w - 1.6 * mm
+    while tam > 4.4 and not caber(texto, tam):
+        tam -= 0.2
+    if not caber(texto, tam):
+        texto = re.sub(r"(\d{2}/\d{2}/)\d{2}(\d{2})", r"\1\2", texto)
+        if not caber(texto, tam):
+            return
+    tw = c.stringWidth(texto, SANS_B, tam)
+    alt = tam * 1.5
+    x1 = ix + w - 0.8 * mm
+    y0 = iy + 0.8 * mm
     c.saveState()
-    c.setStrokeColor(LINHA)
-    c.setLineWidth(0.5)
-    c.roundRect(x, y, w, h, raio, stroke=1, fill=0)
+    c.setFillColor(colors.black)
+    c.setFillAlpha(0.42)
+    c.roundRect(x1 - tw - 2 * pad, y0, tw + 2 * pad, alt, 0.7 * mm, stroke=0, fill=1)
+    c.setFillAlpha(1)
+    c.setFillColor(colors.white)
+    c.setFont(SANS_B, tam)
+    c.drawRightString(x1 - pad, y0 + (alt - tam * 0.7) / 2, texto)
     c.restoreState()
 
 
@@ -493,11 +521,11 @@ class LinhaDeFotos(Flowable):
             ix, iy = fx + (fw - w) / 2, fy + (fh - h) / 2
             if dados:
                 c.drawImage(ImageReader(BytesIO(dados)), ix, iy, w, h)
+                marca_dagua_data(c, ix, iy, w, h, f.data_hora)
             else:
                 c.setFont(SANS_I, 6.5)
                 c.setFillColor(CINZA)
                 c.drawCentredString(fx + fw / 2, fy + fh / 2, "foto indisponível")
-            _quadro_foto(c, fx, fy, fw, fh, 1.2 * mm)
             # selo de repetidas (pequeno, no canto)
             if iguais:
                 selo = f"+{_num(iguais)} {'igual' if iguais == 1 else 'iguais'}"
@@ -509,15 +537,10 @@ class LinhaDeFotos(Flowable):
                 c.setFont(SANS_X, 5.6)
                 c.setFillColor(ESCURO)
                 c.drawCentredString(ix + w - sw / 2 - 1 * mm, iy + h - 3.1 * mm, selo)
-            # legenda: #0001 · SAÍDA · 1.2 Paredes ............ data
+            # legenda: #0001 · SAÍDA · 1.2 Paredes (a data e a hora vão sobre a foto, em branco)
             yb = y0 + 1.7 * mm
             xl = x + 0.4 * mm
             fim = x + self.larg - 0.4 * mm
-            if f.data_hora:
-                c.setFont(SANS, 5.9)
-                c.setFillColor(CINZA)
-                c.drawRightString(fim, yb, f.data_hora)
-                fim -= c.stringWidth(f.data_hora, SANS, 5.9) + 1.5 * mm
             if seq:
                 num = f"#{seq:04d}"
                 c.setFont(MONO_B, 6.2)
@@ -1183,7 +1206,10 @@ def _canvas_numerado(codigo, estat, rotulo="Laudo"):
             else:
                 self.setFont(SANS, 7)
                 self.setFillColor(CINZA)
-                self.drawString(MARGEM, 6.8 * mm, _cortar(self, RODAPE, larg_txt, SANS, 7))
+                self.drawString(MARGEM, 6.8 * mm, _cortar(self, RODAPE_EMPRESA, larg_txt, SANS, 7))
+                self.setFont(SANS_B, 7)
+                self.setFillColor(TEXTO)
+                self.drawString(MARGEM, 3.6 * mm, RODAPE_EMAIL)
             self.setFont(MONO_B, 7)
             self.setFillColor(ESCURO)
             self.drawRightString(A4[0] - MARGEM, 6.8 * mm, pag)
@@ -1891,17 +1917,34 @@ def _consideracoes_iniciais(laudo, dias, txt=None):
     cuidados = laudo.get("cuidados")
     cuidados = CUIDADOS_PADRAO if cuidados is None else cuidados
     if cuidados:
-        titulo_cuidados = Paragraph("CUIDE COMO SE FOSSE SEU!", estilo_subtitulo)
-        cel = [Paragraph(f"<b>{r}:</b> {t}", estilo_cuidado) for r, t in cuidados]
+        # Em destaque (pedido do Tiago, 29/10/2026): quadro azul bem claro com filete azul à esquerda, título e
+        # rótulos ("Aquecedor:", "Banheiros:"…) em negrito na cor de destaque (azul Renova ou a da imobiliária).
+        cor = TEMA.destaque
+        hexa = "#" + cor.hexval()[2:]
+        titulo_cuidados = Paragraph(
+            f'<font color="{hexa}">CUIDE COMO SE FOSSE SEU!</font>',
+            ParagraphStyle("cui_t", parent=estilo_subtitulo, fontName=SANS_X, fontSize=11.5, leading=15,
+                           textColor=cor, spaceBefore=0, spaceAfter=0))
+        cel = [Paragraph(f'<font name="{SANS_X}" color="{hexa}">{r}:</font> {t}', estilo_cuidado)
+               for r, t in cuidados]
         if len(cel) % 2:
             cel.append("")
-        meia = (LARGURA_UTIL - 6 * mm) / 2
+        borda = 5 * mm
+        meia = (LARGURA_UTIL - 2 * borda - 1.5 * mm) / 2
         t = Table([cel[i:i + 2] for i in range(0, len(cel), 2)], colWidths=[meia, meia], spaceBefore=0)
-        estilo = [("VALIGN", (0, 0), (-1, -1), "TOP"),
-                  ("LEFTPADDING", (0, 0), (-1, -1), 3 * mm), ("RIGHTPADDING", (0, 0), (-1, -1), 3 * mm),
-                  ("TOPPADDING", (0, 0), (-1, -1), 0.6 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 2.2 * mm)]
-        t.setStyle(TableStyle(estilo))
-        story.append(KeepTogether([titulo_cuidados, t]))   # título nunca sozinho no pé da página
+        t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
+                               ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (0, -1), 4 * mm),
+                               ("RIGHTPADDING", (1, 0), (1, -1), 0),
+                               ("TOPPADDING", (0, 0), (-1, -1), 0.6 * mm),
+                               ("BOTTOMPADDING", (0, 0), (-1, -1), 2.2 * mm)]))
+        quadro = Table([[titulo_cuidados], [t]], colWidths=[LARGURA_UTIL])
+        quadro.setStyle(TableStyle([
+            ("BACKGROUND", (0, 0), (-1, -1), _clarear(cor, 0.93)),
+            ("LINEBEFORE", (0, 0), (0, -1), 3, cor),
+            ("LEFTPADDING", (0, 0), (-1, -1), borda), ("RIGHTPADDING", (0, 0), (-1, -1), borda),
+            ("TOPPADDING", (0, 0), (0, 0), 3.6 * mm), ("BOTTOMPADDING", (0, 0), (0, 0), 2.4 * mm),
+            ("TOPPADDING", (0, 1), (0, 1), 0), ("BOTTOMPADDING", (0, 1), (0, 1), 1.6 * mm)]))
+        story += [Spacer(1, 2.5 * mm), KeepTogether([quadro])]
         if any(r.lower().startswith("tela") for r, _ in cuidados):
             story += [Spacer(1, 1.5 * mm), Paragraph(laudo.get("aviso_telas") or TELAS_PADRAO, estilo_corrido)]
     return story
@@ -1983,7 +2026,7 @@ class FotosMini(Flowable):
                 w, h = iw * esc, ih * esc
                 ix, iy = fx + (fw - w) / 2, fy + (fh - h) / 2
                 c.drawImage(ImageReader(BytesIO(dados)), ix, iy, w, h)
-                _quadro_foto(c, fx, fy, fw, fh, 1 * mm)
+                marca_dagua_data(c, ix, iy, w, h, getattr(f, "data_hora", ""), tam=5.4)
             else:
                 c.saveState()
                 c.setStrokeColor(LARANJA)

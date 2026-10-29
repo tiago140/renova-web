@@ -90,8 +90,10 @@ export function LaudoWeb({ laudo }: { laudo: LaudoWebDados }) {
         )}
         {!!laudo.cuidados?.length && (
           <>
-            <div className="lw-subtitulo">CUIDE COMO SE FOSSE SEU!</div>
-            <div className="lw-cuidados">{laudo.cuidados.map(([r, t]) => <div key={r}><b>{r}:</b> {t}</div>)}</div>
+            <section className="lw-cuide" aria-label="Cuide como se fosse seu">
+              <div className="lw-cuide-tit">CUIDE COMO SE FOSSE SEU!</div>
+              <div className="lw-cuidados">{laudo.cuidados.map(([r, t]) => <div key={r}><b>{r}:</b> {t}</div>)}</div>
+            </section>
             {laudo.aviso_telas && <p className="lw-corrido" style={{ marginTop: 10 }}>{laudo.aviso_telas}</p>}
           </>
         )}
@@ -414,16 +416,46 @@ function Galeria({ laudo, abrir }: { laudo: LaudoWebDados; abrir: AbrirFotos }) 
           <figure key={`${f.id}-${k}`}>
             <button type="button" onClick={() => abrir(g.fotos, k)} aria-label={`Abrir ${f.video ? 'vídeo' : 'foto'} ${f.item} ${f.nome}`}>
               <div className={`lw-img${f.video ? ' lw-video' : ''}`}>
-                {f.video ? (
-                  <>{f.url && <video src={`${f.url}#t=0.5`} preload="metadata" muted playsInline />}<span className="lw-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 5v14l11-7z" fill="currentColor" /></svg></span></>
-                ) : <img src={f.mini || f.url!} alt="" loading="lazy" onError={(e) => { if (f.url && e.currentTarget.src !== f.url) e.currentTarget.src = f.url; }} />}
+                <MidiaDaFoto f={f} />
               </div>
             </button>
-            <figcaption><b>{f.item ? `${f.item} - ` : ''}{(f.nome || '').toUpperCase()}</b><span>{f.video ? 'VÍDEO · ' : ''}{(f.rotulo || tipo)} · {f.data_hora}</span></figcaption>
+            <figcaption><b>{f.item ? `${f.item} - ` : ''}{(f.nome || '').toUpperCase()}</b><span>{f.video ? 'VÍDEO · ' : ''}{(f.rotulo || tipo)}</span></figcaption>
           </figure>
         ))}
       </div>
     </div>
+  );
+}
+
+/** Foto (ou vídeo) inteira no quadro 4:3, sem cortar, com a data e a hora em branco SOBRE a imagem (marca d'água),
+ *  no canto inferior direito da área real da foto — o carimbo acompanha a borda da foto, não a do quadro (foto em pé
+ *  deixa faixas dos lados; deitada, em cima e embaixo). */
+function MidiaDaFoto({ f, pequena }: { f: FotoWeb; pequena?: boolean }) {
+  const [prop, setProp] = useState<number | null>(null);
+  const medir = (w: number, h: number) => { if (w > 0 && h > 0) setProp(w / h); };
+  let midia: ReactNode;
+  if (f.video) {
+    midia = (
+      <>
+        {f.url ? <video src={`${f.url}#t=0.5`} preload="metadata" muted playsInline onLoadedMetadata={(e) => medir(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} /> : <span className="indisp">vídeo indisponível</span>}
+        <span className="lw-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 5v14l11-7z" fill="currentColor" /></svg></span>
+      </>
+    );
+  } else if (f.mini || f.url) {
+    midia = <img src={f.mini || f.url!} alt="" loading="lazy" onLoad={(e) => medir(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} onError={(e) => { if (f.url && e.currentTarget.src !== f.url) e.currentTarget.src = f.url; }} />;
+  } else {
+    return <span className="indisp">{pequena ? 'indisponível' : 'foto indisponível'}</span>;
+  }
+  const Q = 4 / 3;
+  let dx = 0, dy = 0;
+  if (prop) { if (prop > Q) dy = (100 - (Q / prop) * 100) / 2; else dx = (100 - (prop / Q) * 100) / 2; }
+  return (
+    <>
+      {midia}
+      {f.data_hora && (
+        <span className={`lw-carimbo${pequena ? ' p' : ''}`} style={{ right: `calc(${dx.toFixed(2)}% + ${pequena ? 4 : 6}px)`, bottom: `calc(${dy.toFixed(2)}% + ${pequena ? 3 : 5}px)`, opacity: prop ? 1 : 0 }}>{f.data_hora}</span>
+      )}
+    </>
   );
 }
 
@@ -441,18 +473,12 @@ function GradeFotos({ fotos, ambiente, tipo, abrir, inicioAnteriores }: { fotos:
           <figure key={`${f.id}-${k}`} className="lw-foto" style={{ margin: 0 }} data-anterior={inicioAnteriores !== undefined && k >= inicioAnteriores ? '' : undefined}>
             <button type="button" onClick={() => abrir(fotos, k)} aria-label={`Abrir ${f.video ? 'vídeo' : 'foto'} ${f.seq ? `#${String(f.seq).padStart(4, '0')} ` : ''}${f.nome}`}>
               <div className={`lw-img${f.video ? ' lw-video' : ''}`}>
-                {f.video ? (
-                  <>
-                    {f.url ? <video src={`${f.url}#t=0.5`} preload="metadata" muted playsInline /> : <span className="indisp">vídeo indisponível</span>}
-                    <span className="lw-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 5v14l11-7z" fill="currentColor" /></svg></span>
-                  </>
-                ) : f.mini || f.url ? <img src={f.mini || f.url!} alt="" loading="lazy" onError={(e) => { if (f.url && e.currentTarget.src !== f.url) e.currentTarget.src = f.url; }} /> : <span className="indisp">foto indisponível</span>}
+                <MidiaDaFoto f={f} />
                 {f.iguais > 0 && <span className="lw-iguais">+{f.iguais} {f.iguais === 1 ? 'igual' : 'iguais'}</span>}
               </div>
             </button>
             <figcaption className="lw-leg">
               <span className="l">{f.seq ? <span className="lw-seqleg">#{String(f.seq).padStart(4, '0')}</span> : null}{f.video ? <span className="lw-seqleg">VÍDEO</span> : null}<b>{rot}</b> {f.item ? `${f.item} ` : ''}{f.nome || ambiente}</span>
-              <span className="d">{f.data_hora}</span>
             </figcaption>
           </figure>
         );
@@ -471,7 +497,7 @@ function GradeMini({ fotos, abrir }: { fotos: FotoWeb[]; abrir: AbrirFotos }) {
           ) : (
             <button type="button" onClick={() => abrir(fotos, k)} aria-label={`Abrir foto ${f.legenda ?? ''}`}>
               <div className="lw-img">
-                {f.mini || f.url ? <img src={f.mini || f.url!} alt="" /> : <span className="indisp">indisponível</span>}
+                <MidiaDaFoto f={f} pequena />
               </div>
             </button>
           )}

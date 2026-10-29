@@ -171,8 +171,13 @@
 .lw-corrido { text-align: justify; margin: 0 0 9px; font-size: 15px; line-height: 1.6; }
 .lw-sub { margin-left: 30px; }
 .lw-subtitulo { font-weight: 600; color: var(--escuro); font-size: 14.5px; margin: 12px 0 8px; }
+/* "Cuide como se fosse seu!" em destaque: quadro azul bem claro, filete azul, título e rótulos em negrito azul */
+.lw-cuide { margin: 16px 0 12px; padding: 14px 18px 12px; border-left: 4px solid var(--azul); border-radius: 0 6px 6px 0;
+  background: color-mix(in srgb, var(--azul) 7%, #fff); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.lw-cuide-tit { font-weight: 700; color: var(--azul); font-size: 15.5px; letter-spacing: .02em; margin-bottom: 9px; }
 .lw-cuidados { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 22px; font-size: 13px; line-height: 1.45; }
 .lw-cuidados div { padding-left: 0; }
+.lw-cuidados b { color: var(--azul); font-weight: 700; }
 .lw-nota { font-style: italic; color: var(--texto); font-size: 12.5px; margin: 8px 0; }
 
 /* barra do ambiente */
@@ -188,11 +193,17 @@
 .lw-foto { background: #fff; padding: 0; min-width: 0; }
 .lw-foto button { all: unset; display: block; width: 100%; cursor: zoom-in; }
 .lw-foto button:focus-visible { outline: 2px solid var(--azul); outline-offset: 2px; }
-.lw-img { position: relative; aspect-ratio: 4 / 3; background: var(--fundo-foto); border: 1px solid var(--linha, #D4D7DC); border-radius: 4px; display: grid; place-items: center; overflow: hidden; }
+.lw-img { position: relative; aspect-ratio: 4 / 3; background: var(--fundo-foto); border: 0; border-radius: 4px; display: grid; place-items: center; overflow: hidden; }
 .lw-foto button { cursor: zoom-in; }
 /* foto inteira (em pé ou deitada) dentro do quadro 4:3: a imagem ocupa o quadro todo, sem cortar (em grade com
    place-items, height:100% virava "auto" e a foto em pé saía cortada embaixo, na tela e no Imprimir) */
 .lw-img img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+/* data e hora sobre a foto (marca d'água, estilo carimbo de câmera): branco sobre tarja escura translúcida, aparece
+   em foto clara e escura */
+.lw-carimbo { position: absolute; z-index: 1; pointer-events: none; color: #fff; font-family: var(--sans); font-weight: 600;
+  font-size: 10.5px; line-height: 1; white-space: nowrap; background: rgba(0, 0, 0, .42); border-radius: 3px; padding: 3px 5px;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; transition: opacity .15s; }
+.lw-carimbo.p { font-size: 8px; padding: 2px 3px; }
 .lw-img .indisp { font-style: italic; color: var(--cinza); font-size: 11px; }
 .lw-seq { position: absolute; left: 6px; top: 6px; background: rgba(33, 34, 38, .82); color: #fff; font-family: var(--mono); font-weight: 700; font-size: 10px; border-radius: 3px; padding: 1px 5px; }
 .lw-iguais { position: absolute; right: 6px; top: 6px; background: #fff; color: var(--escuro); border: 1px solid var(--linha); font-weight: 600; font-size: 10.5px; border-radius: 999px; padding: 1px 8px; }

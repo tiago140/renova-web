@@ -322,7 +322,7 @@ export function Visualizador({ fotos, inicio, aoFechar }: { fotos: FotoVer[]; in
         onPointerUp={onUp}
         onPointerCancel={onUp}
         onDoubleClick={(e) => { if (f.video) return; if (esc > 1) zerar(); else zoom(2.5, e.clientX, e.clientY); }}
-        onClick={(e) => { if (e.target === e.currentTarget && esc === 1) aoFechar(); }}
+        // clique fora da foto NÃO fecha (fechava sem querer ao clicar do lado); fecha pelo X ou Esc
       >
         {f.video ? (
           <video src={f.url} controls autoPlay />

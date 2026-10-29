@@ -7,6 +7,9 @@ import { mensagemErro } from '../util';
 
 const PARALELO = 3;
 const JA_EM_ANDAMENTO = /em[_ ]andamento|já está revisando/i;
+/** A revisão fechou no meio (alguém liberou): o resto da fila para, sem virar uma lista de erros. */
+const FORA_DE_REVISAO = /não está aberta|fora_de_revisao/i;
+export const MSG_LIBERADA_NO_MEIO = 'A vistoria foi liberada enquanto a IA revisava; os itens que faltavam não foram revisados.';
 
 export interface ProgressoIa {
   rodando: boolean;
@@ -45,8 +48,15 @@ export function useRevisaoIa(vistoriaId: string, aoAvancar: () => void) {
         if (item === null) await dados.iaRevisarGeral(vistoriaId);
         else await dados.iaRevisarItem(vistoriaId, item, forcar);
       } catch (e) {
-        // Mesmo item já em revisão por outra pessoa/aba (o servidor recusa a duplicata): pula sem aviso de erro.
-        if (!JA_EM_ANDAMENTO.test(mensagemErro(e))) erros.push({ item_id: item, erro: mensagemErro(e) });
+        const msg = mensagemErro(e);
+        if (FORA_DE_REVISAO.test(msg)) {
+          // liberada no meio da revisão: para tudo e avisa uma vez
+          parar.current = true;
+          if (!erros.some((x) => x.erro === MSG_LIBERADA_NO_MEIO)) erros.push({ item_id: item, erro: MSG_LIBERADA_NO_MEIO });
+        } else if (!JA_EM_ANDAMENTO.test(msg)) {
+          // Mesmo item já em revisão por outra pessoa/aba (o servidor recusa a duplicata): pula sem aviso de erro.
+          erros.push({ item_id: item, erro: msg });
+        }
       }
       feitos++;
       desdeRecarga++;

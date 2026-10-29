@@ -79,7 +79,8 @@ export default function Revisao() {
           <button className="btn" disabled title="O laudo só pode ser impresso depois de liberado"><Icone nome="cadeado" />Laudo para imprimir</button>
         )}
         {conta.gestor && revisao.situacao === 'em_revisao' && (
-          <button className="btn btn-ok" onClick={() => setLiberar(true)}><Icone nome="ok" />Liberar</button>
+          <button className="btn btn-ok" disabled={ia.progresso.rodando} title={ia.progresso.rodando ? 'A IA ainda está revisando: espere terminar (ou pause) para liberar' : undefined}
+            onClick={() => setLiberar(true)}><Icone nome="ok" />{ia.progresso.rodando ? 'IA revisando…' : 'Liberar'}</button>
         )}
         {conta.gestor && liberada && <AcoesSituacao id={id} situacao={revisao.situacao} recarregar={r.recarregar} />}
       </Topo>
