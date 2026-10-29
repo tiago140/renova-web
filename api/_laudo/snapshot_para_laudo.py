@@ -56,7 +56,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 11   # 11: fotos inteiras na web, tabela de reparos com LOCAL, chaves sem conflito com o ambiente "Chaves", medidor "não informado" discreto; 10: cabeçalho no estilo da vistoria de referência (logo, menu, tipo e código no topo); 9: cabeçalho claro (nova cara) na 1ª página; 8: cartão Contestação no fim, antes das assinaturas; 7: cartões "Fotos e vídeos" e "Contestação" com ícone e QR na 1ª página, opção sem sugestão de reparos; 6: fotos inteiras em quadro uniforme, QR da visualização externa leva à galeria, vídeos na web; 5: folha final ASSINATURAS (partes do contrato); 4: visual clean (Poppins, faixa menor, faxinas agrupadas), sem revisor; 2: white-label, cor do tipo, imobiliária no cartão; 3: título sem "LAUDO DE", garantia
+VERSAO_CONVERSOR = 12   # 12: distância da conclusão sai do laudo (só interna); 11: fotos inteiras na web, tabela de reparos com LOCAL, chaves sem conflito com o ambiente "Chaves", medidor "não informado" discreto; 10: cabeçalho no estilo da vistoria de referência (logo, menu, tipo e código no topo); 9: cabeçalho claro (nova cara) na 1ª página; 8: cartão Contestação no fim, antes das assinaturas; 7: cartões "Fotos e vídeos" e "Contestação" com ícone e QR na 1ª página, opção sem sugestão de reparos; 6: fotos inteiras em quadro uniforme, QR da visualização externa leva à galeria, vídeos na web; 5: folha final ASSINATURAS (partes do contrato); 4: visual clean (Poppins, faixa menor, faxinas agrupadas), sem revisor; 2: white-label, cor do tipo, imobiliária no cartão; 3: título sem "LAUDO DE", garantia
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
 ROTULOS = {"entrada": "Entrada", "saida": "Saída", "constatacao": "Constatação", "revistoria": "Revistoria"}
@@ -470,8 +470,9 @@ def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_r
         "vistoria_id": e["id"],
         "gerado_em": agora.isoformat(),
     }
-    if dist not in (None, "", 0):
-        base["concluida_fora_do_local"] = {"distancia_m": dist}
+    # Distância da conclusão até o endereço: só interna (painel → Operação: tempos e mapa). Pedido do Tiago
+    # (29/10/2026): não vai ao laudo, nem no PDF nem na web. `dist` fica de fora de propósito.
+    del dist
     base["personalizacao"] = PL.mesclar(personalizacao, imob_nome=base["solicitante"])
 
     if tipo in ("saida", "revistoria"):
