@@ -122,7 +122,8 @@ export default function Revisao() {
           <Indice ambientes={laudo.ambientes} achados={rc.achados} />
           <div className="pilha" style={{ gap: 14, minWidth: 0 }}>
             {conta.gestor && <EquipeDaVistoria vistoriaId={id} aoJuntar={r.recarregar} />}
-            {conta.gestor && <CartaoIa rc={rc} progresso={ia.progresso} pendentes={pendentes} aoRodar={() => ia.rodar(pendentes)} aoPausar={ia.pausar} />}
+            {conta.gestor && <CartaoIa rc={rc} progresso={ia.progresso} pendentes={pendentes} aoRodar={() => ia.rodar(pendentes)} aoPausar={ia.pausar}
+              aoRevisarDeNovo={() => ia.rodar(itensDoLaudo(rc.laudo).map((i) => i.id), true)} recarregar={r.recarregar} />}
             {laudo.fotosFaltando > 0 && (
               <div className="aviso"><Icone nome="foto" /><span>{laudo.fotosFaltando} de {laudo.totalFotos} fotos ainda não chegaram do celular do vistoriador.</span></div>
             )}
@@ -355,7 +356,7 @@ function irPara(itemId: string) {
   setTimeout(() => el.classList.remove('piscar'), 1600);
 }
 
-function CartaoIa({ rc, progresso, pendentes, aoRodar, aoPausar }: { rc: RevisaoCompleta; progresso: ProgressoIa; pendentes: (string | null)[]; aoRodar: () => void; aoPausar: () => void }) {
+function CartaoIa({ rc, progresso, pendentes, aoRodar, aoPausar, aoRevisarDeNovo, recarregar }: { rc: RevisaoCompleta; progresso: ProgressoIa; pendentes: (string | null)[]; aoRodar: () => void; aoPausar: () => void; aoRevisarDeNovo: () => void; recarregar: () => void }) {
   const aviso = useAviso();
   const itens = itensDoLaudo(rc.laudo);
   const nomeItem = new Map([
@@ -364,8 +365,25 @@ function CartaoIa({ rc, progresso, pendentes, aoRodar, aoPausar }: { rc: Revisao
   ]);
   const abertos = rc.achados.filter((a) => a.situacao === 'aberto');
   const por = (g: string) => abertos.filter((a) => a.gravidade === g).length;
-  const escrita = rc.correcoes.filter((c) => c.origem === 'ia' && c.tipo !== 'fato' && c.situacao === 'aplicada').length;
+  // Intervenção da IA (29/10/2026): o texto já vem corrigido (escrita e informação); o revisor confere e aceita ou desfaz.
+  const corrigidos = new Set(itens.filter((i) => i.correcaoIa).map((i) => i.id)).size;
+  const conferir = rc.correcoes.filter((c) => c.origem === 'ia' && c.situacao === 'aplicada');
+  const conferirFato = conferir.filter((c) => c.tipo === 'fato').length;
   const sugestoes = rc.correcoes.filter((c) => c.tipo === 'fato' && c.situacao === 'sugerida').length;
+  const [aceitando, setAceitando] = useState(false);
+  const [deNovo, setDeNovo] = useState(false);
+  async function aceitarTodas() {
+    setAceitando(true);
+    try {
+      const n = await dados.aceitarCorrecoesIa(rc.resumo.id);
+      aviso(n ? `${n} ${n === 1 ? 'correção aceita' : 'correções aceitas'}.` : 'Nada para aceitar.');
+      recarregar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setAceitando(false);
+    }
+  }
   const total = (rc.iaPendentes?.itens_total ?? itens.length) + 1;
   const feitosBanco = total - pendentes.length;
   const pct = progresso.rodando ? Math.round((progresso.feitos / Math.max(1, progresso.total)) * 100) : Math.round((feitosBanco / total) * 100);
@@ -407,6 +425,10 @@ function CartaoIa({ rc, progresso, pendentes, aoRodar, aoPausar }: { rc: Revisao
           <button className="btn btn-marinho btn-p" onClick={aoRodar} title={esperandoLote ? 'Roda a revisão agora, sem esperar o lote (preço normal)' : undefined}>
             <Icone nome="ia" tam={16} />{esperandoLote ? 'Revisar agora' : feitosBanco > 0 ? 'Continuar de onde parou' : 'Revisar com a IA'}
           </button>
+        ) : rc.revisao.situacao === 'em_revisao' ? (
+          <button className="btn btn-p" onClick={() => setDeNovo(true)} title="A IA passa de novo em todos os itens e corrige os textos no padrão">
+            <Icone nome="ia" tam={16} />Revisar de novo
+          </button>
         ) : null}
       </div>
       {lote?.ultimo_erro && pendentes.length > 0 && !progresso.rodando && (
@@ -426,13 +448,34 @@ function CartaoIa({ rc, progresso, pendentes, aoRodar, aoPausar }: { rc: Revisao
         </div>
       )}
 
+      {deNovo && !progresso.rodando && (
+        <div className="aviso aviso-info" style={{ marginTop: 10 }}>
+          <Icone nome="ia" />
+          <span className="cresce">A IA passa de novo em todos os {itens.length} itens e já deixa cada texto corrigido no padrão (escrita e informação). Você confere depois: Aceitar ou Desfazer, item por item ou tudo de uma vez.</span>
+          <button className="btn btn-marinho btn-p" onClick={() => { setDeNovo(false); aoRevisarDeNovo(); }}>Revisar de novo</button>
+          <button className="btn btn-fantasma btn-p" onClick={() => setDeNovo(false)}>Cancelar</button>
+        </div>
+      )}
+
       <div className="resumo-ia">
         <div><b className="txt-alta">{por('alta')}</b><span>altos</span></div>
         <div><b className="txt-media">{por('media')}</b><span>médios</span></div>
         <div><b className="txt-baixa">{por('baixa')}</b><span>leves</span></div>
-        <div><b>{escrita}</b><span>textos corrigidos</span></div>
-        <div><b>{sugestoes}</b><span>sugestões de fato</span></div>
+        <div><b>{corrigidos}</b><span>textos corrigidos</span></div>
+        <div><b className={conferir.length ? 'txt-media' : undefined}>{conferir.length}</b><span>para conferir</span></div>
+        {sugestoes > 0 && <div><b>{sugestoes}</b><span>sugestões de fato</span></div>}
       </div>
+
+      {conferir.length > 0 && (
+        <div className="aviso" style={{ marginTop: 10 }}>
+          <Icone nome="ia" />
+          <span className="cresce">
+            <b>A IA corrigiu {conferir.length} {conferir.length === 1 ? 'texto' : 'textos'} no padrão.</b> O laudo já mostra o texto novo; confira em cada item (Aceitar ou Desfazer).
+            {conferirFato > 0 && <> {conferirFato} {conferirFato === 1 ? 'muda informação e precisa' : 'mudam informação e precisam'} do seu aceite antes de liberar.</>}
+          </span>
+          <button className="btn btn-ok btn-p" disabled={aceitando} onClick={aceitarTodas}><Icone nome="ok" tam={16} />{aceitando ? 'Aceitando…' : `Aceitar todas (${conferir.length})`}</button>
+        </div>
+      )}
 
       {lista.length > 0 && (
         <div className="pilha-p" style={{ marginTop: 12 }}>
@@ -603,7 +646,9 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
       <div className="linha" style={{ gap: 6 }}>
         <span className="item-num">{i.numero}</span>
         <span className="item-nome">{i.nome}</span>
-        {conta.gestor && corrIa && <span className="selo selo-azul"><Icone nome="ia" tam={12} />Escrita corrigida pela IA</span>}
+        {conta.gestor && corrIa && (corrIa.situacao === 'aplicada'
+          ? <span className="selo selo-azul"><Icone nome="ia" tam={12} />Corrigido pela IA · conferir</span>
+          : <span className="selo"><Icone nome="ia" tam={12} />Corrigido pela IA</span>)}
         {conta.gestor && i.correcaoManual && <span className="selo">Corrigido pelo revisor</span>}
         {conta.gestor && !execOk && rc.revisao.situacao === 'em_revisao' && <span className="selo">IA ainda não revisou</span>}
       </div>
@@ -631,15 +676,27 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
       )}
 
       {conta.gestor && corrIa && (
-        <div className="caixa-ia">
+        <div className={`caixa-ia${corrIa.situacao === 'aplicada' && corrIa.tipo === 'fato' ? ' caixa-ia-fato' : ''}`}>
           <div className="linha-entre">
-            <span className="pequeno"><Icone nome="ia" tam={14} /> A IA ajustou a escrita deste texto (sem mudar fatos).</span>
+            <span className="pequeno">
+              <Icone nome="ia" tam={14} />{' '}
+              {corrIa.situacao === 'aplicada'
+                ? corrIa.tipo === 'fato'
+                  ? <><b>A IA corrigiu este texto no padrão, mudando informação.</b> Confira as trocas abaixo.</>
+                  : <>A IA corrigiu a escrita deste texto (sem mudar informação).</>
+                : <>Correção da IA conferida.</>}
+            </span>
             <span className="linha" style={{ gap: 4 }}>
-              <button className="btn btn-fantasma btn-p" onClick={() => setVerDif(!verDif)}>{verDif ? 'Esconder' : 'Ver o que mudou'}</button>
+              {corrIa.tipo !== 'fato' || corrIa.situacao !== 'aplicada'
+                ? <button className="btn btn-fantasma btn-p" onClick={() => setVerDif(!verDif)}>{verDif ? 'Esconder' : 'Ver o que mudou'}</button>
+                : null}
+              {corrIa.situacao === 'aplicada' && (
+                <button className="btn btn-ok btn-p" disabled={ocupado} onClick={() => acao(() => dados.decidirCorrecao(corrIa.id, 'aceita'), 'Correção aceita.')}><Icone nome="ok" tam={16} />Aceitar</button>
+              )}
               <button className="btn btn-p" disabled={ocupado} onClick={() => acao(() => dados.decidirCorrecao(corrIa.id, 'desfeita'), 'Correção desfeita. Voltou o texto anterior.')}><Icone nome="desfazer" tam={16} />Desfazer</button>
             </span>
           </div>
-          {verDif && <Diferencas c={corrIa} />}
+          {(verDif || (corrIa.tipo === 'fato' && corrIa.situacao === 'aplicada')) && <Diferencas c={corrIa} />}
         </div>
       )}
 
@@ -688,8 +745,13 @@ function Diferencas({ c }: { c: Correcao }) {
   return (
     <div className="pilha-p" style={{ marginTop: 8 }}>
       {c.alteracoes?.length ? c.alteracoes.map((x, k) => (
-        <div key={k} className="troca pequeno"><span className="de">{x.de}</span><Icone nome="avancar" tam={14} /><span className="para">{x.para}</span>{x.motivo && <span className="suave mini">({x.motivo})</span>}</div>
+        <div key={k} className={`troca pequeno${x.tipo === 'fato' ? ' troca-fato' : ''}`}>
+          {x.de ? <span className="de">{x.de}</span> : <span className="suave mini">acrescentou</span>}
+          <Icone nome="avancar" tam={14} /><span className="para">{x.para}</span>
+          {x.motivo && <span className="suave mini">({x.motivo}{x.tipo === 'fato' ? ' · informação' : ''})</span>}
+        </div>
       )) : null}
+      <div className="rotulo-sec" style={{ margin: '4px 0 0' }}>Texto antes da IA</div>
       <div className="texto-antigo">{c.texto_original}</div>
     </div>
   );

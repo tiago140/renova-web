@@ -145,9 +145,12 @@ export interface Dados {
 
   // Revisão da IA (Edge Function painel-ia; resultados em rv_correcoes e rv_ia_achados)
   iaRevisarGeral(vistoriaId: string): Promise<void>;
-  iaRevisarItem(vistoriaId: string, itemId: string): Promise<void>;
+  /** forcar: refaz mesmo já revisado (ex.: "Revisar de novo" para a IA corrigir os textos no modo intervenção). */
+  iaRevisarItem(vistoriaId: string, itemId: string, forcar?: boolean): Promise<void>;
   /** Aceitar sugestão de fato → 'aceita' (vira o texto vigente); Rejeitar → 'rejeitada'; Desfazer correção → 'desfeita'. */
   decidirCorrecao(id: string, situacao: 'aceita' | 'rejeitada' | 'desfeita'): Promise<void>;
+  /** Aceita de uma vez as correções da IA ainda para conferir (aplicadas sem decisão) da vistoria; devolve quantas. */
+  aceitarCorrecoesIa(vistoriaId: string): Promise<number>;
   decidirAchado(id: string, situacao: 'resolvido' | 'ignorado' | 'aberto', justificativa?: string): Promise<void>;
 
   // Contestações

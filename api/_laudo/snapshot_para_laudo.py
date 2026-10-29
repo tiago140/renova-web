@@ -168,15 +168,10 @@ def codigo_padrao(vistoria_id, data):
 # ---------------------------------------------------------------- correções
 
 def texto_vigente(original, correcoes):
-    """Texto que vale para o item: correção mais recente 'aplicada'/'aceita' (fato da IA só depois de aceita)."""
-    vig = []
-    for c in correcoes or []:
-        sit = c.get("situacao") or "aplicada"
-        if sit not in ("aplicada", "aceita"):
-            continue
-        if c.get("tipo") == "fato" and sit == "aplicada" and c.get("origem") == "ia":
-            continue
-        vig.append(c)
+    """Texto que vale para o item: correção mais recente 'aplicada'/'aceita'. Desde 29/10/2026 a IA intervém: a
+    correção dela (escrita e fato) já entra aplicada e o revisor aceita ou desfaz; a liberação espera o aceite do fato
+    (bloqueio 'correcoes_ia'). 'sugerida' (modelo antigo), 'rejeitada', 'desfeita' e 'substituida' não contam."""
+    vig = [c for c in correcoes or [] if (c.get("situacao") or "aplicada") in ("aplicada", "aceita")]
     if not vig:
         return original
     vig.sort(key=lambda c: str(c.get("em") or ""))

@@ -171,16 +171,18 @@ const ORDEM_MEDIDOR = ['energia', 'agua', 'gas'];
 /**
  * Texto que vale para o item (BACKEND.md): a correção mais recente (por `em`) com situação
  * 'aplicada' ou 'aceita' — o texto_corrigido é o texto inteiro. Sem ela, o texto do app.
- * 'sugerida' (fato) fica esperando Aceitar/Rejeitar; 'rejeitada', 'desfeita' e 'substituida' não contam.
+ * Desde 29/10/2026 a IA intervém: a correção dela (escrita e fato) já vem 'aplicada' e o revisor aceita ou desfaz
+ * (fato não aceito bloqueia a liberação). 'sugerida' (modelo antigo) espera Aceitar/Rejeitar;
+ * 'rejeitada', 'desfeita' e 'substituida' não contam.
  */
 export function textoEfetivo(original: string, cs: Correcao[]) {
   const ordenadas = [...cs].sort((a, b) => a.em.localeCompare(b.em));
-  const vigentes = ordenadas.filter((c) => ['aplicada', 'aceita'].includes(c.situacao ?? 'aplicada') && !(c.tipo === 'fato' && (c.situacao ?? 'aplicada') === 'aplicada' && c.origem === 'ia'));
+  const vigentes = ordenadas.filter((c) => ['aplicada', 'aceita'].includes(c.situacao ?? 'aplicada'));
   const v = vigentes[vigentes.length - 1];
   const sugestoes = ordenadas.filter((c) => c.situacao === 'sugerida');
   return {
     texto: v ? v.texto_corrigido : original,
-    ia: v && v.origem === 'ia' && v.tipo !== 'fato' ? v : undefined,
+    ia: v && v.origem === 'ia' ? v : undefined,
     manual: v && v.origem !== 'ia' ? v : undefined,
     sugestoes,
   };

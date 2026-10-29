@@ -634,11 +634,16 @@ export const real: Dados = {
   async iaRevisarGeral(vistoriaId) {
     await painelIa({ acao: 'revisar_geral', vistoria_id: vistoriaId });
   },
-  async iaRevisarItem(vistoriaId, itemId) {
-    await painelIa({ acao: 'revisar_item', vistoria_id: vistoriaId, item_id: itemId });
+  async iaRevisarItem(vistoriaId, itemId, forcar) {
+    await painelIa({ acao: 'revisar_item', vistoria_id: vistoriaId, item_id: itemId, ...(forcar ? { forcar: true } : {}) });
   },
   async decidirCorrecao(id, situacao) {
     ok(await sb().from('rv_correcoes').update({ situacao }).eq('id', id), 'gravar a decisão');
+  },
+  async aceitarCorrecoesIa(vistoriaId) {
+    const r = await sb().from('rv_correcoes').update({ situacao: 'aceita' })
+      .eq('vistoria_id', vistoriaId).eq('origem', 'ia').eq('situacao', 'aplicada').select('id');
+    return (ok(r, 'aceitar as correções da IA') as { id: string }[] | null)?.length ?? 0;
   },
   async decidirAchado(id, situacao, justificativa) {
     ok(await sb().from('rv_ia_achados').update({ situacao, justificativa: justificativa?.trim() || null }).eq('id', id), 'gravar o achado');

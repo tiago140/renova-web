@@ -696,7 +696,7 @@ export const dadosDemo: Dados = {
     execucoes.set(vid, ex);
     if (vid === V1) achados.push({ id: uuid(), vistoria_id: vid, item_id: null, tipo: 'faltou_descrever', origem: 'regra', gravidade: 'baixa', descricao: 'O banheiro tem só 3 itens; confira se faltou o piso e o teto.', evidencia: null, foto_indice: null, situacao: 'aberto', justificativa: null, em: agora() });
   },
-  async iaRevisarItem(vid, itemId) {
+  async iaRevisarItem(vid, itemId, _forcar) {
     await espera(250 + Math.random() * 300);
     const ex = execucoes.get(vid) ?? [];
     ex.push({ item_id: itemId, situacao: 'concluida', em: agora() });
@@ -712,10 +712,15 @@ export const dadosDemo: Dados = {
       achados.push({ id: uuid(), vistoria_id: vid, item_id: itemId, tipo: 'foto_sem_texto', origem: 'ia', gravidade: 'alta', descricao: 'A foto 3 mostra uma mancha de umidade perto do rodapé que não está no texto.', evidencia: 'Foto 3, canto inferior direito.', foto_indice: 2, situacao: 'aberto', justificativa: null, em: agora() });
     }
     if (it.amb === 'Banheiro' && it.nome === 'Vaso sanitário') {
-      correcoes.push({ id: uuid(), vistoria_id: vid, item_id: itemId, ambiente: it.amb, item: it.nome, texto_original: it.texto, texto_corrigido: it.texto.replace('pequeno risco', 'pequena trinca'), por: 'ia', em: agora(), origem: 'ia', situacao: 'sugerida', tipo: 'fato', alteracoes: [{ de: 'pequeno risco', para: 'pequena trinca', motivo: 'fotos', tipo: 'fato' }] });
+      correcoes.push({ id: uuid(), vistoria_id: vid, item_id: itemId, ambiente: it.amb, item: it.nome, texto_original: it.texto, texto_corrigido: it.texto.replace('pequeno risco', 'pequena trinca'), por: 'ia', em: agora(), origem: 'ia', situacao: 'aplicada', tipo: 'fato', alteracoes: [{ de: 'pequeno risco', para: 'pequena trinca', motivo: 'termo oficial', tipo: 'fato' }] });
     }
   },
   async decidirCorrecao(id, situacao) { const c = correcoes.find((x) => x.id === id); if (c) c.situacao = situacao; },
+  async aceitarCorrecoesIa(vid) {
+    const cs = correcoes.filter((c) => c.vistoria_id === vid && c.origem === 'ia' && c.situacao === 'aplicada');
+    cs.forEach((c) => { c.situacao = 'aceita'; });
+    return cs.length;
+  },
   async decidirAchado(id, situacao, justificativa) { const a = achados.find((x) => x.id === id); if (a) { a.situacao = situacao; a.justificativa = justificativa ?? null; } },
 
   async contestacoes() {

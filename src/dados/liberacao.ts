@@ -48,6 +48,8 @@ export function bloqueiosLocais(r: { resumo: { concluida?: boolean }; laudo: Lau
   const itens = itensDoLaudo(r.laudo).filter((i) => !execucaoConcluida(r.execucoes, i.id)).map((i) => i.id);
   if (itens.length) b.push({ codigo: 'ia_pendente', quantidade: itens.length, mensagem: `${itens.length} item(ns) ainda sem revisão da IA concluída.`, itens });
   if (!execucaoConcluida(r.execucoes, null)) b.push({ codigo: 'ia_geral_pendente', quantidade: 1, mensagem: 'Falta a revisão geral da IA (regras da vistoria inteira).' });
+  const conf = r.correcoes.filter((c) => c.origem === 'ia' && c.tipo === 'fato' && c.situacao === 'aplicada').length;
+  if (conf) b.push({ codigo: 'correcoes_ia', quantidade: conf, mensagem: `${conf} texto(s) corrigido(s) pela IA com mudança de informação para conferir (Aceitar ou Desfazer).` });
   const sug = r.correcoes.filter((c) => c.situacao === 'sugerida').length;
   if (sug) b.push({ codigo: 'sugestoes', quantidade: sug, mensagem: `${sug} sugestão(ões) da IA esperando Aceitar ou Rejeitar.` });
   const ref = r.refazer.filter((x) => x.situacao === 'pendente').length;
@@ -69,6 +71,7 @@ export function checklistLiberacao(r: { laudo: Laudo; achados: AchadoIa[] }, b: 
     linha('nao_concluida', 'Vistoria concluída no app', ['nao_concluida'], 'O vistoriador já enviou a vistoria'),
     linha('ia', 'A IA revisou todos os itens e a vistoria inteira', ['ia_pendente', 'ia_geral_pendente'], 'Revisão da IA concluída'),
     linha('achados', 'Achados importantes resolvidos ou ignorados', ['achados'], 'Nenhum achado alto ou médio aberto'),
+    linha('correcoes_ia', 'Textos corrigidos pela IA conferidos', ['correcoes_ia'], 'Nenhuma correção da IA para conferir'),
     linha('sugestoes', 'Sugestões de fato da IA decididas', ['sugestoes'], 'Nenhuma sugestão pendente'),
     linha('refazer', 'Pedidos para refazer concluídos', ['refazer'], 'Nenhum pedido pendente'),
   ];

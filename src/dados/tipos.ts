@@ -255,7 +255,7 @@ export interface ItemLaudo {
   nome: string;
   texto: string; // descricao (ou texto corrigido por cima)
   textoOriginal?: string; // texto do app, quando há correção
-  correcaoIa?: Correcao; // última correção de escrita da IA aplicada (para Desfazer e ver a diferença)
+  correcaoIa?: Correcao; // correção da IA que vale (escrita e/ou fato; 'aplicada' = para conferir, 'aceita' = conferida)
   correcaoManual?: Correcao;
   sugestoes: Correcao[]; // sugestões de fato da IA esperando Aceitar/Rejeitar
   entrada?: { texto: string; fotos: FotoLaudo[]; numero?: string }; // saída: o mesmo item na entrada

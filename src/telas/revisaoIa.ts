@@ -27,7 +27,8 @@ export function useRevisaoIa(vistoriaId: string, aoAvancar: () => void) {
     parar.current = true;
   }, []);
 
-  const rodar = useCallback(async (pendentes: (string | null)[]) => {
+  /** forcar: refaz itens já revisados ("Revisar de novo"). */
+  const rodar = useCallback(async (pendentes: (string | null)[], forcar = false) => {
     if (rodando.current || !pendentes.length) return;
     rodando.current = true;
     parar.current = false;
@@ -42,7 +43,7 @@ export function useRevisaoIa(vistoriaId: string, aoAvancar: () => void) {
     const um = async (item: string | null) => {
       try {
         if (item === null) await dados.iaRevisarGeral(vistoriaId);
-        else await dados.iaRevisarItem(vistoriaId, item);
+        else await dados.iaRevisarItem(vistoriaId, item, forcar);
       } catch (e) {
         // Mesmo item já em revisão por outra pessoa/aba (o servidor recusa a duplicata): pula sem aviso de erro.
         if (!JA_EM_ANDAMENTO.test(mensagemErro(e))) erros.push({ item_id: item, erro: mensagemErro(e) });
