@@ -500,17 +500,18 @@ function Reparos({ laudo }: { laudo: LaudoWebDados }) {
       {reparos.length === 0 ? (
         <LinhaSelo s={{ selo: 'OK', cor: '#2F9E44', texto_html: '<b>Nenhum defeito constatado.</b> Todos os itens foram verificados nesta vistoria.' }} />
       ) : (
+        // ambiente e item numa coluna só (LOCAL): colunas estreitas separadas quebravam as palavras ("Calç ada")
         <table className="lw-tab lw-reparos">
-          <thead><tr><th>Nº</th><th>AMBIENTE</th><th>ITEM</th><th>DEFEITO CONSTATADO</th><th>REPARO SUGERIDO</th><th>FOTOS</th></tr></thead>
+          <colgroup><col className="c-num" /><col className="c-local" /><col className="c-def" /><col className="c-rep" /><col className="c-fot" /></colgroup>
+          <thead><tr><th>Nº</th><th>LOCAL</th><th>DEFEITO CONSTATADO</th><th>REPARO SUGERIDO</th><th>FOTOS</th></tr></thead>
           <tbody>
             {reparos.map((r, k) => (
               <tr key={k}>
                 <td><span className="lw-num">{r.numero}</span></td>
-                <td className="f" data-r="Ambiente">{r.ambiente}</td>
-                <td className="f" data-r="Item">{r.item}</td>
-                <td data-r="Defeito constatado">{r.defeito}</td>
-                <td data-r="Reparo sugerido">{r.reparo}</td>
-                <td data-r="Fotos" className="mono" style={{ fontSize: 11.5, fontWeight: 400 }}>{r.fotos.join(' ') || '—'}</td>
+                <td className="f" data-r="Local"><span className="lw-rep-amb">{r.ambiente}</span><span className="lw-rep-item">{r.item}</span></td>
+                <td data-r="Defeito constatado">{inicial(r.defeito)}</td>
+                <td data-r="Reparo sugerido">{inicial(r.reparo)}</td>
+                <td data-r="Fotos"><span className="lw-rep-fotos">{r.fotos.length ? r.fotos.map((x) => <span key={x}>{x}</span>) : '—'}</span></td>
               </tr>
             ))}
           </tbody>
@@ -518,6 +519,16 @@ function Reparos({ laudo }: { laudo: LaudoWebDados }) {
       )}
     </section>
   );
+}
+
+/** Primeira letra maiúscula (o defeito vem do meio do texto do item). */
+const inicial = (t: string) => (t && t[0] !== t[0].toUpperCase() ? t[0].toUpperCase() + t.slice(1) : t);
+
+/** Nº/leitura do medidor; vazio = "não informado" discreto (não em caixa alta e monoespaçado). */
+function ValorMed({ v }: { v?: string | null }) {
+  const t = String(v ?? '').trim();
+  if (t && !/^NÃO INFORMAD/i.test(t)) return <>{t}</>;
+  return <span className="lw-ni">{/A$/i.test(t) ? 'não informada' : 'não informado'}</span>;
 }
 
 function Medidores({ laudo }: { laudo: LaudoWebDados }) {
@@ -537,14 +548,14 @@ function Medidores({ laudo }: { laudo: LaudoWebDados }) {
             ) : (
               <>
                 <td data-r="Situação" style={{ fontWeight: 900, color: cor(m) }}>{m.situacao}</td>
-                <td data-r="Nº do medidor" className="mono">{m.numero}</td>
+                <td data-r="Nº do medidor" className="mono"><ValorMed v={m.numero} /></td>
                 {saida ? (
                   <>
-                    <td data-r="Leitura entrada" className="mono">{m.leitura_entrada}</td>
-                    <td data-r="Leitura saída" className="mono">{m.leitura_saida}</td>
+                    <td data-r="Leitura entrada" className="mono"><ValorMed v={m.leitura_entrada} /></td>
+                    <td data-r="Leitura saída" className="mono"><ValorMed v={m.leitura_saida} /></td>
                     <td data-r="Consumo" className="mono">{m.consumo}</td>
                   </>
-                ) : <td data-r="Última leitura" className="mono">{m.leitura}</td>}
+                ) : <td data-r="Última leitura" className="mono"><ValorMed v={m.leitura} /></td>}
               </>
             )}
           </tr>

@@ -205,6 +205,8 @@ estilo_extra = ParagraphStyle("ext", fontName=SANS, fontSize=11, leading=14.7, t
 estilo_cab = ParagraphStyle("cab", fontName=SANS_B, fontSize=8, leading=11.4, textColor=CINZA)
 estilo_item = ParagraphStyle("item", fontName=SANS_B, fontSize=11, leading=14.7, textColor=ESCURO)
 estilo_desc = ParagraphStyle("desc", fontName=SANS, fontSize=11, leading=15.5, textColor=TEXTO)
+estilo_rep = ParagraphStyle("rep", fontName=SANS, fontSize=10, leading=13.6, textColor=TEXTO)          # SUGESTÃO DE REPAROS
+estilo_rep_local = ParagraphStyle("rep_local", fontName=SANS_B, fontSize=10, leading=13.2, textColor=ESCURO)
 estilo_texto = ParagraphStyle("txt", fontName=SANS_I, fontSize=9.8, leading=14.2, textColor=CINZA)
 estilo_metragem = ParagraphStyle("met", fontName=SANS_X, fontSize=11.5, leading=13.9, textColor=ESCURO)
 estilo_corrido = ParagraphStyle("corr", fontName=SANS, fontSize=11.3, leading=16.7, textColor=TEXTO,
@@ -1931,8 +1933,8 @@ def _medidores(medidores):
         dados.append([
             Paragraph(tipo.upper(), estilo_termo),
             Paragraph(f'<font name="{SANS_X}" color="{cor}">{sit}</font>', estilo_def),
-            Paragraph(f'<font name="{MONO_B}">{m.get("numero") or "NÃO INFORMADO"}</font>', estilo_def),
-            Paragraph(f'<font name="{MONO_B}">{m.get("leitura") or "NÃO INFORMADA"}</font>', estilo_def),
+            Paragraph(valor_medidor(m.get("numero")), estilo_def),
+            Paragraph(valor_medidor(m.get("leitura"), feminino=True), estilo_def),
         ])
     larg = [34 * mm, 38 * mm, 55 * mm, LARGURA_UTIL - 127 * mm]
     t = Table(dados, colWidths=larg, repeatRows=1)
@@ -2034,27 +2036,66 @@ def _grade_mini(cartoes, prontas):
     return [FotosMini(cartoes[i:i + FotosMini.COLUNAS], prontas) for i in range(0, len(cartoes), FotosMini.COLUNAS)]
 
 
-def _bloco_chaves(chaves, cartoes, prontas):
-    """CHAVES (obrigatório): com chaves (quantidade + descrição + fotos) ou sem chaves (motivo)."""
-    if not chaves:
-        linha = LinhaSelo("NÃO INFORMADO", CINZA, "<b>Chaves não informadas.</b> A informação sobre as chaves é "
-                                                   "obrigatória em toda vistoria.")
-        return [linha]
+def resumo_ambiente(n_itens, n_fotos):
+    """"2 itens · 5 fotos" / "1 item · 1 foto" / "1 item · sem fotos" (barra do ambiente, PDF e web)."""
+    itens = f"{n_itens} {'item' if n_itens == 1 else 'itens'}"
+    fotos = "sem fotos" if not n_fotos else f"{_num(n_fotos)} {'foto' if n_fotos == 1 else 'fotos'}"
+    return f"{itens} · {fotos}"
+
+
+def valor_medidor(v, feminino=False):
+    """Nº/leitura do medidor: o valor em mono negrito; vazio = "não informado(a)" discreto (não em caixa alta)."""
+    v = str(v or "").strip()
+    if v and not v.upper().startswith("NÃO INFORMAD"):
+        return f'<font name="{MONO_B}">{v}</font>'
+    return f'<font name="{SANS}" size="9" color="{_hex(CINZA_CLARO)}">não informad{"a" if feminino else "o"}</font>'
+
+
+def linha_chaves(chaves):
+    """(selo, cor, html) da linha CHAVES — a mesma no PDF e na web (textos já escapados). Se o vistoriador também
+    descreveu as chaves num ambiente "Chaves" (chaves["no_ambiente"] = [{"numero", "nome", "texto"}]), a linha usa
+    essa descrição: nada de "Quantidade: duas tetras e sete simples" no ambiente e "Sem chaves" logo depois."""
+    amb = (chaves or {}).get("no_ambiente") or []
+    desc_amb, ref_amb = "", ""
+    if amb:
+        partes = [str(x.get("texto") or "").strip().rstrip(".") for x in amb]
+        partes = [(t[:1] + t[1:].lower() if t.upper() == t else t) for t in partes if t]   # TUDO MAIÚSCULO -> frase
+        if partes:
+            desc_amb = "; ".join(partes)
+            nums = [str(x.get("numero") or "") for x in amb if x.get("numero")]
+            ref_amb = f" (item {', '.join(nums)})" if len(nums) == 1 else (f" (itens {', '.join(nums)})" if nums else "")
+    if not chaves or chaves.get("com_chaves") is None:
+        if desc_amb:
+            return "CHAVES", CINZA, f"<b>{desc_amb}</b>{ref_amb}."
+        return ("NÃO INFORMADO", CINZA, "<b>Chaves não informadas.</b> A informação sobre as chaves é obrigatória em "
+                                        "toda vistoria.")
     if chaves.get("com_chaves"):
         n = chaves.get("quantidade")
         qtd = f"{n} {'chave' if n == 1 else 'chaves'}" if n else "chaves entregues"
-        desc = f" ({chaves['descricao']})" if chaves.get("descricao") else ""
-        linha = LinhaSelo("COM CHAVES", VERDE, f"<b>Com chaves: {qtd}</b>{desc}.")
-        saida = [linha]
-        if cartoes:
-            saida += [Spacer(1, 1 * mm)] + _grade_mini(cartoes, prontas)
-        return saida
-    motivo = chaves.get("motivo") or "não informado"
-    return [LinhaSelo("SEM CHAVES", LARANJA, f"<b>Sem chaves</b> — motivo: {motivo}.")]
+        if chaves.get("descricao"):
+            desc = f" ({chaves['descricao']})"
+        else:
+            desc = f" ({desc_amb[:1].lower() + desc_amb[1:]}{ref_amb})" if desc_amb else ""
+        return "COM CHAVES", VERDE, f"<b>Com chaves: {qtd}</b>{desc}."
+    motivo = str(chaves.get("motivo") or "").strip().rstrip(".")
+    if desc_amb:
+        frase = (motivo[:1].upper() + motivo[1:] + ".") if motivo else "Não ficaram com o vistoriador."
+        return "CHAVES", CINZA, f"<b>{desc_amb}</b>{ref_amb}. {frase}"
+    return "SEM CHAVES", LARANJA, f"<b>Sem chaves</b> — motivo: {motivo or 'não informado'}."
+
+
+def _bloco_chaves(chaves, cartoes, prontas):
+    """CHAVES (obrigatório): com chaves (quantidade + descrição + fotos), sem chaves (motivo) ou não informado;
+    texto em linha_chaves (o mesmo da web)."""
+    selo, cor, html = linha_chaves(chaves)
+    saida = [LinhaSelo(selo, cor, html)]
+    if cartoes and chaves and chaves.get("com_chaves"):
+        saida += [Spacer(1, 1 * mm)] + _grade_mini(cartoes, prontas)
+    return saida
 
 
 def _bloco_reparos(reparos, seq_por_id):
-    """Tabela da SUGESTÃO DE REPAROS (Nº, ambiente, item, defeito, reparo, fotos); vazia -> "Nenhum defeito"."""
+    """Tabela da SUGESTÃO DE REPAROS (Nº, local = ambiente + item, defeito, reparo, fotos); vazia -> "Nenhum defeito"."""
     if not reparos:
         return [LinhaSelo("OK", VERDE, "<b>Nenhum defeito constatado.</b> Todos os itens foram verificados "
                                        "nesta vistoria.")]
@@ -2064,23 +2105,23 @@ def _bloco_reparos(reparos, seq_por_id):
             f = seq_por_id.get(id(f))
         return f"#{int(f):04d}" if str(f).isdigit() else (str(f) if f else "")
 
-    cor = _hex(REPARO)
-    dados = [[Paragraph(x, estilo_cab) for x in ("Nº", "AMBIENTE", "ITEM", "DEFEITO CONSTATADO",
-                                                  "REPARO SUGERIDO", "FOTOS")]]
+    # Ambiente e item numa coluna só ("LOCAL": ambiente em cima, item embaixo) — com colunas estreitas separadas as
+    # palavras quebravam no meio ("Calç-ada"); fotos duas por linha
+    dados = [[Paragraph(x, estilo_cab) for x in ("Nº", "LOCAL", "DEFEITO CONSTATADO", "REPARO SUGERIDO", "FOTOS")]]
     for r in reparos:
-        fotos = list(dict.fromkeys(ref(f) for f in (r.get("fotos") or [])))   # sem repetir (agrupadas)
+        fotos = [x for x in dict.fromkeys(ref(f) for f in (r.get("fotos") or [])) if x]   # sem repetir (agrupadas)
+        linhas_fotos = ["&nbsp;&nbsp;".join(fotos[i:i + 2]) for i in range(0, len(fotos), 2)]
+        local = f'{r.get("ambiente") or "—"}<br/><font name="{SANS}" size="9" color="{_hex(CINZA)}">{r.get("item") or "—"}</font>'
         dados.append([
             Paragraph(f'<font name="{MONO_B}" color="{_hex(NUMERO)}">{r.get("numero", "")}</font>', estilo_item),
-            Paragraph(r.get("ambiente") or "—", estilo_item),
-            Paragraph(r.get("item") or "—", estilo_item),
-            Paragraph(r.get("defeito") or "—", estilo_desc),
-            Paragraph(r.get("reparo") or "—", estilo_desc),
-            Paragraph(f'<font name="{MONO}" size="7.5">{"<br/>".join(x for x in fotos if x) or "—"}</font>',
-                      estilo_desc),
+            Paragraph(local, estilo_rep_local),
+            Paragraph(r.get("defeito") or "—", estilo_rep),
+            Paragraph(r.get("reparo") or "—", estilo_rep),
+            Paragraph(f'<font name="{MONO}" size="7.5">{"<br/>".join(linhas_fotos) or "—"}</font>', estilo_rep),
         ])
-    larg = [14 * mm, 27 * mm, 27 * mm, 0, 0, 18 * mm]
+    larg = [14 * mm, 38 * mm, 0, 0, 25 * mm]
     resto = LARGURA_UTIL - sum(larg)
-    larg[3], larg[4] = resto * 0.53, resto * 0.47
+    larg[2], larg[3] = resto * 0.56, resto * 0.44
     t = Table(dados, colWidths=larg, repeatRows=1)
     t.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), REPARO_FUNDO),
@@ -2196,7 +2237,7 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
     for amb, grupo in zip(ambientes, grupos):
         itens = amb.get("itens", [])
         n_fotos_amb = sum(1 + f.repetidas for f in amb.get("fotos", [])) + int(amb.get("videos", 0))
-        barra = BarraAmbiente(amb["numero"], amb["nome"], f"{len(itens)} itens · {_num(n_fotos_amb)} fotos",
+        barra = BarraAmbiente(amb["numero"], amb["nome"], resumo_ambiente(len(itens), n_fotos_amb),
                               cor=cor_tipo)
         linhas = []
         seq_grupo, cartoes = {}, []

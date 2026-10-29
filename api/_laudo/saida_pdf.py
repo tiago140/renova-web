@@ -100,7 +100,7 @@ from laudo_pdf import (AZUL, BASE, CINZA, ESCURO, FUNDO_CLARO, LADO_MAX_PX,  # n
                        _cor_tipo, _data_extenso, _destaques, titulo_exibicao, _dias_prazo, _hex, _nao_possui, _num,
                        _sem_acento, _topo, estilo_cab, estilo_corrido, estilo_def, estilo_fecho,
                        estilo_termo, estilo_texto, preparar_fotos, personalizacao_do, textos_do, usar_tema, TEMA,
-                       pagina_assinaturas)
+                       pagina_assinaturas, valor_medidor)
 
 from laudo_pdf import Foto, NUMERO, cartao_contestacao, cartao_fotos, cartoes_da_vistoria, link_fotos  # noqa: E402,F401  (reexportado: from saida_pdf import Foto)
 
@@ -459,11 +459,11 @@ def tabela_medidores(medidores):
         else:
             cons_p = f'<font name="{MONO_B}">{cons or "—"}</font>'
 
-        def mono(v, vazio="NÃO INFORMADA"):
-            return Paragraph(f'<font name="{MONO_B}">{_txt(v) or vazio}</font>', estilo_def)
+        def mono(v, feminino=True):
+            return Paragraph(valor_medidor(_txt(v), feminino), estilo_def)
         dados.append([Paragraph(tipo.upper(), estilo_termo),
                       Paragraph(f'<font name="{SANS_X}" color="{cor}">{sit}</font>', estilo_def),
-                      mono(m.get("numero"), "NÃO INFORMADO"), mono(m.get("leitura_entrada")),
+                      mono(m.get("numero"), False), mono(m.get("leitura_entrada")),
                       mono(m.get("leitura_saida") or m.get("leitura")), Paragraph(cons_p, estilo_def)])
     larg = [24 * mm, 27 * mm, 33 * mm, 33 * mm, 33 * mm]
     larg.append(LARGURA_UTIL - sum(larg))

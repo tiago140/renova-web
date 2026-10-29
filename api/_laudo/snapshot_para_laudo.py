@@ -56,7 +56,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 10   # 10: cabeçalho no estilo da vistoria de referência (logo, menu, tipo e código no topo); 9: cabeçalho claro (nova cara) na 1ª página; 8: cartão Contestação no fim, antes das assinaturas; 7: cartões "Fotos e vídeos" e "Contestação" com ícone e QR na 1ª página, opção sem sugestão de reparos; 6: fotos inteiras em quadro uniforme, QR da visualização externa leva à galeria, vídeos na web; 5: folha final ASSINATURAS (partes do contrato); 4: visual clean (Poppins, faixa menor, faxinas agrupadas), sem revisor; 2: white-label, cor do tipo, imobiliária no cartão; 3: título sem "LAUDO DE", garantia
+VERSAO_CONVERSOR = 11   # 11: fotos inteiras na web, tabela de reparos com LOCAL, chaves sem conflito com o ambiente "Chaves", medidor "não informado" discreto; 10: cabeçalho no estilo da vistoria de referência (logo, menu, tipo e código no topo); 9: cabeçalho claro (nova cara) na 1ª página; 8: cartão Contestação no fim, antes das assinaturas; 7: cartões "Fotos e vídeos" e "Contestação" com ícone e QR na 1ª página, opção sem sugestão de reparos; 6: fotos inteiras em quadro uniforme, QR da visualização externa leva à galeria, vídeos na web; 5: folha final ASSINATURAS (partes do contrato); 4: visual clean (Poppins, faixa menor, faxinas agrupadas), sem revisor; 2: white-label, cor do tipo, imobiliária no cartão; 3: título sem "LAUDO DE", garantia
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
 ROTULOS = {"entrada": "Entrada", "saida": "Saída", "constatacao": "Constatação", "revistoria": "Revistoria"}
@@ -615,16 +615,36 @@ def _n_fotos_proprias(laudo):
     return n
 
 
+def _eh_ambiente_chaves(nome):
+    n = _sem_acento(_txt(nome)).lower().strip()
+    return n in ("chave", "chaves") or n.startswith(("chaves ", "chave ", "chaves/", "chaves e "))
+
+
+def _chaves_no_ambiente(e):
+    """Itens de um ambiente "Chaves" que o vistoriador criou (ex.: "Quantidade: duas tetras e sete simples"): entram
+    na linha CHAVES, que deixa de contradizer o ambiente ("sem chaves")."""
+    return [{"numero": it["numero"], "nome": it["nome"], "texto": it["texto"]}
+            for a in e.get("ambientes") or [] if _eh_ambiente_chaves(a.get("nome"))
+            for it in a.get("itens") or [] if _txt(it.get("texto"))]
+
+
 def _chaves_entrada(e):
     v = e["vistoria"]
     com = _bool(v.get("com_chaves"))
     fotos = e["fotos_de"](f"chaves:{e['id']}", "Chaves")
+    amb = _chaves_no_ambiente(e)
     if com is None:
-        return None
+        return {"com_chaves": None, "no_ambiente": amb} if amb else None
     if com:
         return {"com_chaves": True, "quantidade": _int(v.get("qtd_chaves")), "descricao": _txt(v.get("desc_chaves")),
-                "fotos": fotos}
-    return {"com_chaves": False, "motivo": _txt(v.get("motivo_sem_chaves"))}
+                "fotos": fotos, "no_ambiente": amb}
+    return {"com_chaves": False, "motivo": _txt(v.get("motivo_sem_chaves")), "no_ambiente": amb}
+
+
+def _inicial(t):
+    """Primeira letra maiúscula (o defeito vem do meio do texto do item: "com vários pontos de rachaduras")."""
+    t = str(t or "").strip()
+    return t[:1].upper() + t[1:] if t[:1].islower() else t
 
 
 def _converter_laudo(base, e):
@@ -640,8 +660,9 @@ def _converter_laudo(base, e):
             marc = [f.marcacao for f in it["fotos"]]
             for defeito, reparo, _origem, chave in reparos_do_item(it["linha"], it["texto"], marc):
                 marcadas = [f for f in it["fotos"] if chave and f.marcacao == f"{_PREFIXO_DEFEITO}{chave}"]
-                reparos.append({"numero": it["numero"], "ambiente": a["nome"], "item": it["nome"], "defeito": defeito,
-                                "reparo": reparo, "fotos": marcadas or it["fotos"][:4]})
+                reparos.append({"numero": it["numero"], "ambiente": a["nome"], "item": it["nome"],
+                                "defeito": _inicial(defeito), "reparo": _inicial(reparo),
+                                "fotos": marcadas or it["fotos"][:4]})
     laudo["ambientes"] = ambientes
     laudo["reparos"] = reparos
     laudo["medidores"] = [dict(_medidor_basico(e["medidores"].get(k), rot), fotos=e["fotos_de"](f"medidor:{e['id']}:{k}", f"Medidor de {rot.lower()}"))
@@ -810,7 +831,9 @@ def para_pdf(conv):
                           for m in laudo.get("medidores") or []]
     ch = laudo.get("chaves")
     if isinstance(ch, dict):
-        laudo["chaves"] = dict(ch, descricao=_esc(ch.get("descricao")), motivo=_esc(ch.get("motivo")))
+        laudo["chaves"] = dict(ch, descricao=_esc(ch.get("descricao")), motivo=_esc(ch.get("motivo")),
+                               no_ambiente=[dict(x, nome=_esc(x.get("nome")), texto=_esc(x.get("texto")))
+                                            for x in ch.get("no_ambiente") or []])
     return laudo
 
 
@@ -1005,7 +1028,7 @@ def _web_laudo(web, laudo, L, dias, pers):
         n_fotos_amb = sum(1 + f.repetidas for f in a.get("fotos", [])) + int(a.get("videos", 0))
         itens = a.get("itens", [])
         amb_web.append({"numero": a["numero"], "nome": a["nome"], "id": a.get("id"),
-                        "resumo": f"{len(itens)} itens · {L._num(n_fotos_amb)} fotos",
+                        "resumo": L.resumo_ambiente(len(itens), n_fotos_amb),
                         "itens": [{"numero": str(i["numero"]), "nome": i["nome"], "texto": i.get("texto") or "—",
                                    "nivel": i.get("nivel") or (2 if str(i["numero"]).count(".") >= 2 else 1)}
                                   for i in itens],
@@ -1048,20 +1071,15 @@ def _web_laudo(web, laudo, L, dias, pers):
         mini += cart
     web["medidores_fotos"] = mini
     ch = laudo.get("chaves")
-    if not ch:
-        web["chaves"] = {"selo": "NÃO INFORMADO", "cor": "#6B6F78", "texto_html": "<b>Chaves não informadas.</b> A "
-                         "informação sobre as chaves é obrigatória em toda vistoria.", "fotos": []}
-    elif ch.get("com_chaves"):
-        n = ch.get("quantidade")
-        qtd = f"{n} {'chave' if n == 1 else 'chaves'}" if n else "chaves entregues"
-        desc = f" ({escape(ch['descricao'])})" if ch.get("descricao") else ""
+    # mesmo texto do PDF (L.linha_chaves); aqui os campos ainda vêm crus: escapa antes
+    ch_esc = (dict(ch, descricao=escape(ch.get("descricao") or ""), motivo=escape(ch.get("motivo") or ""),
+                   no_ambiente=[dict(x, texto=escape(str(x.get("texto") or ""))) for x in ch.get("no_ambiente") or []])
+              if ch else ch)
+    selo, cor, html_ch = L.linha_chaves(ch_esc)
+    fotos = []
+    if ch and ch.get("com_chaves"):
         fotos, seq = _mini_web(ch.get("fotos") or [], seq, "CHAVES")
-        web["chaves"] = {"selo": "COM CHAVES", "cor": "#2F9E44", "texto_html": f"<b>Com chaves: {qtd}</b>{desc}.",
-                         "fotos": fotos}
-    else:
-        web["chaves"] = {"selo": "SEM CHAVES", "cor": "#D9480F",
-                         "texto_html": f"<b>Sem chaves</b> — motivo: {escape(ch.get('motivo') or 'não informado')}.",
-                         "fotos": []}
+    web["chaves"] = {"selo": selo, "cor": _hexcor(cor), "texto_html": html_ch, "fotos": fotos}
     web["glossario"] = [list(x) for x in (laudo.get("glossario") or L.GLOSSARIO)]
 
 
