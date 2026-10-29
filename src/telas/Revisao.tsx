@@ -1,0 +1,962 @@
+// Revisão da vistoria (gestor) e leitura da vistoria liberada (imobiliária).
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { useConta } from '../conta';
+import { dados } from '../dados';
+import { checklistLiberacao, itensDoLaudo, pendentesDoBanco, pendentesIa, podeLiberar } from '../dados/liberacao';
+import { ensinar as ensinarNova, MOTIVOS_NAO_PROBLEMA } from '../dados/licoesNova';
+import { miniaturaNoServidor } from '../dados/snapshot';
+import type { AchadoIa, AmbienteLaudo, Correcao, FotoLaudo, ItemLaudo, MedidorLaudo, Refazer, RevisaoCompleta } from '../dados/tipos';
+import { Topo } from '../ui/Layout';
+import { MenuMais } from '../ui/MenuMais';
+import { Icone } from '../ui/Icone';
+import { Ciclo, CodigoRV } from '../ui/Ciclo';
+import { ROTULO_ACHADO, ROTULO_GRAVIDADE, SeloSituacao, corGravidade } from '../ui/Selos';
+import { Carregando, Erro, FalhaAtualizar, Modal, Visualizador, useAviso, useCarregar, type FotoVer } from '../ui/comum';
+import { corTipo, dataBr, dataHoraBr, liberadaOuDepois, mensagemErro, rotuloTipo } from '../util';
+import { useRevisaoIa, type ProgressoIa } from './revisaoIa';
+import { PainelContestacoes, PainelLinks } from './RevisaoLinks';
+import { EquipeDaVistoria } from './EquipeVistoria';
+
+type Aba = 'revisao' | 'links' | 'contestacoes';
+type Urls = Record<string, string>;
+
+export default function Revisao() {
+  const { id = '' } = useParams();
+  const conta = useConta();
+  const [busca, setBusca] = useSearchParams();
+  const aba = (busca.get('aba') as Aba) || 'revisao';
+  const r = useCarregar(() => dados.revisao(id, conta.escopo), [id, conta.escopo.imobId]);
+  const rc = r.dados;
+  const fotosUrls = useUrlsFotos(rc);
+  const urls = fotosUrls.urls;
+  const ia = useRevisaoIa(id, r.recarregar);
+  const autoIniciada = useRef(false);
+  const [liberar, setLiberar] = useState(false);
+  const [ver, setVer] = useState<{ fotos: FotoVer[]; i: number } | null>(null);
+
+  useOuvirRecarga(r.recarregar);
+  // O que falta a IA revisar vem do banco (rv_ia_pendentes); sem ele (modo demonstração), das execuções lidas.
+  const pendentes = useMemo(() => (!rc || !conta.gestor ? [] : rc.iaPendentes ? pendentesDoBanco(rc.iaPendentes) : pendentesIa(rc.laudo, rc.execucoes)), [rc, conta.gestor]);
+
+  // Revisão automática da IA na primeira abertura (e retoma se parou no meio) — salvo quando a revisão em lote
+  // (50% mais barata, até ~1 h) está ligada: aí o gestor escolhe "Revisar agora" se não quiser esperar.
+  useEffect(() => {
+    if (!rc || !conta.gestor || autoIniciada.current) return;
+    if (rc.revisao.situacao !== 'em_revisao' || rc.resumo.concluida === false || !pendentes.length) return;
+    if (rc.iaPendentes?.lote?.ativo) return;
+    autoIniciada.current = true;
+    ia.rodar(pendentes);
+  }, [rc, conta.gestor, pendentes, ia]);
+
+  if (r.erro && !rc) return <Erro erro={r.erro} tentar={r.recarregar} />;
+  if (!rc) return <Carregando texto="Abrindo a vistoria…" />;
+
+  const { resumo, revisao, laudo } = rc;
+  const liberada = liberadaOuDepois(revisao.situacao);
+  const trocarAba = (a: Aba) => setBusca(a === 'revisao' ? {} : { aba: a }, { replace: true });
+  const abas: [Aba, string][] = conta.gestor
+    ? [['revisao', 'Revisão'], ['links', `Links${rc.links.length ? ` (${rc.links.length})` : ''}`], ['contestacoes', `Contestações${rc.contestacoes.length ? ` (${rc.contestacoes.length})` : ''}`]]
+    : [['revisao', 'Laudo'], ['links', 'Links e contestações']];
+
+  return (
+    <FalhaFotoCtx.Provider value={fotosUrls.aoFalhar}>
+      <Topo
+        titulo={resumo.endereco || 'Vistoria sem endereço'}
+        voltar={{ para: '/vistorias', texto: 'Vistorias' }}
+        sub={
+          <span className="linha" style={{ gap: 8 }}>
+            <CodigoRV c={resumo.codigo_rv} />
+            <span className={`selo ${corTipo(resumo.tipo)}`}>{rotuloTipo(resumo.tipo)}</span>
+            <SeloSituacao s={revisao.situacao} revisor={revisao.revisor_email} />
+            <span>{dataBr(resumo.data)} · {resumo.vistoriador_nome}{resumo.imobiliaria ? ` · ${resumo.imobiliaria}` : ''}</span>
+          </span>
+        }
+      >
+        {liberada || conta.master ? (
+          <Link className="btn" to={`/vistorias/${id}/laudo`}><Icone nome="imprimir" />Laudo para imprimir</Link>
+        ) : (
+          <button className="btn" disabled title="O laudo só pode ser impresso depois de liberado"><Icone nome="cadeado" />Laudo para imprimir</button>
+        )}
+        {conta.gestor && revisao.situacao === 'em_revisao' && (
+          <button className="btn btn-ok" onClick={() => setLiberar(true)}><Icone nome="ok" />Liberar</button>
+        )}
+        {conta.gestor && liberada && <AcoesSituacao id={id} situacao={revisao.situacao} recarregar={r.recarregar} />}
+      </Topo>
+      <FalhaAtualizar erro={r.erro} dados={rc} tentar={r.recarregar} />
+      <AvisoFotos f={fotosUrls} />
+
+      {liberada && revisao.liberada_em && (
+        <div className={`aviso ${revisao.revisor_email === 'IA' ? 'aviso-info' : 'aviso-ok'}`} style={{ marginBottom: 14 }}>
+          <Icone nome={revisao.revisor_email === 'IA' ? 'ia' : 'ok'} />
+          <span>
+            {revisao.revisor_email === 'IA'
+              ? <>Liberada pela IA em {dataHoraBr(revisao.liberada_em)}: a revisão automática terminou sem nenhuma pendência.</>
+              : <>Liberada em {dataHoraBr(revisao.liberada_em)}{revisao.revisor_email && conta.gestor ? ` por ${revisao.revisor_email}` : ''}.</>}
+          </span>
+        </div>
+      )}
+
+      <div className="card card-p" style={{ marginBottom: 14 }}>
+        <Ciclo
+          etapa={revisao.situacao === 'em_revisao' ? 'em_revisao' : 'liberada'}
+          liberadaIa={revisao.revisor_email === 'IA'}
+        />
+      </div>
+
+      <div className="abas" role="tablist">
+        {abas.map(([k, t]) => (
+          <button key={k} role="tab" aria-selected={aba === k} onClick={() => trocarAba(k)}>{t}</button>
+        ))}
+      </div>
+
+      {aba === 'links' ? (
+        <>
+          <PainelLinks rc={rc} recarregar={r.recarregar} />
+          {!conta.gestor && <PainelContestacoes rc={rc} />}
+        </>
+      ) : aba === 'contestacoes' ? (
+        <PainelContestacoes rc={rc} />
+      ) : (
+        <div className="revisao">
+          <Indice ambientes={laudo.ambientes} achados={rc.achados} />
+          <div className="pilha" style={{ gap: 14, minWidth: 0 }}>
+            {conta.gestor && <EquipeDaVistoria vistoriaId={id} aoJuntar={r.recarregar} />}
+            {conta.gestor && <CartaoIa rc={rc} progresso={ia.progresso} pendentes={pendentes} aoRodar={() => ia.rodar(pendentes)} aoPausar={ia.pausar} />}
+            {laudo.fotosFaltando > 0 && (
+              <div className="aviso"><Icone nome="foto" /><span>{laudo.fotosFaltando} de {laudo.totalFotos} fotos ainda não chegaram do celular do vistoriador.</span></div>
+            )}
+            {laudo.ambientes.map((a) => (
+              <Ambiente key={a.id} a={a} rc={rc} urls={urls} saida={!!a.itens.some((i) => i.entrada)} recarregar={r.recarregar} abrir={(fotos, i) => setVer({ fotos, i })} />
+            ))}
+            {laudo.ambientes.length > 0 && (
+              <Medidores ms={laudo.medidores ?? []} numero={laudo.ambientes.length + 1} rc={rc} urls={urls} abrir={(fotos, i) => setVer({ fotos, i })} />
+            )}
+            {!laudo.ambientes.length && <div className="card suave">Esta vistoria ainda não tem ambientes.</div>}
+          </div>
+        </div>
+      )}
+
+      {liberar && <ModalLiberar rc={rc} aoFechar={() => setLiberar(false)} aoLiberar={() => { setLiberar(false); r.recarregar(); }} />}
+      {ver && <Visualizador fotos={ver.fotos} inicio={ver.i} aoFechar={() => setVer(null)} />}
+    </FalhaFotoCtx.Provider>
+  );
+}
+
+// ---------- situação (rv_definir_situacao) ----------
+
+/** Depois de liberada: Encerrar (fim do ciclo) ou Reabrir a revisão (os links externos param de abrir). */
+function AcoesSituacao({ id, situacao, recarregar }: { id: string; situacao: RevisaoCompleta['revisao']['situacao']; recarregar: () => void }) {
+  const aviso = useAviso();
+  const [ocupado, setOcupado] = useState(false);
+  async function mudar(nova: 'em_revisao' | 'encerrada', pergunta: string, ok: string) {
+    if (!confirm(pergunta)) return;
+    setOcupado(true);
+    try {
+      await dados.definirSituacao(id, nova);
+      aviso(ok);
+      recarregar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setOcupado(false);
+    }
+  }
+  return (
+    <>
+      {situacao === 'liberada' && (
+        <button className="btn" disabled={ocupado} onClick={() => mudar('encerrada', 'Encerrar esta vistoria? Ela continua visível, mas não aceita mais contestação.', 'Vistoria encerrada.')}>
+          <Icone nome="cadeado" />Encerrar
+        </button>
+      )}
+      <button className="btn btn-fantasma" disabled={ocupado} onClick={() => mudar('em_revisao', 'Reabrir a revisão? Enquanto estiver em revisão, os links externos (fotos, contestação, assinatura) param de abrir e o laudo não pode ser impresso.', 'Revisão reaberta.')}>
+        Reabrir revisão
+      </button>
+    </>
+  );
+}
+
+// ---------- fotos ----------
+
+// As URLs assinadas valem 1 h: renova antes de vencer (50 min) e, se uma foto não abre (aba aberta muito tempo,
+// computador que dormiu), renova uma vez na hora. Se ainda assim falhar, a tela avisa em vez de ficar sem foto calada.
+const RENOVA_URLS_MS = 50 * 60_000;
+/** Chamado pela foto que não carregou (depois de tentar a miniatura e o original). */
+const FalhaFotoCtx = createContext<() => void>(() => {});
+
+function useUrlsFotos(rc: RevisaoCompleta | undefined) {
+  const [urls, setUrls] = useState<Urls>({});
+  const [erro, setErro] = useState<unknown>(null);
+  const [falhas, setFalhas] = useState(0);
+  const [versao, setVersao] = useState(0);
+  const ultima = useRef(0);
+  const chave = rc ? `${rc.resumo.id}:${rc.laudo.totalFotos}:${itensDoLaudo(rc.laudo).map((i) => `${i.fotos.length}.${i.fotosRemovidas?.length ?? 0}`).join(',')}:${(rc.laudo.medidores ?? []).map((m) => m.fotos.length).join(',')}` : '';
+  useEffect(() => {
+    if (!rc) return;
+    const fotos = [
+      ...itensDoLaudo(rc.laudo).flatMap((i) => [...i.fotos, ...(i.fotosRemovidas ?? []), ...(i.entrada?.fotos ?? [])]),
+      ...(rc.laudo.medidores ?? []).flatMap((m) => m.fotos),
+    ].filter((f) => f.confirmada || f.url);
+    const caminhos = fotos.flatMap((f) => (f.midia === 'video' ? [f.caminho] : [f.caminho, miniaturaNoServidor(f.caminho)]));
+    let vivo = true;
+    ultima.current = Date.now();
+    dados.urlsFotos(caminhos).then(
+      (u) => {
+        if (!vivo) return;
+        setUrls(u);
+        setErro(null);
+        setFalhas(0);
+      },
+      (e) => vivo && setErro(e),
+    );
+    const t = setTimeout(() => setVersao((v) => v + 1), RENOVA_URLS_MS);
+    return () => {
+      vivo = false;
+      clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chave, versao]);
+  const renovar = useCallback(() => setVersao((v) => v + 1), []);
+  const aoFalhar = useCallback(() => {
+    if (Date.now() - ultima.current > 60_000) renovar();
+    else setFalhas((n) => n + 1);
+  }, [renovar]);
+  return { urls, erro, falhas, renovar, aoFalhar };
+}
+
+/** Aviso visível quando as fotos não carregam (URLs não geradas ou vencidas). */
+function AvisoFotos({ f }: { f: ReturnType<typeof useUrlsFotos> }) {
+  if (!f.erro && !f.falhas) return null;
+  return (
+    <div className="aviso aviso-erro" role="alert" style={{ marginBottom: 12, alignItems: 'center' }}>
+      <Icone nome="alerta" tam={16} />
+      <span className="cresce">{f.erro ? mensagemErro(f.erro) : `${f.falhas === 1 ? 'Uma foto não carregou' : `${f.falhas} fotos não carregaram`}.`} As fotos podem aparecer em branco.</span>
+      <button className="btn btn-p" onClick={f.renovar}>Carregar as fotos de novo</button>
+    </div>
+  );
+}
+
+const urlFoto = (urls: Urls, f: FotoLaudo) => f.url ?? urls[f.caminho];
+const urlMini = (urls: Urls, f: FotoLaudo) => f.mini ?? urls[miniaturaNoServidor(f.caminho)] ?? urlFoto(urls, f);
+
+function Fotos({ fotos, urls, destaque, rotulo, abrir, remover }: { fotos: FotoLaudo[]; urls: Urls; destaque?: Set<number>; rotulo: string; abrir: (f: FotoVer[], i: number) => void; remover?: (f: FotoLaudo) => void }) {
+  const falhou = useContext(FalhaFotoCtx);
+  if (!fotos.length) return <div className="suave pequeno" style={{ marginTop: 8 }}>Sem fotos.</div>;
+  const lista: FotoVer[] = fotos.map((f, k) => ({ url: urlFoto(urls, f) ?? '', legenda: `${rotulo} · foto ${k + 1}`, video: f.midia === 'video' }));
+  return (
+    <div className="fotos">
+      {fotos.map((f, k) => {
+        const mini = urlMini(urls, f);
+        if (!f.confirmada && !mini) return <div key={f.id} className="foto falta">Ainda não chegou</div>;
+        const marcada = destaque?.has(k);
+        return (
+          <button key={f.id} className={`foto${marcada ? ' foto-destaque' : ''}`} onClick={() => lista[k].url && abrir(lista, k)} aria-label={`Abrir ${lista[k].legenda}`}>
+            {mini ? (f.midia === 'video' ? <video src={mini} muted preload="metadata" /> : <img src={mini} alt="" loading="lazy" onError={(e) => { const u = urlFoto(urls, f); if (u && e.currentTarget.src !== u) e.currentTarget.src = u; else falhou(); }} />) : null}
+            <span className="marca-foto">{k + 1}</span>
+            {f.midia === 'video' && <span className="marca-video" aria-hidden="true">▶</span>}
+            {f.painel && <span className="marca-painel" title="Incluída pelo painel">painel</span>}
+            {marcada && <span className="marca-achado" aria-label="A IA apontou esta foto"><Icone nome="alerta" tam={14} /></span>}
+            {remover && (
+              <span role="button" tabIndex={0} className="foto-remover" title={f.painel ? 'Excluir (incluída pelo painel)' : 'Tirar do laudo (dá para restaurar)'}
+                aria-label={f.painel ? `Excluir ${lista[k].legenda}` : `Tirar do laudo ${lista[k].legenda}`}
+                onClick={(e) => { e.stopPropagation(); remover(f); }}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); remover(f); } }}>×</span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Só ADM master: incluir foto/vídeo no item (limites do app) e restaurar as que foram tiradas do laudo. */
+function MidiasMaster({ i, vistoriaId, urls, ocupado, acao }: { i: ItemLaudo; vistoriaId: string; urls: Urls; ocupado: boolean; acao: (f: () => Promise<void>, ok: string) => Promise<void> }) {
+  const [verRemovidas, setVerRemovidas] = useState(false);
+  const [enviando, setEnviando] = useState('');
+  const aviso = useAviso();
+  const entrada = useRef<HTMLInputElement>(null);
+  const removidas = i.fotosRemovidas ?? [];
+  const videos = i.fotos.filter((f) => f.midia === 'video').length;
+  async function escolher(lista: FileList | null) {
+    const arquivos = [...(lista ?? [])];
+    if (entrada.current) entrada.current.value = '';
+    if (!arquivos.length) return;
+    const novosVideos = arquivos.filter((f) => f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(f.name)).length;
+    if (videos + novosVideos > 3) return aviso(`Limite de 3 vídeos por item (igual ao app): este item já tem ${videos}.`, true);
+    await acao(async () => {
+      for (const [k, f] of arquivos.entries()) {
+        setEnviando(`Enviando ${k + 1} de ${arquivos.length}…`);
+        await dados.incluirMidia(vistoriaId, i.id, f);
+      }
+    }, arquivos.length === 1 ? 'Incluída no laudo.' : `${arquivos.length} arquivos incluídos no laudo.`);
+    setEnviando('');
+  }
+  return (
+    <div className="midias-master">
+      <input ref={entrada} type="file" accept="image/jpeg,image/png,image/webp,video/mp4" multiple hidden onChange={(e) => void escolher(e.target.files)} />
+      <button className="btn btn-p" disabled={ocupado} onClick={() => entrada.current?.click()} title="Foto vira JPG; vídeo MP4 de até 15 s, no máximo 3 por item">
+        <Icone nome="foto" tam={15} />{enviando || 'Incluir foto ou vídeo'}
+      </button>
+      {removidas.length > 0 && (
+        <button className="btn btn-p btn-fantasma" onClick={() => setVerRemovidas((v) => !v)}>Removidas ({removidas.length})</button>
+      )}
+      <span className="suave mini">Vídeo: MP4 até 15 s · máx. 3 por item</span>
+      {verRemovidas && removidas.length > 0 && (
+        <div className="removidas">
+          {removidas.map((f) => {
+            const u = f.midia === 'video' ? urls[f.caminho] : (urls[miniaturaNoServidor(f.caminho)] ?? urls[f.caminho]);
+            return (
+              <div key={f.id} className="removida">
+                {u ? (f.midia === 'video' ? <video src={u} muted preload="metadata" /> : <img src={u} alt="" loading="lazy" />) : <div className="foto falta">sem prévia</div>}
+                <button className="btn btn-p" disabled={ocupado} onClick={() => void acao(() => dados.ajustarMidia(vistoriaId, 'restaurar', f.id), 'Voltou para o laudo.')}>Restaurar</button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------- índice e IA ----------
+
+function Indice({ ambientes, achados }: { ambientes: AmbienteLaudo[]; achados: AchadoIa[] }) {
+  const abertos = (a: AmbienteLaudo) => achados.filter((x) => x.situacao === 'aberto' && (x.ambiente_id === a.id || a.itens.some((i) => i.id === x.item_id))).length;
+  const abertosMed = achados.filter((x) => x.situacao === 'aberto' && ehDeMedidor(x)).length;
+  return (
+    <nav className="card indice" aria-label="Ambientes">
+      <div className="rotulo-sec" style={{ margin: '4px 10px 8px' }}>Ambientes</div>
+      {ambientes.map((a) => {
+        const n = abertos(a);
+        return (
+          <a key={a.id} href={`#amb-${a.id}`} onClick={(e) => { e.preventDefault(); document.getElementById(`amb-${a.id}`)?.scrollIntoView({ behavior: 'smooth' }); }}>
+            <span className="num">{a.numero}</span>
+            <span className="cresce cortar">{a.nome}</span>
+            {n > 0 && <span className="selo selo-vermelho" title="Achados abertos">{n}</span>}
+          </a>
+        );
+      })}
+      {ambientes.length > 0 && (
+        <a href="#amb-medidores" onClick={(e) => { e.preventDefault(); document.getElementById('amb-medidores')?.scrollIntoView({ behavior: 'smooth' }); }}>
+          <span className="num">{ambientes.length + 1}</span>
+          <span className="cresce cortar">Medidores</span>
+          {abertosMed > 0 && <span className="selo selo-vermelho" title="Achados abertos">{abertosMed}</span>}
+        </a>
+      )}
+    </nav>
+  );
+}
+
+function irPara(itemId: string) {
+  const el = document.getElementById(`item-${itemId}`);
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.add('piscar');
+  setTimeout(() => el.classList.remove('piscar'), 1600);
+}
+
+function CartaoIa({ rc, progresso, pendentes, aoRodar, aoPausar }: { rc: RevisaoCompleta; progresso: ProgressoIa; pendentes: (string | null)[]; aoRodar: () => void; aoPausar: () => void }) {
+  const aviso = useAviso();
+  const itens = itensDoLaudo(rc.laudo);
+  const nomeItem = new Map([
+    ...itens.map((i) => [i.id, `${i.ambiente} › ${i.nome}`] as const),
+    ...(rc.laudo.medidores ?? []).map((m) => [m.itemId, `Medidores › ${m.rotulo}`] as const),
+  ]);
+  const abertos = rc.achados.filter((a) => a.situacao === 'aberto');
+  const por = (g: string) => abertos.filter((a) => a.gravidade === g).length;
+  const escrita = rc.correcoes.filter((c) => c.origem === 'ia' && c.tipo !== 'fato' && c.situacao === 'aplicada').length;
+  const sugestoes = rc.correcoes.filter((c) => c.tipo === 'fato' && c.situacao === 'sugerida').length;
+  const total = (rc.iaPendentes?.itens_total ?? itens.length) + 1;
+  const feitosBanco = total - pendentes.length;
+  const pct = progresso.rodando ? Math.round((progresso.feitos / Math.max(1, progresso.total)) * 100) : Math.round((feitosBanco / total) * 100);
+  const gerais = abertos.filter((a) => !a.item_id && !ehDeMedidor(a));
+  const [verTodos, setVerTodos] = useState(false);
+  const lista = [...abertos].sort((a, b) => ordemG(a.gravidade) - ordemG(b.gravidade));
+  // Revisão em lote (Message Batches): a fila cuida da vistoria recém-concluída; o gestor pode adiantar.
+  const lote = rc.iaPendentes?.lote;
+  const emLote = !!lote && (lote.fila > 0 || lote.enviado > 0);
+  const esperandoLote = !!lote?.ativo && pendentes.length > 0 && !progresso.rodando;
+
+  useEffect(() => {
+    if (progresso.terminouAgora && !progresso.erros.length) aviso('A IA terminou a revisão.');
+  }, [progresso.terminouAgora, progresso.erros.length, aviso]);
+
+  return (
+    <section className="card cartao-ia">
+      <div className="linha-entre">
+        <div className="linha" style={{ gap: 10 }}>
+          <span className="icone-ia"><Icone nome="ia" /></span>
+          <div>
+            <h2>Revisão da IA</h2>
+            <div className="suave pequeno">
+              {progresso.rodando
+                ? `Revisando item por item: ${progresso.feitos} de ${progresso.total}`
+                : pendentes.length
+                  ? emLote
+                    ? `Revisão da Nova em andamento (lote) · na fila desde ${dataHoraBr(lote!.desde!)} · ${feitosBanco} de ${total} partes prontas`
+                    : esperandoLote
+                      ? `${feitosBanco} de ${total} partes revisadas · a Nova revisa em lote (até ~1 h depois de concluída, 50% mais barato)`
+                      : `${feitosBanco} de ${total} partes revisadas`
+                  : `Concluída · ${itens.length} itens e a revisão geral`}
+            </div>
+          </div>
+        </div>
+        {progresso.rodando ? (
+          <button className="btn btn-p" onClick={aoPausar}>Pausar</button>
+        ) : pendentes.length ? (
+          <button className="btn btn-marinho btn-p" onClick={aoRodar} title={esperandoLote ? 'Roda a revisão agora, sem esperar o lote (preço normal)' : undefined}>
+            <Icone nome="ia" tam={16} />{esperandoLote ? 'Revisar agora' : feitosBanco > 0 ? 'Continuar de onde parou' : 'Revisar com a IA'}
+          </button>
+        ) : null}
+      </div>
+      {lote?.ultimo_erro && pendentes.length > 0 && !progresso.rodando && (
+        <div className="aviso aviso-erro" style={{ marginTop: 10 }}>
+          <Icone nome="alerta" />
+          <span className="cresce">O lote não conseguiu revisar uma parte: {lote.ultimo_erro}. Use "Revisar agora".</span>
+        </div>
+      )}
+      {(progresso.rodando || pendentes.length > 0) && (
+        <div className="progresso" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div style={{ width: `${pct}%` }} /></div>
+      )}
+      {progresso.erros.length > 0 && !progresso.rodando && (
+        <div className="aviso aviso-erro" style={{ marginTop: 10 }}>
+          <Icone nome="alerta" />
+          <span className="cresce">{progresso.erros.length} {progresso.erros.length === 1 ? 'parte não foi revisada' : 'partes não foram revisadas'}: {progresso.erros[0].erro}</span>
+          <button className="btn btn-p" onClick={aoRodar}>Tentar de novo</button>
+        </div>
+      )}
+
+      <div className="resumo-ia">
+        <div><b className="txt-alta">{por('alta')}</b><span>altos</span></div>
+        <div><b className="txt-media">{por('media')}</b><span>médios</span></div>
+        <div><b className="txt-baixa">{por('baixa')}</b><span>leves</span></div>
+        <div><b>{escrita}</b><span>textos corrigidos</span></div>
+        <div><b>{sugestoes}</b><span>sugestões de fato</span></div>
+      </div>
+
+      {lista.length > 0 && (
+        <div className="pilha-p" style={{ marginTop: 12 }}>
+          <div className="rotulo-sec" style={{ margin: '4px 0' }}>Achados abertos</div>
+          {(verTodos ? lista : lista.slice(0, 5)).map((a) => (
+            <button key={a.id} className="achado-linha" onClick={() => (a.item_id ? irPara(a.item_id) : document.getElementById(ehDeMedidor(a) ? 'amb-medidores' : 'achados-gerais')?.scrollIntoView({ behavior: 'smooth' }))}>
+              <span className={`selo ${corGravidade(a.gravidade)}`}>{ROTULO_GRAVIDADE[a.gravidade]}</span>
+              <span className="cresce">
+                <span className="forte">{a.item_id ? nomeItem.get(a.item_id) ?? 'Item' : ehDeMedidor(a) ? 'Medidores' : 'Vistoria inteira'}</span>
+                <span className="suave"> — {a.descricao}</span>
+              </span>
+              <Icone nome="avancar" tam={16} />
+            </button>
+          ))}
+          {lista.length > 5 && <button className="btn btn-fantasma btn-p" style={{ alignSelf: 'flex-start' }} onClick={() => setVerTodos(!verTodos)}>{verTodos ? 'Mostrar menos' : `Ver todos os ${lista.length}`}</button>}
+        </div>
+      )}
+      {gerais.length > 0 || rc.achados.some((a) => !a.item_id && !ehDeMedidor(a)) ? (
+        <div id="achados-gerais" className="pilha-p" style={{ marginTop: 12 }}>
+          <div className="rotulo-sec" style={{ margin: '4px 0' }}>Vistoria inteira (regras e leitura geral)</div>
+          {rc.achados.filter((a) => !a.item_id && !ehDeMedidor(a)).map((a) => <Achado key={a.id} a={a} />)}
+        </div>
+      ) : null}
+    </section>
+  );
+}
+const ordemG = (g: string) => (g === 'alta' ? 0 : g === 'media' ? 1 : 2);
+
+// ---------- ambiente e item ----------
+
+function Ambiente({ a, rc, urls, saida, recarregar, abrir }: { a: AmbienteLaudo; rc: RevisaoCompleta; urls: Urls; saida: boolean; recarregar: () => void; abrir: (f: FotoVer[], i: number) => void }) {
+  const conta = useConta();
+  const [refazer, setRefazer] = useState(false);
+  const fotos = a.itens.reduce((n, i) => n + i.fotos.length, 0);
+  const refAmb = rc.refazer.filter((x) => x.ambiente_id === a.id && !x.item_id && x.situacao === 'pendente');
+  return (
+    <section className="card ambiente" id={`amb-${a.id}`}>
+      <div className="ambiente-cab">
+        <span className="num">{String(a.numero).padStart(2, '0')}</span>
+        <div className="cresce">
+          <h2>{a.nome}</h2>
+          <div className="suave pequeno">{a.itens.length} itens · {fotos} fotos{a.observacao ? ` · ${a.observacao}` : ''}</div>
+        </div>
+        {conta.gestor && <button className="btn btn-p so-desk" onClick={() => setRefazer(true)}><Icone nome="refazer" tam={16} />Refazer ambiente</button>}
+        {/* celular: o índice lateral e o botão acima somem — ficam neste menu */}
+        <MenuMais className="so-cel" rotulo={`Ações do ambiente ${a.nome}`} itens={[
+          ...(conta.gestor ? [{ rotulo: 'Refazer ambiente', ic: 'refazer' as const, ao: () => setRefazer(true) }] : []),
+          ...(rc.laudo.ambientes.length > 1 ? [{ rotulo: 'Ir para o ambiente', titulo: true }] : []),
+          ...rc.laudo.ambientes.filter((x) => x.id !== a.id).map((x) => ({
+            rotulo: `${x.numero}. ${x.nome}`, ao: () => document.getElementById(`amb-${x.id}`)?.scrollIntoView({ behavior: 'smooth' }),
+          })),
+        ]} />
+      </div>
+      {refAmb.map((x) => <AvisoRefazer key={x.id} r={x} recarregar={recarregar} />)}
+      {saida && (
+        <div className="cab-comparar so-desk">
+          <span>Entrada</span>
+          <span>{rotuloTipo(rc.resumo.tipo)}</span>
+        </div>
+      )}
+      {a.itens.map((i) => <Item key={i.id} i={i} a={a} rc={rc} urls={urls} recarregar={recarregar} abrir={abrir} />)}
+      {refazer && <ModalRefazer vistoriaId={rc.resumo.id} ambienteId={a.id} itemId={null} titulo={`Refazer o ambiente ${a.nome}`} aoFechar={() => setRefazer(false)} aoSalvar={() => { setRefazer(false); recarregar(); }} />}
+    </section>
+  );
+}
+
+/** Achado da IA ou das regras sobre os medidores (leitura, foto, medidor faltando). */
+const ehDeMedidor = (x: AchadoIa) => x.ambiente_id === 'medidores' || !!x.item_id?.startsWith('medidor:');
+
+/** Medidores (energia, água, gás): situação, número, leitura (na saída, a da entrada ao lado), fotos e achados. */
+const NUM = { fontVariantNumeric: 'tabular-nums' } as const;
+
+function Medidores({ ms, numero, rc, urls, abrir }: { ms: MedidorLaudo[]; numero: number; rc: RevisaoCompleta; urls: Urls; abrir: (f: FotoVer[], i: number) => void }) {
+  const conta = useConta();
+  const fotos = ms.reduce((n, m) => n + m.fotos.length, 0);
+  const comEntrada = ms.some((m) => m.leituraEntrada);
+  const achados = conta.gestor ? rc.achados.filter(ehDeMedidor) : [];
+  const gerais = achados.filter((x) => !ms.some((m) => m.itemId === x.item_id));
+  const situacao = (m: MedidorLaudo) => (m.naoPossui ? 'Não possui' : m.ligado == null ? 'Não informado' : m.ligado ? 'Ligado' : 'Desligado');
+  return (
+    <section className="card ambiente" id="amb-medidores">
+      <div className="ambiente-cab">
+        <span className="num">{String(numero).padStart(2, '0')}</span>
+        <div className="cresce">
+          <h2>Medidores</h2>
+          <div className="suave pequeno">{ms.length ? `${ms.length} ${ms.length === 1 ? 'medidor' : 'medidores'} · ${fotos} fotos` : 'Nenhum medidor registrado no app'}</div>
+        </div>
+      </div>
+      {gerais.map((x) => <Achado key={x.id} a={x} />)}
+      {ms.map((m) => {
+        const doMedidor = achados.filter((x) => x.item_id === m.itemId);
+        const destaque = new Set(doMedidor.filter((x) => x.situacao === 'aberto' && x.foto_indice != null).map((x) => x.foto_indice!));
+        const semLeitura = !m.naoPossui && !m.leitura;
+        return (
+          <div key={m.tipo} className="item" id={`item-${m.itemId}`}>
+            <div className="linha" style={{ gap: 6 }}>
+              <span className="item-nome">{m.rotulo}</span>
+              <span className={`selo ${m.naoPossui ? '' : m.ligado ? 'selo-verde' : m.ligado === false ? 'selo-laranja' : ''}`}>{situacao(m)}</span>
+            </div>
+            {!m.naoPossui && (
+              <div className="linha pequeno" style={{ gap: 18, marginTop: 6, flexWrap: 'wrap' }}>
+                <span><span className="suave">Nº do medidor: </span><b style={NUM}>{m.numero || '—'}</b></span>
+                {comEntrada && <span><span className="suave">Leitura na entrada: </span><b style={NUM}>{m.leituraEntrada || '—'}</b></span>}
+                <span><span className="suave">{comEntrada ? 'Leitura agora: ' : 'Leitura: '}</span><b style={semLeitura ? { ...NUM, color: 'var(--pendente)' } : NUM}>{m.leitura || 'sem leitura'}</b></span>
+              </div>
+            )}
+            {!m.naoPossui && <Fotos fotos={m.fotos} urls={urls} destaque={destaque} rotulo={`Medidor de ${m.rotulo.toLowerCase()}`} abrir={abrir} />}
+            {doMedidor.map((x) => <Achado key={x.id} a={x} fotos={m.fotos} urls={urls} rotulo={`Medidor de ${m.rotulo.toLowerCase()}`} abrir={abrir} itemNome={`Medidor de ${m.rotulo.toLowerCase()}`} />)}
+          </div>
+        );
+      })}
+    </section>
+  );
+}
+
+function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: AmbienteLaudo; rc: RevisaoCompleta; urls: Urls; recarregar: () => void; abrir: (f: FotoVer[], i: number) => void }) {
+  const conta = useConta();
+  const aviso = useAviso();
+  const [corrigir, setCorrigir] = useState(false);
+  const [refazer, setRefazer] = useState(false);
+  const [verDif, setVerDif] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const achados = conta.gestor ? rc.achados.filter((x) => x.item_id === i.id) : [];
+  const destaque = new Set(achados.filter((x) => x.situacao === 'aberto' && x.foto_indice != null).map((x) => x.foto_indice!));
+  const refs = rc.refazer.filter((x) => x.item_id === i.id && x.situacao === 'pendente');
+  const rotulo = `${a.nome} › ${i.nome}`;
+  const corrIa = i.correcaoIa;
+  const execOk = rc.execucoes.some((e) => e.item_id === i.id && e.situacao === 'concluida');
+
+  async function acao(f: () => Promise<void>, ok: string) {
+    setOcupado(true);
+    try {
+      await f();
+      aviso(ok);
+      recarregar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setOcupado(false);
+    }
+  }
+  function removerMidia(f: FotoLaudo) {
+    if (ocupado) return;
+    const nome = f.midia === 'video' ? 'este vídeo' : 'esta foto';
+    if (f.painel) {
+      if (!confirm(`Excluir ${nome}, incluído pelo painel? Sai do laudo, do PDF e dos links.`)) return;
+      void acao(() => dados.ajustarMidia(rc.resumo.id, 'excluir', f.id), 'Excluída do laudo.');
+    } else {
+      if (!confirm(`Tirar ${nome} do laudo? Sai do PDF, da versão web e dos links. O original fica guardado e dá para restaurar.`)) return;
+      void acao(() => dados.ajustarMidia(rc.resumo.id, 'ocultar', f.id), 'Tirada do laudo. Para desfazer, use "Removidas" no item.');
+    }
+  }
+
+  const texto = (
+    <>
+      <p className={`item-texto${i.texto ? '' : ' vazio-texto'}`}>{i.texto || 'Sem texto.'}</p>
+      {(i.classificacao || i.reparo) && (
+        <div className="linha" style={{ gap: 8, marginTop: 6 }}>
+          {i.classificacao && <span className="selo selo-vermelho">{i.classificacao}</span>}
+          {i.reparo && <span className="forte pequeno">{i.reparo}</span>}
+        </div>
+      )}
+    </>
+  );
+
+  return (
+    <div className={`item${i.subitem ? ' subitem' : ''}`} id={`item-${i.id}`}>
+      <div className="linha" style={{ gap: 6 }}>
+        <span className="item-num">{i.numero}</span>
+        <span className="item-nome">{i.nome}</span>
+        {conta.gestor && corrIa && <span className="selo selo-azul"><Icone nome="ia" tam={12} />Escrita corrigida pela IA</span>}
+        {conta.gestor && i.correcaoManual && <span className="selo">Corrigido pelo revisor</span>}
+        {conta.gestor && !execOk && rc.revisao.situacao === 'em_revisao' && <span className="selo">IA ainda não revisou</span>}
+      </div>
+
+      {i.entrada ? (
+        <div className="comparar">
+          <div className="lado-entrada">
+            <div className="rotulo-lado">Entrada{i.entrada.numero ? ` · ${i.entrada.numero}` : ''}</div>
+            <p className="item-texto suave">{i.entrada.texto || 'Sem texto na entrada.'}</p>
+            {i.entrada.fotos.length > 0 ? <Fotos fotos={i.entrada.fotos} urls={urls} rotulo={`Entrada · ${rotulo}`} abrir={abrir} /> : null}
+          </div>
+          <div className="lado-saida">
+            <div className="rotulo-lado">{rotuloTipo(rc.resumo.tipo)}</div>
+            {texto}
+            <Fotos fotos={i.fotos} urls={urls} destaque={destaque} rotulo={rotulo} abrir={abrir} remover={conta.master ? removerMidia : undefined} />
+            {conta.master && <MidiasMaster i={i} vistoriaId={rc.resumo.id} urls={urls} ocupado={ocupado} acao={acao} />}
+          </div>
+        </div>
+      ) : (
+        <>
+          {texto}
+          <Fotos fotos={i.fotos} urls={urls} destaque={destaque} rotulo={rotulo} abrir={abrir} remover={conta.master ? removerMidia : undefined} />
+          {conta.master && <MidiasMaster i={i} vistoriaId={rc.resumo.id} urls={urls} ocupado={ocupado} acao={acao} />}
+        </>
+      )}
+
+      {conta.gestor && corrIa && (
+        <div className="caixa-ia">
+          <div className="linha-entre">
+            <span className="pequeno"><Icone nome="ia" tam={14} /> A IA ajustou a escrita deste texto (sem mudar fatos).</span>
+            <span className="linha" style={{ gap: 4 }}>
+              <button className="btn btn-fantasma btn-p" onClick={() => setVerDif(!verDif)}>{verDif ? 'Esconder' : 'Ver o que mudou'}</button>
+              <button className="btn btn-p" disabled={ocupado} onClick={() => acao(() => dados.decidirCorrecao(corrIa.id, 'desfeita'), 'Correção desfeita. Voltou o texto anterior.')}><Icone nome="desfazer" tam={16} />Desfazer</button>
+            </span>
+          </div>
+          {verDif && <Diferencas c={corrIa} />}
+        </div>
+      )}
+
+      {conta.gestor && i.sugestoes.map((s) => (
+        <div key={s.id} className="caixa-sugestao">
+          <div className="pequeno forte"><Icone nome="ia" tam={14} /> A IA sugere mudar um fato (olhando as fotos):</div>
+          {s.alteracoes?.length ? s.alteracoes.map((x, k) => (
+            <div key={k} className="troca"><span className="de">{x.de}</span><Icone nome="avancar" tam={16} /><span className="para">{x.para}</span>{x.motivo && <span className="suave mini">({x.motivo})</span>}</div>
+          )) : (
+            <div className="pilha-p" style={{ marginTop: 6 }}><div className="texto-antigo">{s.texto_original}</div><div className="forte" style={{ color: 'var(--ok)' }}>{s.texto_corrigido}</div></div>
+          )}
+          {s.avisos?.length ? <div className="suave mini">{s.avisos.join(' · ')}</div> : null}
+          <div className="linha" style={{ gap: 6, marginTop: 8 }}>
+            <button className="btn btn-ok btn-p" disabled={ocupado} onClick={() => acao(() => dados.decidirCorrecao(s.id, 'aceita'), 'Sugestão aceita.')}><Icone nome="ok" tam={16} />Aceitar</button>
+            <button className="btn btn-p" disabled={ocupado} onClick={() => acao(() => dados.decidirCorrecao(s.id, 'rejeitada'), 'Sugestão rejeitada.')}>Rejeitar</button>
+          </div>
+        </div>
+      ))}
+
+      {achados.map((x) => <Achado key={x.id} a={x} fotos={i.fotos} urls={urls} rotulo={rotulo} abrir={abrir} itemNome={i.nome} trecho={i.texto} />)}
+      {refs.map((x) => <AvisoRefazer key={x.id} r={x} recarregar={recarregar} />)}
+
+      {!conta.gestor && conta.imob?.admin && rc.revisao.situacao !== 'em_revisao' && (
+        // Administrador da imobiliária: só a correção do texto (liberar, refazer e IA ficam com a Renova).
+        <div className="item-acoes">
+          <button className="btn btn-p" onClick={() => setCorrigir(true)}><Icone nome="lapis" tam={16} />Corrigir texto</button>
+        </div>
+      )}
+      {conta.gestor && (
+        <div className="item-acoes">
+          <button className="btn btn-p" onClick={() => setCorrigir(true)}><Icone nome="lapis" tam={16} />Corrigir texto</button>
+          <button className="btn btn-p" onClick={() => setRefazer(true)}><Icone nome="refazer" tam={16} />Pedir para refazer</button>
+          {rc.revisao.situacao === 'em_revisao' && (
+            <button className="btn btn-fantasma btn-p" disabled={ocupado} onClick={() => acao(() => dados.iaRevisarItem(rc.resumo.id, i.id), 'A IA revisou o item de novo.')}><Icone nome="ia" tam={16} />{ocupado ? 'Revisando…' : 'Revisar de novo com a IA'}</button>
+          )}
+        </div>
+      )}
+
+      {corrigir && <ModalCorrigir rc={rc} a={a} i={i} aoFechar={() => setCorrigir(false)} aoSalvar={() => { setCorrigir(false); recarregar(); }} />}
+      {refazer && <ModalRefazer vistoriaId={rc.resumo.id} ambienteId={a.id} itemId={i.id} titulo={`Refazer ${rotulo}`} aoFechar={() => setRefazer(false)} aoSalvar={() => { setRefazer(false); recarregar(); }} />}
+    </div>
+  );
+}
+
+function Diferencas({ c }: { c: Correcao }) {
+  return (
+    <div className="pilha-p" style={{ marginTop: 8 }}>
+      {c.alteracoes?.length ? c.alteracoes.map((x, k) => (
+        <div key={k} className="troca pequeno"><span className="de">{x.de}</span><Icone nome="avancar" tam={14} /><span className="para">{x.para}</span>{x.motivo && <span className="suave mini">({x.motivo})</span>}</div>
+      )) : null}
+      <div className="texto-antigo">{c.texto_original}</div>
+    </div>
+  );
+}
+
+function Achado({ a, fotos, urls, rotulo, abrir, itemNome, trecho }: { a: AchadoIa; fotos?: FotoLaudo[]; urls?: Urls; rotulo?: string; abrir?: (f: FotoVer[], i: number) => void; itemNome?: string; trecho?: string }) {
+  const aviso = useAviso();
+  const [ignorar, setIgnorar] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const recarregar = useRecarregarRevisao();
+  const foto = a.foto_indice != null && fotos ? fotos[a.foto_indice] : undefined;
+  const mini = foto && urls ? urlMini(urls, foto) : undefined;
+  const falhou = useContext(FalhaFotoCtx);
+  async function decidir(s: 'resolvido' | 'aberto') {
+    setOcupado(true);
+    try {
+      await dados.decidirAchado(a.id, s);
+      aviso(s === 'resolvido' ? 'Achado marcado como resolvido.' : 'Achado reaberto.');
+      recarregar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setOcupado(false);
+    }
+  }
+  const fechado = a.situacao !== 'aberto';
+  return (
+    <div className={`achado g-${a.gravidade}${fechado ? ' fechado' : ''}`}>
+      {mini && fotos && urls && abrir && (
+        <button className="achado-foto" onClick={() => abrir(fotos.map((f, k) => ({ url: urlFoto(urls, f) ?? '', legenda: `${rotulo} · foto ${k + 1}` })), a.foto_indice!)} aria-label="Ver a foto apontada">
+          <img src={mini} alt="" onError={(e) => { const u = urlFoto(urls, foto!); if (u && e.currentTarget.src !== u) e.currentTarget.src = u; else falhou(); }} />
+          <span className="marca-foto">foto {a.foto_indice! + 1}</span>
+        </button>
+      )}
+      <div className="cresce">
+        <div className="linha" style={{ gap: 6 }}>
+          <span className={`selo ${corGravidade(a.gravidade)}`}>{ROTULO_GRAVIDADE[a.gravidade] ?? a.gravidade}</span>
+          <span className="pequeno forte">{ROTULO_ACHADO[a.tipo] ?? a.tipo.replace(/_/g, ' ')}</span>
+          <span className="suave mini">{a.origem === 'regra' ? 'regra' : 'IA'}</span>
+          {a.situacao === 'resolvido' && <span className="selo selo-verde">Resolvido</span>}
+          {a.situacao === 'ignorado' && <span className="selo">Não é problema</span>}
+        </div>
+        <div style={{ marginTop: 4 }}>{a.descricao}</div>
+        {a.evidencia && <div className="suave pequeno" style={{ marginTop: 2 }}>Evidência: {a.evidencia}</div>}
+        {a.situacao === 'ignorado' && <div className="pequeno" style={{ marginTop: 4 }}><b>Motivo:</b> {a.justificativa || <span style={{ color: 'var(--pendente)' }}>falta justificar</span>}</div>}
+        <div className="linha" style={{ gap: 6, marginTop: 8 }}>
+          {fechado ? (
+            <button className="btn btn-fantasma btn-p" disabled={ocupado} onClick={() => decidir('aberto')}>Reabrir</button>
+          ) : (
+            <>
+              <button className="btn btn-ok btn-p" disabled={ocupado} onClick={() => decidir('resolvido')}><Icone nome="ok" tam={16} />Resolvido</button>
+              <button className="btn btn-p" disabled={ocupado} onClick={() => setIgnorar(true)}>Não é problema</button>
+            </>
+          )}
+        </div>
+      </div>
+      {ignorar && <ModalIgnorar a={a} itemNome={itemNome} trecho={trecho} aoFechar={() => setIgnorar(false)} aoSalvar={() => { setIgnorar(false); recarregar(); }} />}
+    </div>
+  );
+}
+
+// O Achado fica dentro do item e do cartão da IA; para não passar recarregar por todo lado,
+// usa um evento simples que a página escuta.
+const EVENTO_RECARREGAR = 'rv-recarregar-revisao';
+function useRecarregarRevisao() {
+  return () => window.dispatchEvent(new Event(EVENTO_RECARREGAR));
+}
+function useOuvirRecarga(f: () => void) {
+  useEffect(() => {
+    window.addEventListener(EVENTO_RECARREGAR, f);
+    return () => window.removeEventListener(EVENTO_RECARREGAR, f);
+  }, [f]);
+}
+
+function AvisoRefazer({ r, recarregar }: { r: Refazer; recarregar: () => void }) {
+  const conta = useConta();
+  const aviso = useAviso();
+  return (
+    <div className="aviso refazer-aviso" style={{ margin: '10px 0 0' }}>
+      <Icone nome="refazer" />
+      <span className="cresce"><b>Pedido para refazer</b> ({dataBr(r.em)}): {r.motivo}</span>
+      {conta.gestor && (
+        <button className="btn btn-p" onClick={async () => {
+          try {
+            await dados.cancelarRefazer(r.id);
+            aviso('Pedido cancelado.');
+            recarregar();
+          } catch (e) {
+            aviso(mensagemErro(e), true);
+          }
+        }}>Cancelar pedido</button>
+      )}
+    </div>
+  );
+}
+
+// ---------- modais ----------
+
+function ModalCorrigir({ rc, a, i, aoFechar, aoSalvar }: { rc: RevisaoCompleta; a: AmbienteLaudo; i: ItemLaudo; aoFechar: () => void; aoSalvar: () => void }) {
+  const conta = useConta();
+  const aviso = useAviso();
+  const [texto, setTexto] = useState(i.texto);
+  const [salvando, setSalvando] = useState(false);
+  // Laudo assinado e revisão fechada: o texto assinado não muda por baixo (o banco também recusa).
+  // O ADM master corrige mesmo assim (o banco registra em rv_master_acoes).
+  const assinado = rc.assinaturas.length > 0 && rc.revisao.situacao !== 'em_revisao';
+  const travado = assinado && !conta.master;
+  async function salvar() {
+    if (travado) return;
+    if (texto.trim() === i.texto.trim()) return aoFechar();
+    setSalvando(true);
+    try {
+      await dados.corrigirTexto({ vistoria_id: rc.resumo.id, item_id: i.id, ambiente: a.nome, item: i.nome, texto_original: i.textoOriginal ?? i.texto, texto_corrigido: texto.trim() });
+      aviso('Texto corrigido.');
+      aoSalvar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return (
+    <Modal titulo={`Corrigir texto · ${i.nome}`} aoFechar={aoFechar} largura={640} sujo={texto.trim() !== i.texto.trim()}
+      rodape={<><button className="btn" onClick={aoFechar}>Cancelar</button><button className="btn btn-marinho" disabled={travado || salvando || !texto.trim()} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar correção'}</button></>}>
+      {assinado && conta.master && (
+        <div className="aviso aviso-info" role="status"><Icone nome="info" /><span><b>Laudo já assinado.</b> Como ADM master você pode corrigir; fica registrado, e quem assinou passa a ver que assinou uma versão anterior.</span></div>
+      )}
+      {travado && (
+        <div className="aviso aviso-erro" role="alert"><Icone nome="cadeado" /><span><b>Este laudo já foi assinado.</b> Para corrigir, reabra a revisão{conta.gestor ? '' : ' (peça à Renova)'}; quem assinou passa a ver que assinou uma versão anterior.</span></div>
+      )}
+      <label className="campo">
+        <span>Texto do item no laudo</span>
+        <textarea rows={7} value={texto} onChange={(e) => setTexto(e.target.value)} autoFocus={!travado} readOnly={travado} />
+      </label>
+      {i.textoOriginal && <div className="pequeno"><span className="suave">Texto que veio do app:</span><div className="texto-antigo" style={{ textDecoration: 'none' }}>{i.textoOriginal}</div></div>}
+      <div className="suave pequeno">O texto do app não é apagado: a correção fica por cima e aparece no laudo.</div>
+    </Modal>
+  );
+}
+
+const MOTIVOS_RAPIDOS = ['Foto escura', 'Foto tremida', 'Faltou foto de perto', 'Faltou foto geral', 'Texto incompleto'];
+function ModalRefazer({ vistoriaId, ambienteId, itemId, titulo, aoFechar, aoSalvar }: { vistoriaId: string; ambienteId: string; itemId: string | null; titulo: string; aoFechar: () => void; aoSalvar: () => void }) {
+  const aviso = useAviso();
+  const [motivo, setMotivo] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  async function salvar() {
+    setSalvando(true);
+    try {
+      await dados.pedirRefazer({ vistoria_id: vistoriaId, ambiente_id: ambienteId, item_id: itemId, motivo: motivo.trim() });
+      aviso('Pedido registrado. O vistoriador vai ver no app.');
+      aoSalvar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return (
+    <Modal titulo={titulo} aoFechar={aoFechar} sujo={!!motivo.trim()}
+      rodape={<><button className="btn" onClick={aoFechar}>Cancelar</button><button className="btn btn-marinho" disabled={salvando || motivo.trim().length < 3} onClick={salvar}>{salvando ? 'Enviando…' : 'Pedir para refazer'}</button></>}>
+      <div className="opcoes">
+        {MOTIVOS_RAPIDOS.map((m) => <button key={m} type="button" className="opcao" aria-pressed={motivo === m} onClick={() => setMotivo(m)}>{m}</button>)}
+      </div>
+      <label className="campo">
+        <span>O que precisa ser refeito?</span>
+        <textarea rows={3} value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: refazer as fotos do box com flash" />
+      </label>
+      <div className="suave pequeno">Enquanto houver pedido pendente, a vistoria não pode ser liberada.</div>
+    </Modal>
+  );
+}
+
+// "Não é problema": fecha o achado com o motivo e, se for da IA, guarda como lição da NOVA (rv_ia_licoes),
+// que a painel-ia manda junto ao revisar itens do mesmo tipo. As lições ficam em Ajustes › Lições da NOVA.
+function ModalIgnorar({ a, itemNome, trecho, aoFechar, aoSalvar }: { a: AchadoIa; itemNome?: string; trecho?: string; aoFechar: () => void; aoSalvar: () => void }) {
+  const aviso = useAviso();
+  const [just, setJust] = useState('');
+  const [ensinar, setEnsinar] = useState(a.origem !== 'regra');
+  const [salvando, setSalvando] = useState(false);
+  const daIa = a.origem !== 'regra';
+  async function salvar() {
+    setSalvando(true);
+    try {
+      await dados.decidirAchado(a.id, 'ignorado', just.trim());
+      if (daIa && ensinar) {
+        try {
+          await ensinarNova(a, just, itemNome ?? null, trecho ?? null);
+          aviso('Marcado como não é problema. A NOVA aprendeu com este caso.');
+        } catch (e) {
+          aviso(`Marcado como não é problema, mas a lição não foi guardada: ${mensagemErro(e)}`, true);
+        }
+      } else {
+        aviso('Marcado como não é problema.');
+      }
+      aoSalvar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return (
+    <Modal titulo="Não é problema" aoFechar={aoFechar} sujo={!!just.trim()}
+      rodape={<><button className="btn" onClick={aoFechar}>Cancelar</button><button className="btn btn-marinho" disabled={salvando || just.trim().length < 5} onClick={salvar}>{salvando ? 'Salvando…' : 'Confirmar'}</button></>}>
+      <div className="pequeno">{a.descricao}</div>
+      <div className="opcoes">
+        {MOTIVOS_NAO_PROBLEMA.map((m) => <button key={m} type="button" className="opcao" aria-pressed={just === m} onClick={() => setJust(m)}>{m}</button>)}
+      </div>
+      <label className="campo">
+        <span>Por que não é problema?</span>
+        <textarea rows={3} value={just} onChange={(e) => setJust(e.target.value)} placeholder="Ex.: a mancha é reflexo da luz, conferido nas outras fotos" autoFocus />
+        <span className="ajuda">Obrigatório. Fica registrado com o seu e-mail. Quanto mais claro o motivo, melhor a NOVA aprende.</span>
+      </label>
+      {daIa ? (
+        <label className="linha pequeno" style={{ gap: 8 }}>
+          <input type="checkbox" checked={ensinar} onChange={(e) => setEnsinar(e.target.checked)} />
+          <span>Ensinar a NOVA: não apontar isso de novo em {itemNome ? `“${itemNome}” e itens do mesmo tipo` : 'laudos parecidos'}</span>
+        </label>
+      ) : (
+        <div className="suave pequeno">Este achado é de regra fixa do sistema (não da IA): vale só para esta vistoria.</div>
+      )}
+    </Modal>
+  );
+}
+
+function ModalLiberar({ rc, aoFechar, aoLiberar }: { rc: RevisaoCompleta; aoFechar: () => void; aoLiberar: () => void }) {
+  const aviso = useAviso();
+  // Bloqueios conferidos no banco na hora de abrir (a mesma regra que rv_liberar usa).
+  const b = useCarregar(() => dados.bloqueiosLiberacao(rc.resumo.id), [rc.resumo.id]);
+  const lista = b.dados ? checklistLiberacao(rc, b.dados) : [];
+  const pode = !!b.dados && podeLiberar(b.dados);
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState('');
+  async function liberar() {
+    setSalvando(true);
+    setErro('');
+    try {
+      await dados.liberar(rc.resumo.id);
+      aviso('Vistoria liberada. Laudo e links já podem ser usados.');
+      aoLiberar();
+    } catch (e) {
+      setErro(mensagemErro(e));
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return (
+    <Modal titulo="Liberar vistoria" aoFechar={aoFechar} largura={600}
+      rodape={<><button className="btn" onClick={aoFechar}>Voltar</button><button className="btn btn-ok" disabled={!pode || salvando} onClick={liberar}><Icone nome="ok" />{salvando ? 'Liberando…' : 'Liberar vistoria'}</button></>}>
+      <p style={{ margin: 0 }}>Depois de liberada, a vistoria aparece para a imobiliária, o laudo pode ser impresso e os links (fotos, contestação e assinatura) podem ser gerados.</p>
+      {b.erro ? <Erro erro={b.erro} tentar={b.recarregar} /> : !b.dados ? <Carregando texto="Conferindo o que falta…" /> : null}
+      <ul className="checklist">
+        {lista.map((c) => (
+          <li key={c.chave} className={c.ok ? 'ok' : c.bloqueia ? 'bloqueia' : 'info'}>
+            <span className="marca-check"><Icone nome={c.ok ? 'ok' : c.bloqueia ? 'fechar' : 'info'} tam={16} /></span>
+            <div>
+              <div className="forte">{c.titulo}</div>
+              <div className="suave pequeno">{c.detalhe}</div>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {b.dados && pode && b.dados.master && lista.some((c) => c.bloqueia && !c.ok) && (
+        <div className="aviso aviso-info"><Icone nome="info" /><span><b>Liberação como ADM master.</b> Os pontos em vermelho não impedem: a vistoria é liberada assim mesmo e fica registrado quais pendências havia.</span></div>
+      )}
+      {b.dados && !pode && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{b.dados.master ? 'Nem o ADM master libera vistoria que ainda não foi concluída e enviada pelo app.' : 'Resolva os pontos em vermelho para liberar.'}</span></div>}
+      {erro && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{erro}</span></div>}
+    </Modal>
+  );
+}

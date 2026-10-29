@@ -1,0 +1,741 @@
+// Versão web do laudo FINAL — o mesmo documento do PDF (tools/laudo_pdf.py / saida_pdf.py), no mesmo visual:
+// banner e faixa RENOVA, cartão de destaque, barras dos ambientes, numeração dos itens, selos, grade de fotos com
+// legenda e rodapé. Os dados vêm prontos da função painel/api/laudo_pdf.py ({acao:"web"}) — o mesmo conversor do
+// PDF —, então tela e PDF dizem exatamente a mesma coisa. Responsivo para celular.
+//
+// - <LaudoWeb laudo={…} />: o documento (usado também no painel em /vistorias/:id/laudo e na prévia da
+//   personalização, telas/PersonalizacaoLaudo.tsx);
+// White-label (docs/WHITE_LABEL.md): laudo.marca troca as cores de marca (--marca, --azul = destaque) e, com logo, o
+// cabeçalho; a cor do TIPO (laudo.cor) é fixa: título, selo, filete do cartão, nº dos ambientes, legenda das fotos.
+// - default <LaudoWebPublico token />: a página externa /l/:token (link `fotos`, sem login), com "Baixar PDF".
+import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Icone } from '../ui/Icone';
+import { Carregando, Visualizador, useAviso, type FotoVer } from '../ui/comum';
+import { mensagemErro } from '../util';
+import CabecalhoRenova from './CabecalhoRenova';   // o mesmo cabeçalho do PDF (logo, menu, tipo e código da vistoria)
+import './laudoWeb.css';
+import { baixar, carregarLaudoWeb, pdfDoLaudo, type Alvo, type VariantePdf } from './laudoWebApi';
+import type { PdfLaudo } from './laudoWebTipos';
+import { ehItemSaida, type AmbienteWeb, type AssinaturasWeb, type BlocoAssinaturaWeb, type FotoWeb, type ItemLaudoWeb, type ItemSaidaWeb, type LaudoWebDados, type MarcaWeb, type Par, type SeloWeb } from './laudoWebTipos';
+
+const html = (h: string) => ({ __html: h });
+const qrUrl = (svg?: string) => (svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : undefined);
+
+type AbrirFotos = (fotos: FotoWeb[], i: number) => void;
+
+/** Igual a laudo_pdf.titulo_exibicao: sem "LAUDO DE" ("VISTORIA DE ENTRADA"…) e "REVISTORIA" sozinha. */
+export function tituloExibicao(titulo: string | null | undefined, tipo?: string | null): string {
+  let t = (titulo ?? '').replace(/\s+/g, ' ').trim().toUpperCase();
+  if (t.startsWith('LAUDO DE ')) t = t.slice('LAUDO DE '.length);
+  else if (t === 'LAUDO') t = '';
+  if ((t === '' || t === 'VISTORIA') && tipo) t = `VISTORIA DE ${tipo.toUpperCase()}`;
+  if (t === 'VISTORIA DE REVISTORIA') t = 'REVISTORIA';
+  return t || 'VISTORIA';
+}
+
+// ---------------------------------------------------------------- documento
+
+export function LaudoWeb({ laudo }: { laudo: LaudoWebDados }) {
+  const [ver, setVer] = useState<{ fotos: FotoVer[]; i: number } | null>(null);
+  const abrir = useCallback<AbrirFotos>((fotos, i) => {
+    const comUrl = fotos.filter((f) => f.url);
+    const idx = Math.max(0, comUrl.indexOf(fotos[i]));
+    if (comUrl.length) setVer({ fotos: comUrl.map((f) => ({ url: f.url!, legenda: legendaCurta(f), video: !!f.video })), i: idx });
+  }, []);
+  const saida = laudo.layout === 'saida';
+  const [modo, setModo] = useState<'laudo' | 'fotos'>(() => {
+    try { return new URLSearchParams(window.location.search).get('v') === 'fotos' ? 'fotos' : 'laudo'; } catch { return 'laudo'; }
+  });
+  const nMidias = midiasDoLaudo(laudo).length;
+  const marca = laudo.marca;
+  const comLogo = !!marca?.logo_url;
+  const vars = {
+    '--tipo': laudo.cor,
+    ...(marca ? { '--marca': marca.cor_primaria, '--azul': marca.cor_destaque } : {}),
+  } as CSSProperties;
+  const titulo = tituloExibicao(laudo.titulo, laudo.tipo_rotulo);
+  const finaisLegal = laudo.texto_legal_html ?? (laudo.texto_legal ? escaparHtml(laudo.texto_legal) : '');
+  return (
+    <article className="lw" style={vars} aria-label={`${titulo} ${laudo.codigo}`}>
+      {comLogo ? (
+        <>
+          <CabecalhoMarca marca={marca!} titulo={titulo} />
+          <div className="lw-faixa">
+            <span className="marca-lw marca-imob">{marca!.nome_exibicao}</span>
+            <span className="dir"><span className="tit">{titulo} ·</span><span className="cod">{laudo.codigo}</span></span>
+          </div>
+        </>
+      ) : <CabecalhoRenova titulo={titulo} codigo={laudo.codigo} />}
+      {nMidias > 0 && (
+        <div className="lw-modos nao-imprimir" role="tablist" aria-label="Como ver">
+          <button role="tab" aria-selected={modo === 'laudo'} className={modo === 'laudo' ? 'on' : ''} onClick={() => setModo('laudo')}>Laudo completo</button>
+          <button role="tab" aria-selected={modo === 'fotos'} className={modo === 'fotos' ? 'on' : ''} onClick={() => setModo('fotos')}>Fotos e vídeos <span>{nMidias}</span></button>
+        </div>
+      )}
+      {modo === 'fotos' ? <Galeria laudo={laudo} abrir={abrir} /> : (
+      <div className="lw-corpo">
+        {comLogo && (
+          <div className="lw-titulo">
+            <h1 style={{ color: laudo.cor }}>{titulo}</h1>
+          </div>
+        )}
+        <Cartao laudo={laudo} logo={marca?.logo_url} />
+        <CartoesVistoria laudo={laudo} parte="fotos" />
+
+        {laudo.consideracoes_iniciais_html && (
+          <>
+            <TituloSecao>Considerações iniciais</TituloSecao>
+            <p className="lw-corrido" dangerouslySetInnerHTML={html(laudo.consideracoes_iniciais_html)} />
+          </>
+        )}
+        {!!laudo.cuidados?.length && (
+          <>
+            <div className="lw-subtitulo">CUIDE COMO SE FOSSE SEU!</div>
+            <div className="lw-cuidados">{laudo.cuidados.map(([r, t]) => <div key={r}><b>{r}:</b> {t}</div>)}</div>
+            {laudo.aviso_telas && <p className="lw-corrido" style={{ marginTop: 10 }}>{laudo.aviso_telas}</p>}
+          </>
+        )}
+
+        <TituloSecao>Ambientes</TituloSecao>
+        {laudo.ambientes.map((a) => (saida ? <AmbienteSaida key={a.id ?? a.numero} a={a} laudo={laudo} abrir={abrir} /> : <AmbienteLaudo key={a.id ?? a.numero} a={a} laudo={laudo} abrir={abrir} />))}
+        {saida && <QuadroFaxinas laudo={laudo} />}
+        {saida && laudo.conclusao && <div style={{ marginTop: 12 }}><LinhaSelo s={laudo.conclusao} /></div>}
+        {!saida && laudo.mostrar_reparos !== false && <Reparos laudo={laudo} />}
+
+        {laudo.medidores.length > 0 && (
+          <>
+            <TituloSecao>Medidores</TituloSecao>
+            <Medidores laudo={laudo} />
+            {laudo.medidores_fotos.length > 0 && <GradeMini fotos={laudo.medidores_fotos} abrir={abrir} />}
+          </>
+        )}
+        {laudo.chaves && (
+          <>
+            <TituloSecao>Chaves</TituloSecao>
+            <LinhaSelo s={laudo.chaves} />
+            {laudo.chaves.fotos.length > 0 && <GradeMini fotos={laudo.chaves.fotos} abrir={abrir} />}
+          </>
+        )}
+
+        <TituloSecao>Considerações finais</TituloSecao>
+        {laudo.glossario && (
+          <>
+            <div className="lw-subtitulo">GLOSSÁRIO</div>
+            <table className="lw-tab lw-glossario"><tbody>{laudo.glossario.map(([t, d]) => <tr key={t}><td>{t}</td><td>{d}</td></tr>)}</tbody></table>
+            <div style={{ height: 12 }} />
+          </>
+        )}
+        {laudo.consideracoes_finais_html && <p className="lw-corrido" dangerouslySetInnerHTML={html(laudo.consideracoes_finais_html)} />}
+        {finaisLegal && <p className="lw-corrido" dangerouslySetInnerHTML={html(finaisLegal)} />}
+        <CartoesVistoria laudo={laudo} parte="contestacao" />
+        <p className="lw-fecho">{laudo.fecho}</p>
+        {laudo.assinaturas && <Assinaturas a={laudo.assinaturas} />}
+      </div>
+      )}
+      <footer className="lw-rodape">
+        {marca?.rodape ? (
+          <span className="imob"><b>{marca.rodape}</b><small>Vistoria realizada por {laudo.rodape}</small></span>
+        ) : (
+          <span>{laudo.rodape}</span>
+        )}
+        <span className="dir">Laudo <b>{laudo.codigo}</b></span>
+      </footer>
+      {ver && <Visualizador fotos={ver.fotos} inicio={ver.i} aoFechar={() => setVer(null)} />}
+    </article>
+  );
+}
+
+const escaparHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Cabeçalho white-label (só com logo): faixa na cor principal, logo numa placa branca, nome de exibição e a
+ *  atribuição discreta "Vistoria realizada por RENOVA" (sempre presente). */
+function CabecalhoMarca({ marca, titulo }: { marca: MarcaWeb; titulo: string }) {
+  return (
+    <header className="lw-cab-marca">
+      <div className="placa"><img src={marca.logo_url!} alt={`Logo ${marca.nome_exibicao}`} /></div>
+      <div className="txt">
+        <div className="nome">{marca.nome_exibicao}</div>
+        <div className="sub">{titulo}</div>
+      </div>
+      <div className="renova">Vistoria realizada por <b>RENOVA</b></div>
+    </header>
+  );
+}
+
+function TituloSecao({ children }: { children: ReactNode }) {
+  return <h2 className="lw-secao">{children}</h2>;
+}
+
+function Rot({ children }: { children: ReactNode }) {
+  return <span className="lw-rot">{children}</span>;
+}
+
+function Cartao({ laudo, logo }: { laudo: LaudoWebDados; logo?: string | null }) {
+  const c = laudo.cabecalho;
+  const codigo = <div className="cod"><Rot>Código do laudo</Rot><div className="lw-codigo">{c.codigo}</div></div>;
+  return (
+    <section className="lw-cartao" aria-label="Dados do laudo">
+      {c.imobiliaria ? (
+        <>
+          <div className="lw-cab1">
+            <div className="lw-imob">
+              <Rot>Imobiliária</Rot>
+              <div className="linha-imob">{logo && <img src={logo} alt="" />}<span>{c.imobiliaria}</span></div>
+            </div>
+            {codigo}
+          </div>
+          <div className="lw-div" />
+          <div><Rot>{c.rotulo_imovel}</Rot><div className="lw-endereco">{c.imovel || '—'}</div></div>
+        </>
+      ) : (
+        <div className="lw-cab1">
+          <div><Rot>{c.rotulo_imovel}</Rot><div className="lw-endereco">{c.imovel || '—'}</div></div>
+          {codigo}
+        </div>
+      )}
+      {c.linhas.map((linha, k) => (
+        <div key={k}>
+          <div className="lw-div" />
+          <div className="lw-g3">
+            {linha.map(([r, v]) => <div key={r}><Rot>{r}</Rot><div className={`lw-val${r === 'Metragem' ? ' grande' : ''}`}>{v || '—'}</div></div>)}
+          </div>
+        </div>
+      ))}
+      {c.numeros.length > 0 && (
+        <>
+          <div className="lw-div" />
+          <div className="lw-base">
+            <div className="lw-prazo"><Rot>Prazo de contestação</Rot><b>{c.prazo || '—'}</b>{c.prazo_obs && <span>{c.prazo_obs}</span>}</div>
+            <div className="lw-numeros">{c.numeros.map(([r, v]) => <div key={r}><Rot>{r}</Rot><b>{v}</b></div>)}</div>
+          </div>
+        </>
+      )}
+      {c.faxinado !== null && c.faxinado !== undefined && (
+        <>
+          <div className="lw-div" />
+          <div className="lw-fax">
+            <b className="lw-fax-rot">{c.faxinado ? 'FAXINADO' : 'NÃO FAXINADO'}</b>
+            <span className="frase">· {c.faxinado ? 'Este imóvel foi faxinado para a realização da vistoria.' : 'Este imóvel não foi faxinado para a realização da vistoria.'}</span>
+          </div>
+        </>
+      )}
+      {c.extras.length > 0 && (
+        <>
+          <div className="lw-div" />
+          <div className="lw-extras">{c.extras.map(([r, v]: Par) => <div key={r}><Rot>{r}</Rot><div className="lw-val">{v || '—'}</div></div>)}</div>
+        </>
+      )}
+      {c.fora_local && (<><div className="lw-div" /><div className="lw-fora">{c.fora_local}</div></>)}
+    </section>
+  );
+}
+
+/** Ícones dos cartões (mesmo desenho do PDF): câmera e balão de contestação. */
+function IconeCartao({ nome }: { nome: 'foto' | 'contestacao' }) {
+  return (
+    <span className="lw-cart-ic" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        {nome === 'foto' ? (
+          <><rect x="4.5" y="7.5" width="15" height="10.5" rx="1.8" /><path d="M9 7.5l1.2-2h3.6l1.2 2" /><circle cx="12" cy="12.7" r="2.9" /></>
+        ) : (
+          <><rect x="4.5" y="5" width="15" height="10.5" rx="2" /><path d="M8 15.5l-.8 3.5 3.8-3.5" /><path d="M12 8.2v3.6" /><circle cx="12" cy="13.6" r=".4" fill="currentColor" /></>
+        )}
+      </svg>
+    </span>
+  );
+}
+
+function QrRotulo({ svg, url, rotulo }: { svg?: string; url: string; rotulo: string }) {
+  if (!svg) return null;
+  return (
+    <a className="lw-cart-qr" href={url} target="_blank" rel="noreferrer" aria-label={`QR code ${rotulo.toLowerCase()}: ${url}`}>
+      <img src={qrUrl(svg)} alt="" />
+      <span>{rotulo}</span>
+    </a>
+  );
+}
+
+/** Cartões iguais aos do PDF: "Fotos e vídeos" (QR VISTORIA + QR FOTOS) no topo e "Contestação" no fim, antes das assinaturas. */
+function CartoesVistoria({ laudo, parte }: { laudo: LaudoWebDados; parte: 'fotos' | 'contestacao' }) {
+  const fotos = laudo.link_fotos || laudo.link_externo;
+  const prazo = /\d+/.exec(laudo.cabecalho?.prazo || '')?.[0];
+  return (
+    <>
+      {parte === 'fotos' && laudo.link_externo && fotos && (
+        <div className="lw-cartlink">
+          <div className="lw-cart-tx">
+            <div className="lw-cart-tit"><IconeCartao nome="foto" />Fotos e vídeos</div>
+            {laudo.n_midias != null && <div className="lw-cart-num"><b>{laudo.n_midias.toLocaleString('pt-BR')}</b><span>fotos e vídeos nesta vistoria</span></div>}
+            <p>As fotos e os vídeos em resolução cheia estão no link abaixo; o laudo completo, no QR VISTORIA.</p>
+            <a href={fotos} target="_blank" rel="noreferrer">{fotos}</a>
+          </div>
+          <div className="lw-cart-qrs">
+            <QrRotulo svg={laudo.qr?.externo} url={laudo.link_externo} rotulo="VISTORIA" />
+            <QrRotulo svg={laudo.qr?.fotos} url={fotos} rotulo="FOTOS" />
+          </div>
+        </div>
+      )}
+      {parte === 'contestacao' && laudo.link_contestacao && (
+        <div className="lw-cartlink destaque">
+          <div className="lw-cart-tx">
+            <div className="lw-cart-tit"><IconeCartao nome="contestacao" />Contestação</div>
+            <p>{prazo ? `Você tem ${prazo} ${prazo === '1' ? 'dia' : 'dias'}` : 'Você tem o prazo indicado neste laudo'} para revisar as informações e, se necessário, registrar a sua contestação pelo link abaixo ou pelo QR code.</p>
+            <a href={laudo.link_contestacao} target="_blank" rel="noreferrer">{laudo.link_contestacao}</a>
+          </div>
+          <div className="lw-cart-qrs"><QrRotulo svg={laudo.qr?.contestacao} url={laudo.link_contestacao} rotulo="CONTESTAÇÃO" /></div>
+        </div>
+      )}
+    </>
+  );
+}
+
+function BarraAmbiente({ numero, nome, resumo, cor }: { numero: string | number; nome: string; resumo?: string; cor?: string }) {
+  const n = String(numero);
+  return (
+    <div className="lw-amb">
+      <span className="n" style={cor ? { color: cor } : undefined}>{/^\d$/.test(n) ? n.padStart(2, '0') : n}</span>
+      <span className="nome">{nome}</span>
+      {resumo && <span className="res">{resumo}</span>}
+    </div>
+  );
+}
+
+function AmbienteLaudo({ a, laudo, abrir }: { a: AmbienteWeb; laudo: LaudoWebDados; abrir: AbrirFotos }) {
+  return (
+    <section className="lw-ambiente">
+      <BarraAmbiente numero={a.numero} nome={a.nome} resumo={a.resumo} />
+      {(a.itens as ItemLaudoWeb[]).map((i) => (
+        <p key={i.numero} className={`lw-corrido${i.nivel >= 2 ? ' lw-sub' : ''}`}>
+          <span className="lw-num">{i.numero}</span> <b>{i.nome}:</b> {i.texto}
+        </p>
+      ))}
+      {!!a.fotos?.length && <GradeFotos fotos={a.fotos} ambiente={a.nome} tipo={laudo.tipo_rotulo} abrir={abrir} />}
+    </section>
+  );
+}
+
+/** Faxina sem foto não ganha quadro próprio: vai para o quadro único "Faxina" (igual ao PDF). */
+const faxinaSoltas = (a: AmbienteWeb) => a.itens.filter(ehItemSaida).filter((i) => i.faxina && !i.fotos.length);
+
+function AmbienteSaida({ a, laudo, abrir }: { a: AmbienteWeb; laudo: LaudoWebDados; abrir: AbrirFotos }) {
+  const itens = a.itens.filter(ehItemSaida).filter((i) => !(i.faxina && !i.fotos.length));
+  if (!itens.length) return null;
+  return (
+    <section className="lw-ambiente">
+      <BarraAmbiente numero={a.numero} nome={a.nome} resumo={a.resumo} />
+      {itens.map((i) => <QuadroSaida key={i.numero + i.nome} i={i} a={a} laudo={laudo} abrir={abrir} />)}
+    </section>
+  );
+}
+
+function QuadroFaxinas({ laudo }: { laudo: LaudoWebDados }) {
+  const grupos = new Map<string, AmbienteWeb[]>();
+  laudo.ambientes.forEach((a) => faxinaSoltas(a).forEach((i) => grupos.set(i.reparo, [...(grupos.get(i.reparo) ?? []), a])));
+  const total = [...grupos.values()].reduce((t, l) => t + l.length, 0);
+  if (!total) return null;
+  return (
+    <section className="lw-ambiente">
+      <BarraAmbiente numero="—" nome="Faxina" resumo={`${total} ${total === 1 ? 'ambiente' : 'ambientes'}`} />
+      <div className="lw-faxinas">
+        {[...grupos.entries()].map(([texto, ambs]) => (
+          <div key={texto}>
+            <div className="rep"><SeloAlerta selo="Faxina necessária" cor="var(--escuro)" /><b>{texto}</b></div>
+            <ul>{ambs.map((a) => <li key={a.id ?? a.numero}><span className="lw-num">{String(a.numero).padStart(2, '0')}</span> {a.nome}</li>)}</ul>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** "! REPARO NECESSÁRIO": círculo com "!" e o rótulo em caixa alta, na cor do selo (sem fundo). */
+function SeloAlerta({ selo, cor }: { selo: string; cor: string }) {
+  return <span className="lw-alerta" style={{ color: cor }}><i style={{ background: cor }}>!</i>{selo}</span>;
+}
+
+function QuadroSaida({ i, a, laudo, abrir }: { i: ItemSaidaWeb; a: AmbienteWeb; laudo: LaudoWebDados; abrir: AbrirFotos }) {
+  const ant = laudo.rotulo_anterior ?? 'Entrada';
+  const fotos = [...i.fotos, ...i.fotos_anteriores];
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div className="lw-quadro">
+        <div className="tit"><span className="lw-num">{i.numero}</span> {i.nome}{i.novo && <span className="novo">ITEM NOVO</span>}</div>
+        {i.anterior && <p className="ant"><span className="rot">{ant.toUpperCase()}:</span> {i.anterior}</p>}
+        {i.atual !== null && <p className="atu"><span className="rot">{laudo.tipo_rotulo.toUpperCase()}:</span> {i.atual}</p>}
+        <div className="rep"><SeloAlerta selo={i.selo} cor={i.selo_cor} /><b>{i.reparo}</b></div>
+      </div>
+      {fotos.length > 0 && <GradeFotos fotos={fotos} ambiente={a.nome} tipo={laudo.tipo_rotulo} abrir={abrir} inicioAnteriores={i.fotos.length} />}
+    </div>
+  );
+}
+
+/** Todas as fotos e vídeos do laudo, por ambiente (galeria "Fotos e vídeos"). */
+function midiasPorAmbiente(laudo: LaudoWebDados): { amb: AmbienteWeb; fotos: FotoWeb[] }[] {
+  return laudo.ambientes.map((amb) => {
+    const fotos: FotoWeb[] = [...(amb.fotos ?? [])];
+    for (const it of amb.itens) {
+      if (ehItemSaida(it)) fotos.push(...(it.fotos ?? []));
+    }
+    return { amb, fotos: fotos.filter((f) => f.url || f.mini) };
+  });
+}
+function midiasDoLaudo(laudo: LaudoWebDados) {
+  return midiasPorAmbiente(laudo).flatMap((x) => x.fotos);
+}
+
+/** Galeria "Fotos e vídeos": escolhe o ambiente, lê a descrição dos itens e vê as fotos grandes (sem recorte). */
+function Galeria({ laudo, abrir }: { laudo: LaudoWebDados; abrir: AbrirFotos }) {
+  const grupos = midiasPorAmbiente(laudo).filter((g) => g.fotos.length);
+  const [sel, setSel] = useState(0);
+  const g = grupos[Math.min(sel, grupos.length - 1)];
+  if (!g) return <div className="lw-corpo"><p className="lw-corrido">Este laudo não tem fotos.</p></div>;
+  const tipo = (laudo.tipo_rotulo || laudo.tipo || '').toUpperCase();
+  return (
+    <div className="lw-galeria">
+      <div className="lw-gal-topo">
+        <label className="lw-gal-sel"><span>Ambiente</span>
+          <select value={sel} onChange={(e) => setSel(Number(e.target.value))}>
+            {grupos.map((x, k) => <option key={k} value={k}>{x.amb.numero} - {x.amb.nome} ({x.fotos.length})</option>)}
+          </select>
+        </label>
+        <div className="lw-gal-nav">
+          <button disabled={sel <= 0} onClick={() => setSel(sel - 1)} aria-label="Ambiente anterior"><Icone nome="voltar" tam={16} /></button>
+          <button disabled={sel >= grupos.length - 1} onClick={() => setSel(sel + 1)} aria-label="Próximo ambiente"><Icone nome="avancar" tam={16} /></button>
+        </div>
+      </div>
+      <h3 className="lw-gal-amb">{g.amb.numero} - {g.amb.nome}</h3>
+      <div className="lw-gal-itens">
+        {g.amb.itens.map((it, k) => (
+          <p key={k}><b>{it.numero}</b> - {it.nome}: {ehItemSaida(it) ? (it.atual || it.anterior || '') : (it as ItemLaudoWeb).texto}</p>
+        ))}
+      </div>
+      <div className="lw-gal-grade">
+        {g.fotos.map((f, k) => (
+          <figure key={`${f.id}-${k}`}>
+            <button type="button" onClick={() => abrir(g.fotos, k)} aria-label={`Abrir ${f.video ? 'vídeo' : 'foto'} ${f.item} ${f.nome}`}>
+              <div className={`lw-img${f.video ? ' lw-video' : ''}`}>
+                {f.video ? (
+                  <>{f.url && <video src={`${f.url}#t=0.5`} preload="metadata" muted playsInline />}<span className="lw-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 5v14l11-7z" fill="currentColor" /></svg></span></>
+                ) : <img src={f.mini || f.url!} alt="" loading="lazy" onError={(e) => { if (f.url && e.currentTarget.src !== f.url) e.currentTarget.src = f.url; }} />}
+              </div>
+            </button>
+            <figcaption><b>{f.item ? `${f.item} - ` : ''}{(f.nome || '').toUpperCase()}</b><span>{f.video ? 'VÍDEO · ' : ''}{(f.rotulo || tipo)} · {f.data_hora}</span></figcaption>
+          </figure>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function legendaCurta(f: FotoWeb) {
+  return [f.rotulo, f.item ? `${f.item} ${f.nome}` : f.nome || f.legenda, f.data_hora].filter(Boolean).join(' · ');
+}
+
+/** `inicioAnteriores`: a partir desse índice as fotos são da vistoria anterior (somem na versão "só reparos"). */
+function GradeFotos({ fotos, ambiente, tipo, abrir, inicioAnteriores }: { fotos: FotoWeb[]; ambiente: string; tipo: string; abrir: AbrirFotos; inicioAnteriores?: number }) {
+  return (
+    <div className="lw-fotos">
+      {fotos.map((f, k) => {
+        const rot = (f.rotulo || tipo).toUpperCase();
+        return (
+          <figure key={`${f.id}-${k}`} className="lw-foto" style={{ margin: 0 }} data-anterior={inicioAnteriores !== undefined && k >= inicioAnteriores ? '' : undefined}>
+            <button type="button" onClick={() => abrir(fotos, k)} aria-label={`Abrir ${f.video ? 'vídeo' : 'foto'} ${f.seq ? `#${String(f.seq).padStart(4, '0')} ` : ''}${f.nome}`}>
+              <div className={`lw-img${f.video ? ' lw-video' : ''}`}>
+                {f.video ? (
+                  <>
+                    {f.url ? <video src={`${f.url}#t=0.5`} preload="metadata" muted playsInline /> : <span className="indisp">vídeo indisponível</span>}
+                    <span className="lw-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 5v14l11-7z" fill="currentColor" /></svg></span>
+                  </>
+                ) : f.mini || f.url ? <img src={f.mini || f.url!} alt="" loading="lazy" onError={(e) => { if (f.url && e.currentTarget.src !== f.url) e.currentTarget.src = f.url; }} /> : <span className="indisp">foto indisponível</span>}
+                {f.iguais > 0 && <span className="lw-iguais">+{f.iguais} {f.iguais === 1 ? 'igual' : 'iguais'}</span>}
+              </div>
+            </button>
+            <figcaption className="lw-leg">
+              <span className="l">{f.seq ? <span className="lw-seqleg">#{String(f.seq).padStart(4, '0')}</span> : null}{f.video ? <span className="lw-seqleg">VÍDEO</span> : null}<b>{rot}</b> {f.item ? `${f.item} ` : ''}{f.nome || ambiente}</span>
+              <span className="d">{f.data_hora}</span>
+            </figcaption>
+          </figure>
+        );
+      })}
+    </div>
+  );
+}
+
+function GradeMini({ fotos, abrir }: { fotos: FotoWeb[]; abrir: AbrirFotos }) {
+  return (
+    <div className="lw-mini">
+      {fotos.map((f, k) => (
+        <figure key={k} className="lw-foto" style={{ margin: 0 }}>
+          {f.falta ? (
+            <div className="lw-img"><span className="lw-falta">FOTO NÃO ENVIADA</span></div>
+          ) : (
+            <button type="button" onClick={() => abrir(fotos, k)} aria-label={`Abrir foto ${f.legenda ?? ''}`}>
+              <div className="lw-img">
+                {f.mini || f.url ? <img src={f.mini || f.url!} alt="" /> : <span className="indisp">indisponível</span>}
+              </div>
+            </button>
+          )}
+          <figcaption className="lw-leg"><span className="l">{f.seq && !f.falta ? <span className="lw-seqleg">#{String(f.seq).padStart(4, '0')}</span> : null}{f.legenda}</span></figcaption>
+        </figure>
+      ))}
+    </div>
+  );
+}
+
+function LinhaSelo({ s }: { s: SeloWeb }) {
+  return (
+    <div className="lw-selo" style={{ '--cor': s.cor } as CSSProperties}>
+      <span className="lw-selo-rot" style={{ color: s.cor }}>{s.selo}</span>
+      <span className="t" dangerouslySetInnerHTML={html(s.texto_html)} />
+    </div>
+  );
+}
+
+function Reparos({ laudo }: { laudo: LaudoWebDados }) {
+  const reparos = laudo.reparos ?? [];
+  return (
+    <section className="lw-ambiente lw-sec-reparos" style={{ marginTop: 22 }}>
+      <BarraAmbiente numero="!" nome="Sugestão de reparos" resumo={laudo.reparos_resumo} />
+      <p className="lw-nota">Defeitos constatados nesta vistoria, descritos um a um — registrados para evitar cobranças indevidas no futuro.</p>
+      {reparos.length === 0 ? (
+        <LinhaSelo s={{ selo: 'OK', cor: '#2F9E44', texto_html: '<b>Nenhum defeito constatado.</b> Todos os itens foram verificados nesta vistoria.' }} />
+      ) : (
+        <table className="lw-tab lw-reparos">
+          <thead><tr><th>Nº</th><th>AMBIENTE</th><th>ITEM</th><th>DEFEITO CONSTATADO</th><th>REPARO SUGERIDO</th><th>FOTOS</th></tr></thead>
+          <tbody>
+            {reparos.map((r, k) => (
+              <tr key={k}>
+                <td><span className="lw-num">{r.numero}</span></td>
+                <td className="f" data-r="Ambiente">{r.ambiente}</td>
+                <td className="f" data-r="Item">{r.item}</td>
+                <td data-r="Defeito constatado">{r.defeito}</td>
+                <td data-r="Reparo sugerido">{r.reparo}</td>
+                <td data-r="Fotos" className="mono" style={{ fontSize: 11.5, fontWeight: 400 }}>{r.fotos.join(' ') || '—'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+function Medidores({ laudo }: { laudo: LaudoWebDados }) {
+  const saida = !!laudo.medidores_saida;
+  const cor = (m: LaudoWebDados['medidores'][number]) => (m.ligado == null ? 'var(--cinza)' : m.ligado ? 'var(--verde)' : 'var(--laranja)');
+  return (
+    <table className="lw-tab">
+      <thead>
+        <tr><th>MEDIDOR</th><th>SITUAÇÃO</th><th>Nº DO MEDIDOR</th>{saida ? <><th>LEITURA ENTRADA</th><th>LEITURA SAÍDA</th><th>CONSUMO</th></> : <th>ÚLTIMA LEITURA</th>}</tr>
+      </thead>
+      <tbody>
+        {laudo.medidores.map((m) => (
+          <tr key={m.tipo}>
+            <td className="f" style={{ textTransform: 'uppercase', fontWeight: 900 }}>{m.tipo}</td>
+            {m.nao_possui ? (
+              <td data-r="Situação" style={{ fontWeight: 900, color: 'var(--cinza)' }} colSpan={saida ? 5 : 3}>NÃO POSSUI</td>
+            ) : (
+              <>
+                <td data-r="Situação" style={{ fontWeight: 900, color: cor(m) }}>{m.situacao}</td>
+                <td data-r="Nº do medidor" className="mono">{m.numero}</td>
+                {saida ? (
+                  <>
+                    <td data-r="Leitura entrada" className="mono">{m.leitura_entrada}</td>
+                    <td data-r="Leitura saída" className="mono">{m.leitura_saida}</td>
+                    <td data-r="Consumo" className="mono">{m.consumo}</td>
+                  </>
+                ) : <td data-r="Última leitura" className="mono">{m.leitura}</td>}
+              </>
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+// ---------------------------------------------------------------- página externa /l/:token
+
+/** Página externa do laudo (link `fotos`): documento + "Baixar PDF" + "Imprimir". `alternativa` aparece se o
+ *  gerador do laudo não responder (a página antiga de fotos continua funcionando). */
+export default function LaudoWebPublico({ token, alternativa }: { token: string; alternativa?: ReactNode }) {
+  const alvo: Alvo = { token };
+  const [estado, setEstado] = useState<{ laudo?: LaudoWebDados; pdf?: PdfLaudo | null; erro?: unknown }>({});
+  useEffect(() => {
+    let vivo = true;
+    carregarLaudoWeb({ token }).then((r) => vivo && setEstado({ laudo: r.laudo, pdf: r.pdf }), (erro) => vivo && setEstado({ erro }));
+    return () => {
+      vivo = false;
+    };
+  }, [token]);
+  useEffect(() => {
+    if (estado.laudo) document.title = `${tituloExibicao(estado.laudo.titulo, estado.laudo.tipo_rotulo)} ${estado.laudo.codigo} · ${estado.laudo.marca?.logo_url ? estado.laudo.marca.nome_exibicao : 'Renova'}`;
+  }, [estado.laudo]);
+  if (estado.erro) return alternativa ? <>{alternativa}</> : <div style={{ padding: 16 }}><div className="aviso aviso-erro"><Icone nome="alerta" /><span>{mensagemErro(estado.erro)}</span></div></div>;
+  if (!estado.laudo) return <Carregando texto="Abrindo o laudo…" />;
+  return (
+    <div className="lw-pagina">
+      <BarraLaudo alvo={alvo} comReparos={estado.laudo.layout === 'saida'} laudo={estado.laudo} pdfPronto={estado.pdf} />
+      <LaudoWeb laudo={estado.laudo} />
+    </div>
+  );
+}
+
+/** Imprimir (reserva do PDF): carrega antes as fotos ainda "lazy", senão sairiam em branco no papel. */
+/** Folha final ASSINATURAS (mesmo conteúdo da última página do PDF), sem molduras nem fundos: título, referência,
+ *  declaração, grupos LOCADOR / LOCATÁRIO / OUTRAS PARTES em duas colunas e o rodapé das assinaturas digitais. */
+function Assinaturas({ a }: { a: AssinaturasWeb }) {
+  const bloco = (b: BlocoAssinaturaWeb, k: number) => (
+    <div key={k} className="lw-ass-bloco">
+      <div className="lw-ass-linha" />
+      {b.nome && <div className="lw-ass-nome">{b.nome}</div>}
+      <div className="lw-ass-papel">{b.linha}</div>
+      {b.assinado && <div className="lw-ass-ok">✓ Assinado digitalmente em {b.assinado}</div>}
+    </div>
+  );
+  return (
+    <section className="lw-assinaturas" aria-label="Assinaturas">
+      <h2 className="lw-ass-titulo">{a.titulo || 'ASSINATURAS'}</h2>
+      {a.subtitulo && <p className="lw-ass-sub">{a.subtitulo}</p>}
+      {a.declaracao && <p className="lw-ass-decl">{a.declaracao}</p>}
+      {a.grupos.map((g) => {
+        const partes: ReactNode[] = [];
+        let soltos: BlocoAssinaturaWeb[] = [];
+        const fechar = () => {
+          if (soltos.length) partes.push(<div key={`p${partes.length}`} className="lw-ass-grade">{soltos.map(bloco)}</div>);
+          soltos = [];
+        };
+        g.itens.forEach((it) => {
+          if (it.tipo === 'empresa') {
+            fechar();
+            partes.push(
+              <div key={`e${partes.length}`} className="lw-ass-empresa">
+                <div className="lw-ass-nome">{it.titulo}</div>
+                <div className="lw-ass-papel">{it.texto}</div>
+                {it.assinado && <div className="lw-ass-ok">✓ Assinado digitalmente em {it.assinado}</div>}
+                <div className="lw-ass-grade">{it.socios.map(bloco)}</div>
+              </div>,
+            );
+          } else soltos.push(it);
+        });
+        fechar();
+        return (
+          <div key={g.titulo} className="lw-ass-grupo">
+            <div className="lw-ass-cab">{g.titulo}</div>
+            {partes}
+          </div>
+        );
+      })}
+      {a.rodape && <p className="lw-ass-rodape">{a.rodape}</p>}
+    </section>
+  );
+}
+
+async function imprimir() {
+  const imgs = Array.from(document.querySelectorAll<HTMLImageElement>('.lw img'));
+  imgs.forEach((i) => { i.loading = 'eager'; });
+  const pendentes = imgs.filter((i) => !i.complete).map((i) => new Promise((ok) => { i.addEventListener('load', ok, { once: true }); i.addEventListener('error', ok, { once: true }); }));
+  await Promise.race([Promise.all(pendentes), new Promise((ok) => setTimeout(ok, 8000))]);
+  window.print();
+}
+
+/** Barra de ações do laudo: Baixar PDF (gera na função, ou reaproveita) e Imprimir (reserva). Versões do PDF:
+ *  completo ou sem fotos (todos os tipos); só reparos com/sem fotos (saída e revistoria: `comReparos`). */
+/** Antes de gerar/imprimir (painel: "Partes para assinatura"): null = cancelou; 'mudou' = as partes mudaram (o PDF sai
+ *  novo e a tela do laudo é recarregada antes de imprimir); 'seguir' = nada mudou. */
+export type PrepararLaudo = (acao: 'pdf' | 'imprimir') => Promise<'seguir' | 'mudou' | null>;
+
+export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo, pdfPronto }: { alvo: Alvo; antes?: ReactNode; comReparos?: boolean; preparar?: PrepararLaudo; aposMudar?: () => Promise<void>; laudo?: LaudoWebDados; pdfPronto?: PdfLaudo | null }) {
+  const aviso = useAviso();
+  // PDF oficial já pronto (pré-gerado no servidor e conferido pelo hash quando a página abriu): o clique só baixa.
+  // A URL assinada vale 1 h; depois de 50 min com a página aberta, pede de novo.
+  const [prontoEm] = useState(() => Date.now());
+  const pronto = pdfPronto?.url && Date.now() - prontoEm < 50 * 60_000 ? pdfPronto : null;
+  // sugestão de reparos (seção da entrada/constatação): some da tela, da impressão e do PDF
+  // só a equipe escolhe (no link público quem abre vê o laudo como foi liberado)
+  const temReparos = !alvo.token && !!laudo && laudo.layout !== 'saida' && laudo.mostrar_reparos !== false;
+  const [comRep, setComRep] = useState(true);
+  useEffect(() => {
+    document.body.classList.toggle('lw-sem-reparos', !comRep);
+    return () => document.body.classList.remove('lw-sem-reparos');
+  }, [comRep]);
+  const [gerando, setGerando] = useState(false);
+  const [faltaram, setFaltaram] = useState(0);
+  const [variante, setVariante] = useState<VariantePdf>('completo');
+  const [comAss, setComAss] = useState(true);
+  // sem assinaturas: a folha ASSINATURAS some da tela (e da impressão) e do PDF
+  useEffect(() => {
+    document.body.classList.toggle('lw-sem-assinaturas', !comAss);
+    return () => document.body.classList.remove('lw-sem-assinaturas');
+  }, [comAss]);
+  // A versão escolhida vale também para a tela e o Imprimir (laudoWeb.css: sem fotos; só reparos sem a entrada).
+  async function imprimirComPartes() {
+    const r = preparar && comAss ? await preparar('imprimir') : 'seguir';
+    if (!r) return;
+    if (r === 'mudou' && aposMudar) {
+      try {
+        await aposMudar();
+      } catch (e) {
+        return aviso(mensagemErro(e), true);
+      }
+    }
+    await imprimir();
+  }
+  async function pdf(forcar = false, comPartes = false) {
+    if (comPartes && preparar && comAss) {
+      const r = await preparar('pdf');
+      if (!r) return;
+      if (r === 'mudou') {
+        forcar = true;
+        aposMudar?.().catch(() => {});
+      }
+    }
+    if (!forcar && pronto && variante === 'completo' && comAss && (comRep || !temReparos)) {
+      baixar(pronto.url);
+      return;
+    }
+    setGerando(true);
+    try {
+      const r = await pdfDoLaudo(alvo, forcar, variante, comAss, comRep || !temReparos);
+      setFaltaram(Math.max(0, Number(r.fotos_falharam) || 0));
+      baixar(r.url);
+      if (r.aviso) aviso(r.aviso, true);
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setGerando(false);
+    }
+  }
+  return (
+    <div className="lw-barra nao-imprimir">
+      {antes}
+      <span className="cresce suave pequeno">
+        {gerando ? 'Preparando o PDF…' : faltaram > 0 ? (
+          <span style={{ color: 'var(--pendente, #b42318)' }} role="alert">
+            {faltaram === 1 ? '1 foto não pôde entrar no PDF' : `${faltaram} fotos não puderam entrar no PDF`} ·{' '}
+            <button className="btn btn-p" onClick={() => pdf(true)}>Gerar de novo</button>
+          </span>
+        ) : ''}
+      </span>
+      <select className="entrada" style={{ width: 'auto' }} aria-label="Versão do PDF" value={variante} data-variante={variante}
+        onChange={(e) => setVariante(e.target.value as VariantePdf)} disabled={gerando}>
+        <option value="completo">Completo, com fotos</option>
+        <option value="sem_fotos">Completo, sem fotos</option>
+        {comReparos && <option value="reparo">Só reparos, com fotos</option>}
+        {comReparos && <option value="reparo_sem_fotos">Só reparos, sem fotos</option>}
+      </select>
+      <label className="linha" style={{ gap: 6, whiteSpace: 'nowrap', cursor: 'pointer' }}>
+        <input type="checkbox" checked={comAss} onChange={(e) => setComAss(e.target.checked)} disabled={gerando} />
+        Com assinaturas
+      </label>
+      {temReparos && (
+        <label className="linha" style={{ gap: 6, whiteSpace: 'nowrap', cursor: 'pointer' }}>
+          <input type="checkbox" checked={comRep} onChange={(e) => setComRep(e.target.checked)} disabled={gerando} />
+          Com sugestão de reparos
+        </label>
+      )}
+      <button className="btn" onClick={imprimirComPartes}><Icone nome="imprimir" />Imprimir</button>
+      <button className="btn btn-primario" disabled={gerando} onClick={() => pdf(false, true)}><Icone nome="baixo" />{gerando ? 'Gerando…' : 'Baixar PDF'}</button>
+    </div>
+  );
+}

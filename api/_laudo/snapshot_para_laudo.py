@@ -1,0 +1,1227 @@
+"""Laudo FINAL: snapshot do app (app_vistorias.snapshot) + correções do painel + revisão -> dicionário de entrada
+de laudo_pdf.gerar_laudo (entrada/constatação) ou saida_pdf.gerar_saida (saída e revistoria), e o MESMO conteúdo
+em JSON para a versão web do laudo (painel/src/externo/LaudoWeb.tsx).
+
+Funções puras (sem rede, sem banco): quem chama baixa as fotos (painel/api/laudo_pdf.py) e preenche
+`Foto.imagem` com os bytes.
+
+    conv = converter(snapshot, correcoes, revisao, imobiliaria, codigo_rv,
+                     fotos_servidor=None, entrada=None, links=None, nomes=None, agora=None, personalizacao=None,
+                     agendamento=None, partes=None)
+    # -> {"gerador": "laudo"|"saida", "tipo": "entrada"|"saida"|"constatacao"|"revistoria", "laudo": {...}}
+    for f in fotos_do_laudo(conv): f.imagem = baixar(f.caminho)      # Foto de laudo_pdf (+ .id, .caminho)
+    estat = gerar_pdf(conv, "laudo.pdf", processos=0)                 # escapa os textos e chama o gerador certo
+    web = para_web(conv)                                              # JSON da página web (mesmo conteúdo)
+
+Entradas:
+- snapshot: formato de app/lib/dados/snapshot_vistoria.dart (exportarVistoria): {versao, vistoria, ambientes,
+  itens, medidores, fotos}; fotos com id, item_id, midia, oculta, grupo_id, marcacao, capturada_em, storage_path.
+  Fotos de medidor têm item_id "medidor:<vistoria>:<energia|agua|gas>"; das chaves, "chaves:<vistoria>".
+- correcoes: linhas de rv_correcoes. Texto vigente do item = a mais recente (`em`) com situacao 'aplicada' ou
+  'aceita' (o mesmo critério do painel: painel/src/dados/snapshot.ts textoEfetivo); sem ela, o texto do app.
+- revisao: {situacao, revisor_email, revisor_nome?, liberada_em}. Só 'liberada' ou posterior gera laudo
+  (senao NaoLiberada). revisor_email 'IA' = "Liberado pela Nova"; senão "Revisado por <nome> em <data>".
+- imobiliaria: nome (str) ou {"nome", "prazo_contestacao"?, "cidade"?}. Vira o "Solicitante".
+- codigo_rv: código do agendamento (portal_agenda.codigo_rv) — código do laudo no cartão, na faixa e no rodapé.
+- fotos_servidor: linhas de app_fotos JÁ CONFIRMADAS (id, storage_path, ...) — prevalece o storage_path delas e
+  foto do snapshot que não está na lista fica de fora (não chegou ao Storage). None = usa o snapshot inteiro.
+- entrada: origem da saída/revistoria: {"snapshot", "fotos_servidor"?, "codigo_rv"?, "correcoes"?}.
+- links: {"externo": url da página web do laudo, "contestacao": url} (QR codes do PDF).
+- nomes: {email: nome} (revisor e vistoriador).
+- agendamento: {"garantia": código, "m2": número} do agendamento (portal_agenda, via app_vistorias.agenda_id; a
+  garantia cai para a da locação — rv_locacoes — quando o agendamento não tem). O snapshot do app não traz a
+  garantia locatícia: ela vai no cartão como "Garantia" (fianca → "Seguro fiança", caucao → "Caução", fiador →
+  "Fiador", titulo → "Título de capitalização", sem → "Sem garantia"). m2 é a metragem quando o app não informou.
+- partes: partes do contrato (painel-laudo-dados `partes`: rv_vistoria_partes — sem cadastro de pessoas):
+  [{papel, papel_livre?, tipo: "pf"|"pj", nome, documento?, procurador_de?, socios?: [{nome, documento?, cargo?}],
+  assinado_em?}]. Vão para laudo["assinaturas"] (assinaturas_do_laudo): a folha final ASSINATURAS do PDF e o mesmo
+  bloco na versão web, com o CPF mascarado (***.456.789-**) e o CNPJ por inteiro. Sem partes, a folha sai com
+  linhas em branco para o locador e o locatário.
+- personalizacao: white-label da imobiliária (docs/WHITE_LABEL.md) — linha de rv_personalizacao / JSON de
+  rpc rv_personalizacao, com "logo" (bytes) já baixado se houver. None = padrão Renova (versão 0). Vai mesclada em
+  laudo["personalizacao"] (tools/personalizacao_laudo.py) e os geradores/para_web a aplicam.
+
+Numeração dos itens igual ao painel/app: ambiente.item, subitem logo abaixo do item principal (3.2.1).
+"""
+import hashlib
+import json
+import re
+import sys
+import unicodedata
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from xml.sax.saxutils import escape
+
+sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado (tools/ ou painel/api/_laudo/)
+
+import personalizacao_laudo as PL  # noqa: E402
+
+VERSAO_CONVERSOR = 10   # 10: cabeçalho no estilo da vistoria de referência (logo, menu, tipo e código no topo); 9: cabeçalho claro (nova cara) na 1ª página; 8: cartão Contestação no fim, antes das assinaturas; 7: cartões "Fotos e vídeos" e "Contestação" com ícone e QR na 1ª página, opção sem sugestão de reparos; 6: fotos inteiras em quadro uniforme, QR da visualização externa leva à galeria, vídeos na web; 5: folha final ASSINATURAS (partes do contrato); 4: visual clean (Poppins, faixa menor, faxinas agrupadas), sem revisor; 2: white-label, cor do tipo, imobiliária no cartão; 3: título sem "LAUDO DE", garantia
+FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
+LIBERADAS = ("liberada", "em_contestacao", "encerrada")
+ROTULOS = {"entrada": "Entrada", "saida": "Saída", "constatacao": "Constatação", "revistoria": "Revistoria"}
+ORDEM_MEDIDORES = [("energia", "Energia"), ("agua", "Água"), ("gas", "Gás")]
+PRAZO_PADRAO = {"entrada": 10, "constatacao": 10, "saida": 5, "revistoria": 5}
+PRAZO_OBS = {"entrada": "corridos, a contar da posse do imóvel",
+             "constatacao": "corridos, a contar da posse do imóvel",
+             "saida": "corridos, a contar da entrega do laudo",
+             "revistoria": "corridos, a contar da entrega do laudo"}
+GARANTIAS = {"fianca": "Seguro fiança", "caucao": "Caução", "fiador": "Fiador",
+             "titulo": "Título de capitalização", "sem": "Sem garantia"}
+FAXINA_PADRAO = "Realizar faxina completa no ambiente e em todos os seus itens."
+
+
+class NaoLiberada(ValueError):
+    """A revisão ainda não foi liberada: o laudo final não pode ser gerado."""
+
+
+# ---------------------------------------------------------------- utilidades
+
+def _txt(v):
+    return "" if v is None else str(v).strip()
+
+
+def _int(v, padrao=0):
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return padrao
+
+
+def _bool(v):
+    """1/0/True/False/None do SQLite -> True/False/None."""
+    if v is None or v == "":
+        return None
+    if isinstance(v, str):
+        return v.strip().lower() in ("1", "true", "sim")
+    return bool(v)
+
+
+def _sem_acento(t):
+    return unicodedata.normalize("NFKD", str(t or "")).encode("ascii", "ignore").decode().strip().lower()
+
+
+def _data(v):
+    """ISO (com Z/offset ou sem) -> datetime no fuso de Brasília; None se vazio/ilegível."""
+    if not v:
+        return None
+    if isinstance(v, datetime):
+        d = v
+    else:
+        try:
+            d = datetime.fromisoformat(str(v).strip().replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=timezone.utc)   # o app grava em UTC (toUtc().toIso8601String())
+    return d.astimezone(FUSO)
+
+
+def _dmy(d):
+    return d.strftime("%d/%m/%Y") if d else ""
+
+
+def _hm(d):
+    return d.strftime("%H:%M") if d else ""
+
+
+def _duracao(ini, fim):
+    if not ini or not fim or fim <= ini:
+        return ""
+    minutos = int((fim - ini).total_seconds() // 60)
+    h, m = divmod(minutos, 60)
+    return f"{h}h{m:02d}min" if h else f"{m}min"
+
+
+def _metragem(v):
+    try:
+        m = float(v)
+    except (TypeError, ValueError):
+        return ""
+    if m <= 0:
+        return ""
+    return f"{m:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".") + " m²"
+
+
+def garantia_rotulo(codigo):
+    """"fianca" -> "Seguro fiança" (código desconhecido: o próprio texto; vazio: "")."""
+    c = _sem_acento(codigo)
+    return GARANTIAS.get(c, _txt(codigo))
+
+
+def _ficha(v):
+    if isinstance(v, dict):
+        return v
+    try:
+        j = json.loads(v) if v else {}
+    except (TypeError, ValueError):
+        return {}
+    return j if isinstance(j, dict) else {}
+
+
+def codigo_padrao(vistoria_id, data):
+    """Sem código do agendamento: o mesmo fallback do painel (REVIST-<5 últimos do id>-<aammdd>)."""
+    d = data or datetime.now(FUSO)
+    return f"REVIST-{str(vistoria_id).replace('-', '')[-5:].upper()}-{d.strftime('%y%m%d')}"
+
+
+# ---------------------------------------------------------------- correções
+
+def texto_vigente(original, correcoes):
+    """Texto que vale para o item: correção mais recente 'aplicada'/'aceita' (fato da IA só depois de aceita)."""
+    vig = []
+    for c in correcoes or []:
+        sit = c.get("situacao") or "aplicada"
+        if sit not in ("aplicada", "aceita"):
+            continue
+        if c.get("tipo") == "fato" and sit == "aplicada" and c.get("origem") == "ia":
+            continue
+        vig.append(c)
+    if not vig:
+        return original
+    vig.sort(key=lambda c: str(c.get("em") or ""))
+    return _txt(vig[-1].get("texto_corrigido")) or original
+
+
+# ---------------------------------------------------------------- reparos (porte de app/lib/dominio/reparos.dart)
+
+_DEFEITOS = {
+    "mancha": r"manchas?|manchad[oa]s?",
+    "furo": r"furos?|furad[oa]s?|buracos?",
+    "trinca": r"trincas?|trincad[oa]s?|rachaduras?|rachad[oa]s?|fissuras?",
+    "descascado": r"descascad[oa]s?|descascando|bolhas?",
+    "umidade": r"umidade|infiltra[cç](ão|ões)|mofo|bolor",
+    "quebrado": r"quebrad[oa]s?|danificad[oa]s?|lascad[oa]s?",
+    "risco": r"riscos?|riscad[oa]s?|arranh(ão|ões|ad[oa]s?)",
+    "sujeira": r"sujeiras?|suj[oa]s?|encardid[oa]s?",
+    "vazamento": r"vazamentos?|vazando|goteira",
+    "desgaste": r"desgastes?|desgastad[oa]s?",
+    "não funciona": r"não funciona|não acende|não aquece|queimad[oa]s?",
+}
+_PREFIXO_DEFEITO = "Defeito: "
+
+
+def _re_defeito(padrao):
+    return re.compile(f"(?<![a-zà-ú])({padrao})(?![a-zà-ú])", re.IGNORECASE)
+
+
+def defeitos_no_texto(texto):
+    """Defeitos citados de forma afirmativa ("sem manchas" não conta), na ordem de _DEFEITOS."""
+    t = (texto or "").lower()
+    saida = []
+    for nome, padrao in _DEFEITOS.items():
+        ms = list(_re_defeito(padrao).finditer(t))
+        if not ms:
+            continue
+        negado = all(t[:m.start()].rstrip().endswith(("sem", "nenhum", "nenhuma")) for m in ms)
+        if not negado:
+            saida.append(nome)
+    return saida
+
+
+def trecho_do_defeito(texto, defeito):
+    padrao = _DEFEITOS.get(defeito)
+    if not padrao:
+        return defeito
+    m = _re_defeito(padrao).search(texto)
+    if not m:
+        return defeito
+    ini = max(texto.rfind(x, 0, m.start()) for x in ",;.")
+    ini = 0 if ini < 0 else ini + 1
+    fins = [i for i in (texto.find(x, m.end()) for x in ",;.") if i >= 0]
+    fim = min(fins) if fins else len(texto)
+    t = texto[ini:fim].strip()
+    return t or defeito
+
+
+def reparo_para(defeito, item):
+    n = (item or "").lower()
+    if defeito in ("mancha", "descascado"):
+        return "Fazer pintura"
+    if defeito == "sujeira":
+        return "Fazer faxina"
+    if defeito == "quebrado":
+        return "Fazer substituição"
+    if defeito == "não funciona" and any(x in n for x in ("lâmpada", "luminária", "teto")):
+        return "Trocar a lâmpada"
+    if defeito in ("não funciona", "vazamento") and any(x in n for x in ("torneira", "pia", "tanque")):
+        return "Trocar torneira"
+    if defeito == "umidade":
+        return "Fazer reparo (verificar infiltração) e pintura"
+    if defeito in ("furo", "trinca"):
+        return "Fazer reparo e pintura"
+    return "Fazer reparo"
+
+
+def reparo_para_texto(defeito, item):
+    d = (defeito or "").lower()
+    if "lâmpada" in d and ("não acende" in d or "queimad" in d):
+        return "Trocar a lâmpada"
+    if "torneira" in d and any(x in d for x in ("vaz", "ping", "danific")):
+        return "Trocar torneira"
+    if "mancha" in d or "descasc" in d:
+        return "Fazer pintura"
+    if any(x in d for x in ("sujeira", "sujo", "suja")):
+        return "Fazer faxina"
+    if any(x in d for x in ("quebrad", "rachad", "faltando")):
+        return "Fazer substituição"
+    if "furo" in d or "trinca" in d:
+        return "Fazer reparo e pintura"
+    if any(x in d for x in ("infiltra", "umidade", "mofo")):
+        return "Fazer reparo (verificar infiltração) e pintura"
+    if "danificad" in d:
+        return "Fazer substituição"
+    return "Fazer reparo"
+
+
+def _chave_defeito(d):
+    d = re.sub(r"\(ver foto\)", "", d.lower())
+    d = re.sub(r"^(uma?|duas?|\d+)\s+", "", d.strip())
+    return d.strip()
+
+
+def reparos_do_item(item, texto, marcacoes):
+    """Sugestão de reparos de um item (entrada/constatação): defeitos do texto, da IA, fotos marcadas e reparos
+    manuais, com os ajustes do vistoriador (reparo trocado/removido). -> [(defeito, reparo, origem, chave_defeito)]."""
+    ficha = _ficha(item.get("ficha"))
+    ajustes = ficha.get("_reparos") if isinstance(ficha.get("_reparos"), dict) else {}
+    nome = _txt(item.get("nome"))
+    lista, vistos = [], []
+
+    def add(defeito, reparo, origem, chave_def=""):
+        k = _chave_defeito(defeito)
+        if not k or any(v in k or k in v for v in vistos):
+            return
+        vistos.append(k)
+        aj = ajustes.get(f"{origem}:{k}")
+        aj = aj if isinstance(aj, dict) else {}
+        if aj.get("removido") is True:
+            return
+        trocado = _txt(aj.get("reparo"))
+        lista.append((defeito, trocado or reparo, origem, chave_def))
+
+    if not item.get("entrada_item_id") and not _txt(item.get("entrada_texto")):
+        for d in defeitos_no_texto(texto):
+            add(trecho_do_defeito(texto, d), reparo_para(d, nome), "texto", d)
+    for d in ficha.get("_defeitos") or []:
+        if isinstance(d, dict) and _txt(d.get("descricao")):
+            desc = _txt(d["descricao"])
+            add(desc, _txt(d.get("reparo")) or reparo_para(desc, nome), "ia")
+    for m in marcacoes:
+        if m and m.startswith(_PREFIXO_DEFEITO):
+            d = m[len(_PREFIXO_DEFEITO):].strip()
+            add(f"{d} (ver foto)", reparo_para(d, nome), "foto", d)
+    for d in ficha.get("_reparos_manuais") or []:
+        if isinstance(d, dict) and _txt(d.get("descricao")):
+            lista.append((_txt(d["descricao"]), _txt(d.get("reparo")) or "Fazer reparo", "manual", ""))
+    return lista
+
+
+# ---------------------------------------------------------------- estrutura
+
+def _novo_foto(linha, numero, nome_item, servidor):
+    from laudo_pdf import Foto   # só a dataclass (o import registra as fontes do PDF)
+    fid = _txt(linha.get("id"))
+    sv = servidor.get(fid) or {}
+    caminho = _txt(sv.get("storage_path")) or _txt(linha.get("storage_path"))
+    f = Foto(None, numero, nome_item, _dmy(_data(linha.get("capturada_em"))) + " " + _hm(_data(linha.get("capturada_em"))),
+             grupo=_txt(linha.get("grupo_id")) or None)
+    f.data_hora = f.data_hora.strip()
+    f.id, f.caminho, f.marcacao = fid, caminho, _txt(linha.get("marcacao"))
+    f.confirmada = bool(sv.get("confirmada", True)) if sv else True
+    return f
+
+
+def _estrutura(snapshot, correcoes, fotos_servidor=None):
+    """Ambientes -> itens numerados (texto vigente) -> fotos. Devolve dict com vistoria, ambientes, extras."""
+    s = snapshot or {}
+    v = s.get("vistoria") or {}
+    vid = _txt(v.get("id"))
+    servidor = {_txt(f.get("id")): f for f in (fotos_servidor or [])}
+    por_item_cor = {}
+    for c in correcoes or []:
+        por_item_cor.setdefault(_txt(c.get("item_id")), []).append(c)
+
+    fotos_por_item, videos_por_item, outras = {}, {}, {}
+    videos_lista = {}   # vídeos de cada item (só para a versão web: o PDF mostra a contagem e o link/QR)
+    for linha in s.get("fotos") or []:
+        if _int(linha.get("oculta")) == 1 or linha.get("oculta") is True:
+            continue
+        if fotos_servidor is not None and _txt(linha.get("id")) not in servidor:
+            continue   # só fotos que chegaram ao servidor (app_fotos confirmada)
+        iid = _txt(linha.get("item_id"))
+        if linha.get("midia") == "video":
+            videos_por_item[iid] = videos_por_item.get(iid, 0) + 1
+            videos_lista.setdefault(iid, []).append(linha)
+            continue
+        fotos_por_item.setdefault(iid, []).append(linha)
+    for k in fotos_por_item:
+        fotos_por_item[k].sort(key=lambda f: (str(f.get("capturada_em") or ""), _txt(f.get("id"))))
+
+    ambientes = sorted(s.get("ambientes") or [], key=lambda a: (_int(a.get("ordem")), _txt(a.get("id"))))
+    itens = sorted(s.get("itens") or [], key=lambda i: (_int(i.get("ordem")), _txt(i.get("id"))))
+    ids = {_txt(i.get("id")) for i in itens}
+    saida = []
+    for ai, a in enumerate(ambientes):
+        aid = _txt(a.get("id"))
+        do_amb = [i for i in itens if _txt(i.get("ambiente_id")) == aid]
+        principais = [i for i in do_amb if not i.get("pai_id") or _txt(i.get("pai_id")) not in ids]
+        lista = []
+        for pi, p in enumerate(principais):
+            n = f"{ai + 1}.{pi + 1}"
+            lista.append((p, n))
+            subs = [x for x in do_amb if _txt(x.get("pai_id")) == _txt(p.get("id"))]
+            lista += [(x, f"{n}.{si + 1}") for si, x in enumerate(subs)]
+        nome_amb = " – ".join(x for x in (_txt(a.get("nome")), _txt(a.get("complemento"))) if x) or "Ambiente"
+        itens_amb = []
+        for it, numero in lista:
+            iid = _txt(it.get("id"))
+            nome = _txt(it.get("nome")) or "Item"
+            original = _txt(it.get("descricao"))
+            fotos = [_novo_foto(f, numero, nome, servidor) for f in fotos_por_item.get(iid, [])]
+            itens_amb.append({"id": iid, "numero": numero, "nome": nome, "texto": texto_vigente(original, por_item_cor.get(iid)),
+                              "linha": it, "fotos": fotos, "videos": videos_por_item.get(iid, 0),
+                              "videos_lista": [_novo_foto(x, numero, nome, servidor) for x in
+                                               sorted(videos_lista.get(iid, []), key=lambda x: str(x.get("capturada_em") or ""))]})
+        saida.append({"id": aid, "numero": ai + 1, "nome": nome_amb, "linha": a, "itens": itens_amb})
+
+    def fotos_de(iid, nome):
+        return [_novo_foto(f, "", nome, servidor) for f in fotos_por_item.get(iid, [])]
+
+    medidores = {}
+    for m in s.get("medidores") or []:
+        medidores[_sem_acento(m.get("tipo"))] = m
+    return {"vistoria": v, "id": vid, "ambientes": saida, "medidores": medidores, "fotos_de": fotos_de}
+
+
+def _texto_revisao(revisao, nomes):
+    r = revisao or {}
+    email = _txt(r.get("revisor_email"))
+    quando = _dmy(_data(r.get("liberada_em")))
+    if email.upper() == "IA":
+        return "Liberado pela Nova" + (f" em {quando}" if quando else "")
+    nome = _txt(r.get("revisor_nome")) or (nomes or {}).get(email.lower()) or email
+    if not nome:
+        return ""
+    return f"Revisado por {nome}" + (f" em {quando}" if quando else "")
+
+
+def _medidor_basico(m, rotulo):
+    if m is None:
+        return {"tipo": rotulo, "ligado": None, "numero": "", "leitura": ""}
+    if _bool(m.get("nao_possui")):
+        return {"tipo": rotulo, "possui": False}
+    return {"tipo": rotulo, "ligado": _bool(m.get("ligado")), "numero": _txt(m.get("numero")),
+            "leitura": _txt(m.get("leitura"))}
+
+
+# ---------------------------------------------------------------- conversão
+
+def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_rv=None, *, fotos_servidor=None,
+              entrada=None, links=None, nomes=None, agora=None, exigir_liberada=True, personalizacao=None,
+              agendamento=None, partes=None):
+    """Snapshot + correções + revisão -> {"gerador", "tipo", "laudo"} (ver docstring do módulo)."""
+    rev = revisao or {}
+    if exigir_liberada and (rev.get("situacao") or "") not in LIBERADAS:
+        raise NaoLiberada("O laudo só pode ser gerado depois que a vistoria for liberada.")
+    agora = (agora or datetime.now(FUSO)).astimezone(FUSO)
+    nomes = {k.lower(): v for k, v in (nomes or {}).items()}
+    links = links or {}
+    imob = imobiliaria if isinstance(imobiliaria, dict) else {"nome": imobiliaria or ""}
+    ag = agendamento if isinstance(agendamento, dict) else {}
+
+    e = _estrutura(snapshot, correcoes, fotos_servidor)
+    v = e["vistoria"]
+    tipo = _sem_acento(v.get("tipo")) or "entrada"
+    tipo = tipo if tipo in ROTULOS else "entrada"
+    rotulo = ROTULOS[tipo]
+    ini, fim = _data(v.get("inicio")) or _data(v.get("agendada_para")), _data(v.get("fim"))
+    data_hora = _dmy(ini) + (f" · {_hm(ini)}" if ini else "") + (f" às {_hm(fim)}" if ini and fim else "")
+    liberada = _data(rev.get("liberada_em"))
+    prazo = imob.get("prazo_contestacao") or PRAZO_PADRAO[tipo]
+    vistoriador = _txt(v.get("vistoriador"))
+    vistoriador = nomes.get(vistoriador.lower(), vistoriador)
+    info = []
+    texto_rev = _texto_revisao(rev, nomes)   # só na versão web; o PDF não mostra quem revisou
+    dist = v.get("distancia_conclusao")
+
+    base = {
+        "titulo": "Revistoria" if tipo == "revistoria" else f"Vistoria de {rotulo.lower()}",
+        "tipo": rotulo,
+        "codigo": _txt(codigo_rv) or codigo_padrao(e["id"], ini),
+        "imovel": _txt(v.get("endereco")),
+        "tipo_imovel": _txt(v.get("tipo_imovel")).capitalize(),
+        "data_hora": data_hora,
+        "data_laudo": _dmy(liberada or fim or ini),
+        "impresso_em": agora.strftime("%d/%m/%Y %H:%M"),
+        "vistoriador": vistoriador,
+        "solicitante": _txt(imob.get("nome")) or _txt(v.get("solicitante")),
+        "prazo_contestacao": _int(prazo, PRAZO_PADRAO[tipo]),
+        "prazo_obs": PRAZO_OBS[tipo],
+        "metragem": _metragem(v.get("metragem")) or _metragem(ag.get("m2")),
+        "garantia": garantia_rotulo(ag.get("garantia")),
+        "faxinado": _bool(v.get("faxinado")),
+        "duracao": _duracao(ini, fim),
+        "info": info,
+        "cidade_emissao": _txt(imob.get("cidade")) or "Sorocaba",
+        "link_externo": _txt(links.get("externo")) or None,
+        "link_contestacao": _txt(links.get("contestacao")) or None,
+        "revisao": texto_rev,
+        "vistoria_id": e["id"],
+        "gerado_em": agora.isoformat(),
+    }
+    if dist not in (None, "", 0):
+        base["concluida_fora_do_local"] = {"distancia_m": dist}
+    base["personalizacao"] = PL.mesclar(personalizacao, imob_nome=base["solicitante"])
+
+    if tipo in ("saida", "revistoria"):
+        conv = {"gerador": "saida", "tipo": tipo, "laudo": _converter_saida(base, e, tipo, entrada)}
+    else:
+        conv = {"gerador": "laudo", "tipo": tipo, "laudo": _converter_laudo(base, e)}
+    lau = conv["laudo"]
+    ass = assinaturas_do_laudo(partes)
+    tipo_txt = "Laudo de REVISTORIA" if tipo == "revistoria" else f"Laudo de vistoria de {rotulo.upper()}"
+    ass["subtitulo"] = " · ".join(x for x in [tipo_txt, lau["codigo"], lau["imovel"], lau["data_laudo"]] if x)
+    ass["fotos"] = _n_fotos_proprias(lau)
+    ass["prazo"] = lau["prazo_contestacao"]
+    lau["assinaturas"] = ass
+    return conv
+
+
+# ---------------------------------------------------------------- partes do contrato (folha de assinaturas)
+
+PAPEIS = {"locador": "Locador", "locatario": "Locatário", "fiador": "Fiador", "caucionante": "Caucionante",
+          "procurador": "Procurador", "testemunha": "Testemunha", "administradora": "Administradora",
+          "outro": "Outro"}
+GRUPOS_PARTES = [("locador", "LOCADOR", "LOCADORES"), ("locatario", "LOCATÁRIO", "LOCATÁRIOS"),
+                 (None, "OUTRAS PARTES", "OUTRAS PARTES")]
+_CPF_MASCARADO = re.compile(r"^\*{3}\.\d{3}\.\d{3}-\*{2}$")
+
+
+def _digitos(v):
+    return re.sub(r"\D", "", _txt(v))
+
+
+def mascarar_documento(doc):
+    """CPF -> ***.456.789-** ; CNPJ por inteiro (12.345.678/0001-90); outro número: só o final. Já mascarado
+    (painel-laudo-dados mascara para quem não é gestor): fica como veio."""
+    s = _txt(doc)
+    if not s:
+        return ""
+    if "*" in s:
+        return s
+    d = _digitos(s)
+    if len(d) == 11:
+        return f"***.{d[3:6]}.{d[6:9]}-**"
+    if len(d) == 14:
+        return f"{d[:2]}.{d[2:5]}.{d[5:8]}/{d[8:12]}-{d[12:]}"
+    return f"***{d[-3:]}" if len(d) > 3 else ("***" if d else "")
+
+
+def rotulo_documento(doc):
+    """'CPF ***.456.789-**' | 'CNPJ 12.345.678/0001-90' | 'Doc. ***123' | ''."""
+    s = _txt(doc)
+    m = mascarar_documento(s)
+    if not m:
+        return ""
+    d = _digitos(s)
+    if len(d) == 11 or _CPF_MASCARADO.match(s):
+        return f"CPF {m}"
+    if len(d) == 14:
+        return f"CNPJ {m}"
+    return f"Doc. {m}"
+
+
+def _papel_rotulo(p):
+    papel = _sem_acento(p.get("papel"))
+    if papel == "procurador":
+        de = _txt(p.get("procurador_de"))
+        return f"Procurador de {de}" if de else "Procurador"
+    if papel == "outro" or papel not in PAPEIS:
+        return _txt(p.get("papel_livre")) or "Outro"
+    return PAPEIS[papel]
+
+
+def _assinado(v):
+    d = _data(v)
+    return f"{_dmy(d)} {_hm(d)}" if d else ""
+
+
+def _pessoa(nome, linha, assinado_em=None):
+    return {"tipo": "pessoa", "nome": nome, "linha": linha, "assinado": _assinado(assinado_em)}
+
+
+def assinaturas_do_laudo(partes):
+    """Partes do contrato -> {"grupos": [{"titulo", "itens"}], "vazio"} para a folha ASSINATURAS (PDF e web).
+    Grupos: LOCADOR(ES), LOCATÁRIO(S) e OUTRAS PARTES, na ordem em que as partes vieram. Item "pessoa": linha de
+    assinatura, nome, "Papel · CPF ***.456.789-**" e, se já assinou pelo link, "assinado" (dd/mm/aaaa hh:mm). Item
+    "empresa": "RAZÃO SOCIAL · CNPJ ..." + texto + um bloco "pessoa" por sócio/representante (empresa sem sócio
+    vira um bloco só, com o CNPJ). Sem partes: linhas em branco para o locador e o locatário."""
+    lista = [p for p in (partes or []) if isinstance(p, dict) and _txt(p.get("nome"))]
+    grupos = []
+    for chave, um, varios in GRUPOS_PARTES:
+        sel = [p for p in lista if (_sem_acento(p.get("papel")) == chave if chave
+                                    else _sem_acento(p.get("papel")) not in ("locador", "locatario"))]
+        itens = []
+        for p in sel:
+            nome, papel = _txt(p.get("nome")), _papel_rotulo(p)
+            doc = rotulo_documento(p.get("documento"))
+            socios = [s for s in (p.get("socios") or []) if isinstance(s, dict) and _txt(s.get("nome"))]
+            if _sem_acento(p.get("tipo")) == "pj" and socios:
+                texto = "Pessoa jurídica, representada pelos sócios abaixo"
+                if not chave:
+                    texto = f"{papel} · pessoa jurídica, representada pelos sócios abaixo"
+                itens.append({"tipo": "empresa", "titulo": " · ".join(x for x in [nome.upper(), doc] if x),
+                              "texto": texto, "assinado": _assinado(p.get("assinado_em")),
+                              "socios": [_pessoa(_txt(s.get("nome")),
+                                                 " · ".join(x for x in [_txt(s.get("cargo")) or "Sócio",
+                                                                        rotulo_documento(s.get("documento"))] if x),
+                                                 s.get("assinado_em")) for s in socios]})
+            else:
+                itens.append(_pessoa(nome, " · ".join(x for x in [papel, doc] if x), p.get("assinado_em")))
+        if itens:
+            grupos.append({"titulo": um if len(itens) == 1 else varios, "itens": itens})
+    if not grupos:
+        grupos = [{"titulo": "LOCADOR", "itens": [_pessoa("", "Locador")]},
+                  {"titulo": "LOCATÁRIO", "itens": [_pessoa("", "Locatário")]}]
+    return {"grupos": grupos, "vazio": not lista}
+
+
+def hash_partes(partes):
+    """O que das partes entra no hash do PDF: o que é impresso (CPF já mascarado — o mesmo para o gestor e para a
+    imobiliária, que recebe o CPF mascarado do servidor)."""
+    return assinaturas_do_laudo(partes)["grupos"] if partes else None
+
+
+def _n_fotos_proprias(laudo):
+    """Fotos desta vistoria no laudo (com as repetidas agrupadas; sem as da vistoria de origem)."""
+    vistos, n = set(), 0
+
+    def add(fs):
+        nonlocal n
+        for f in fs or []:
+            if hasattr(f, "imagem") and id(f) not in vistos:
+                vistos.add(id(f))
+                n += 1 + int(getattr(f, "repetidas", 0) or 0)
+    for a in laudo.get("ambientes", []):
+        add(a.get("fotos"))
+        add(a.get("fotos_faxina"))
+        for it in a.get("itens", []):
+            add(it.get("fotos"))
+    for m in laudo.get("medidores") or []:
+        add(m.get("fotos"))
+    if isinstance(laudo.get("chaves"), dict):
+        add(laudo["chaves"].get("fotos"))
+    return n
+
+
+def _chaves_entrada(e):
+    v = e["vistoria"]
+    com = _bool(v.get("com_chaves"))
+    fotos = e["fotos_de"](f"chaves:{e['id']}", "Chaves")
+    if com is None:
+        return None
+    if com:
+        return {"com_chaves": True, "quantidade": _int(v.get("qtd_chaves")), "descricao": _txt(v.get("desc_chaves")),
+                "fotos": fotos}
+    return {"com_chaves": False, "motivo": _txt(v.get("motivo_sem_chaves"))}
+
+
+def _converter_laudo(base, e):
+    laudo = dict(base)
+    ambientes, reparos = [], []
+    for a in e["ambientes"]:
+        itens = [{"numero": it["numero"], "nome": it["nome"], "texto": it["texto"], "id": it["id"]} for it in a["itens"]]
+        fotos = [f for it in a["itens"] for f in it["fotos"]]
+        ambientes.append({"numero": a["numero"], "nome": a["nome"], "id": a["id"], "itens": itens, "fotos": fotos,
+                          "videos": sum(it["videos"] for it in a["itens"]),
+                          "videos_lista": [v for it in a["itens"] for v in it.get("videos_lista", [])]})
+        for it in a["itens"]:
+            marc = [f.marcacao for f in it["fotos"]]
+            for defeito, reparo, _origem, chave in reparos_do_item(it["linha"], it["texto"], marc):
+                marcadas = [f for f in it["fotos"] if chave and f.marcacao == f"{_PREFIXO_DEFEITO}{chave}"]
+                reparos.append({"numero": it["numero"], "ambiente": a["nome"], "item": it["nome"], "defeito": defeito,
+                                "reparo": reparo, "fotos": marcadas or it["fotos"][:4]})
+    laudo["ambientes"] = ambientes
+    laudo["reparos"] = reparos
+    laudo["medidores"] = [dict(_medidor_basico(e["medidores"].get(k), rot), fotos=e["fotos_de"](f"medidor:{e['id']}:{k}", f"Medidor de {rot.lower()}"))
+                          for k, rot in ORDEM_MEDIDORES if k in e["medidores"]]
+    for m in laudo["medidores"]:
+        if m.get("possui") is False and not m["fotos"]:
+            m.pop("fotos")
+    laudo["chaves"] = _chaves_entrada(e)
+    return laudo
+
+
+def _resumo_origem(v):
+    try:
+        j = json.loads(v.get("entrada_resumo") or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return j if isinstance(j, dict) else {}
+
+
+def _converter_saida(base, e, tipo, entrada):
+    laudo = dict(base)
+    v = e["vistoria"]
+    revistoria = tipo == "revistoria"
+    origem = None
+    itens_origem = {}
+    if entrada and entrada.get("snapshot"):
+        origem = _estrutura(entrada["snapshot"], entrada.get("correcoes"), entrada.get("fotos_servidor"))
+        for a in origem["ambientes"]:
+            for it in a["itens"]:
+                itens_origem[it["id"]] = it
+    resumo = _resumo_origem(v)
+
+    ambientes = []
+    for a in e["ambientes"]:
+        la = a["linha"]
+        itens = []
+        for it in a["itens"]:
+            ln = it["linha"]
+            orig = itens_origem.get(_txt(ln.get("entrada_item_id")))
+            itens.append({
+                "id": it["id"], "numero": it["numero"], "nome": it["nome"],
+                "entrada_texto": _txt(ln.get("entrada_texto")) or (orig["texto"] if orig else ""),
+                "situacao": _txt(ln.get("situacao")),
+                "descricao": it["texto"],
+                "reparo": _txt(ln.get("reparo")),
+                "classificacao": _sem_acento(ln.get("classificacao")),
+                "fotos": it["fotos"],
+                "videos_lista": it.get("videos_lista", []),
+                "fotos_entrada": [_reetiquetar(f, it["numero"], it["nome"]) for f in orig["fotos"]] if orig else [],
+            })
+        amb = {"numero": a["numero"], "nome": a["nome"], "id": a["id"], "itens": itens}
+        if not revistoria and _bool(la.get("faxina")):
+            amb["faxina"] = True
+            amb["faxina_texto"] = _txt(la.get("faxina_texto")) or FAXINA_PADRAO
+        ambientes.append(amb)
+    laudo["ambientes"] = ambientes
+    laudo["rotulo_anterior"] = "Saída" if revistoria else "Entrada"
+
+    # vistoria de origem (cartão: "Vistoria de entrada/saída: código · data")
+    ov = origem["vistoria"] if origem else {}
+    o_ini = _data(ov.get("inicio")) or _data(resumo.get("data"))
+    ref = {"codigo": _txt((entrada or {}).get("codigo_rv")), "data_hora": f"{_dmy(o_ini)} {_hm(o_ini)}".strip()}
+    if origem:
+        ref.update(ambientes=len(origem["ambientes"]),
+                   fotos=sum(len(it["fotos"]) for a in origem["ambientes"] for it in a["itens"]),
+                   faxinado=_bool(ov.get("faxinado")))
+    laudo["entrada"] = ref if (ref["codigo"] or ref["data_hora"]) else {}
+
+    if revistoria:
+        laudo["medidores"] = []
+        laudo["chaves"] = False
+        return laudo
+
+    # medidores entrada × saída
+    med_origem = {}
+    if origem:
+        med_origem = {k: _txt(m.get("leitura")) for k, m in origem["medidores"].items()}
+    for m in resumo.get("medidores") or []:
+        if isinstance(m, dict):
+            med_origem.setdefault(_sem_acento(m.get("tipo")), _txt(m.get("leitura")))
+    medidores = []
+    for k, rot in ORDEM_MEDIDORES:
+        if k not in e["medidores"]:
+            continue
+        m = _medidor_basico(e["medidores"][k], rot)
+        if m.get("possui") is not False:
+            m["leitura_saida"] = m.pop("leitura", "")
+            m["leitura_entrada"] = med_origem.get(k, "")
+        fotos = e["fotos_de"](f"medidor:{e['id']}:{k}", f"Medidor de {rot.lower()}")
+        if fotos or m.get("possui") is not False:
+            m["fotos"] = fotos
+        medidores.append(m)
+    laudo["medidores"] = medidores
+
+    # chaves entrada × saída
+    com = _bool(v.get("com_chaves"))
+    qtd_ent, desc_ent = None, ""
+    if origem:
+        ovv = origem["vistoria"]
+        if _bool(ovv.get("com_chaves")):
+            qtd_ent, desc_ent = _int(ovv.get("qtd_chaves")), _txt(ovv.get("desc_chaves"))
+        elif _bool(ovv.get("com_chaves")) is False:
+            qtd_ent = 0
+    elif resumo.get("quantidadeChaves") is not None:
+        qtd_ent, desc_ent = _int(resumo.get("quantidadeChaves")), _txt(resumo.get("descricaoChaves"))
+    if com is None:
+        laudo["chaves"] = None
+    else:
+        laudo["chaves"] = {"entrada": qtd_ent, "saida": _int(v.get("qtd_chaves")) if com else 0,
+                           "descricao_entrada": desc_ent, "descricao": _txt(v.get("desc_chaves")),
+                           "com_chaves": com, "motivo": _txt(v.get("motivo_sem_chaves")),
+                           "fotos": e["fotos_de"](f"chaves:{e['id']}", "Chaves")}
+    return laudo
+
+
+def _reetiquetar(f, numero, nome):
+    """Foto da origem mostrada no item da saída: legenda com o nº/nome do item da saída."""
+    f.item, f.nome = numero, nome
+    return f
+
+
+# ---------------------------------------------------------------- fotos, PDF e hash
+
+def fotos_do_laudo(conv):
+    """Todos os objetos Foto do laudo (sem repetir), para baixar e preencher `imagem`."""
+    vistos, saida = set(), []
+
+    def add(fs):
+        for f in fs or []:
+            if hasattr(f, "imagem") and id(f) not in vistos:
+                vistos.add(id(f))
+                saida.append(f)
+    laudo = conv["laudo"]
+    for a in laudo.get("ambientes", []):
+        add(a.get("fotos"))
+        add(a.get("fotos_faxina"))
+        for it in a.get("itens", []):
+            add(it.get("fotos"))
+            add(it.get("fotos_entrada"))
+    for m in laudo.get("medidores") or []:
+        add(m.get("fotos"))
+    if isinstance(laudo.get("chaves"), dict):
+        add(laudo["chaves"].get("fotos"))
+    return saida
+
+
+def _esc(t):
+    return escape(t) if isinstance(t, str) else t
+
+
+def para_pdf(conv):
+    """Cópia do dicionário pronta para o gerador: textos do app escapados para o Paragraph do reportlab
+    (gerar_saida já escapa os campos dos itens/chaves/medidores; gerar_laudo não). Os objetos Foto são os mesmos."""
+    laudo = dict(conv["laudo"])
+    for k in ("imovel", "tipo_imovel", "vistoriador", "solicitante", "metragem", "garantia", "data_hora", "codigo"):
+        laudo[k] = _esc(laudo.get(k))
+    laudo["info"] = [(_esc(r), _esc(t)) for r, t in laudo.get("info") or []]
+    if conv["gerador"] == "saida":
+        return laudo
+    laudo["ambientes"] = [dict(a, itens=[dict(i, nome=_esc(i["nome"]), texto=_esc(i["texto"])) for i in a["itens"]],
+                               nome=a["nome"])
+                          for a in laudo["ambientes"]]
+    laudo["reparos"] = [dict(r, **{k: _esc(r[k]) for k in ("ambiente", "item", "defeito", "reparo")})
+                        for r in laudo.get("reparos") or []]
+    laudo["medidores"] = [dict(m, numero=_esc(m.get("numero")), leitura=_esc(m.get("leitura")))
+                          for m in laudo.get("medidores") or []]
+    ch = laudo.get("chaves")
+    if isinstance(ch, dict):
+        laudo["chaves"] = dict(ch, descricao=_esc(ch.get("descricao")), motivo=_esc(ch.get("motivo")))
+    return laudo
+
+
+def gerar_pdf(conv, saida, **kw):
+    """Gera o PDF com o gerador certo. kw: colunas, cache, processos (0 em serverless), fotos_no_pdf,
+    fotos_entrada (saída/revistoria; padrão True)."""
+    laudo = para_pdf(conv)
+    if kw.pop("sugestao_reparos", True) is False:   # versão sem a seção SUGESTÃO DE REPAROS (entrada/constatação)
+        laudo = dict(laudo, personalizacao=dict(laudo.get("personalizacao") or {}, mostrar_sugestao_reparos=False))
+    if conv["gerador"] == "saida":
+        from saida_pdf import gerar_saida
+        kw.setdefault("fotos_entrada", True)
+        return gerar_saida(laudo, saida, **kw)
+    from laudo_pdf import gerar_laudo
+    kw.pop("fotos_entrada", None)
+    kw.pop("somente_reparo", None)
+    return gerar_laudo(laudo, saida, **kw)
+
+
+def hash_versao(snapshot, correcoes=None, revisao=None, codigo_rv=None, extra=None):
+    """Impressão digital do conteúdo do laudo: muda quando o snapshot, as correções vigentes, a revisão, o código
+    ou o conversor mudam (e o PDF precisa ser refeito)."""
+    cor = sorted([[_txt(c.get("id")), _txt(c.get("item_id")), _txt(c.get("situacao") or "aplicada"), _txt(c.get("em")),
+                   _txt(c.get("texto_corrigido"))] for c in correcoes or []])
+    rev = revisao or {}
+    corpo = {
+        "conversor": VERSAO_CONVERSOR,
+        "snapshot": hashlib.sha256(json.dumps(snapshot, sort_keys=True, ensure_ascii=False, default=str)
+                                   .encode()).hexdigest(),
+        "correcoes": cor,
+        "revisao": [_txt(rev.get("revisor_email")), _txt(rev.get("liberada_em"))],
+        "codigo": _txt(codigo_rv),
+        "extra": extra,
+    }
+    return hashlib.sha256(json.dumps(corpo, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+# ---------------------------------------------------------------- versão web (JSON)
+
+def _qr_svg(url):
+    """QR code em SVG (mesma codificação do QrCodeWidget do PDF) para a página web — um único <path>, sem
+    biblioteca de QR no navegador."""
+    from reportlab.graphics.barcode.qr import QrCodeWidget
+    w = QrCodeWidget(url)
+    w.qr.make()
+    borda = 4
+    n = w.qr.getModuleCount()
+    partes = []
+    for r, linha in enumerate(w.qr.modules):
+        c = 0
+        while c < n:
+            if linha[c]:
+                ini = c
+                while c < n and linha[c]:
+                    c += 1
+                partes.append(f"M{ini + borda} {r + borda}h{c - ini}v1h-{c - ini}z")
+            else:
+                c += 1
+    lado = n + 2 * borda
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {lado} {lado}" shape-rendering="crispEdges">'
+            f'<rect width="{lado}" height="{lado}" fill="#fff"/><path fill="#000" d="{"".join(partes)}"/></svg>')
+
+
+def _hexcor(c):
+    return "#" + c.hexval()[2:].upper()
+
+
+def _foto_web(f, seq=None, iguais=0, rotulo=""):
+    return {"id": getattr(f, "id", ""), "caminho": getattr(f, "caminho", ""), "item": f.item, "nome": f.nome,
+            "data_hora": f.data_hora, "seq": seq, "iguais": iguais, "rotulo": rotulo}
+
+
+def _video_web(v, rotulo=""):
+    """Vídeo do item na versão web: mesmo formato da foto, com video=True (o visualizador toca)."""
+    return dict(_foto_web(v, None, 0, rotulo), video=True)
+
+
+def para_web(conv):
+    """Mesmo conteúdo do PDF em JSON para a página web (textos-padrão já resolvidos, numeração das fotos igual à
+    do PDF). Fotos com "caminho" no bucket `vistorias`; quem serve o JSON acrescenta "url"/"mini" assinadas."""
+    import laudo_pdf as L
+    laudo = conv["laudo"]
+    tipo = conv["tipo"]
+    gerador = conv["gerador"]
+    cor = _hexcor(L._cor_tipo(laudo["tipo"]))
+    pers = L.personalizacao_do(laudo)
+    web = {"versao": 2, "layout": gerador, "tipo": tipo, "tipo_rotulo": laudo["tipo"], "cor": cor,
+           "titulo": L.titulo_exibicao(laudo["titulo"], laudo["tipo"]), "codigo": laudo["codigo"], "revisao": laudo.get("revisao", ""),
+           "link_externo": laudo.get("link_externo"), "link_contestacao": laudo.get("link_contestacao"),
+           "rodape": L.RODAPE, "gerado_em": laudo.get("gerado_em"), "vistoria_id": laudo.get("vistoria_id"),
+           "fecho": f"{laudo.get('cidade_emissao') or 'Sorocaba'}, "
+                    f"{L._data_extenso(datetime.fromisoformat(laudo['gerado_em']) if laudo.get('gerado_em') else datetime.now())}."}
+    web["marca"] = PL.resumo(pers)                  # o servidor acrescenta marca.logo_url (URL assinada)
+    web["mostrar_reparos"] = pers["mostrar_sugestao_reparos"]
+    web["qr"] = {k: _qr_svg(laudo[c]) for k, c in (("externo", "link_externo"), ("contestacao", "link_contestacao"))
+                 if laudo.get(c)}
+    # Galeria "Fotos e vídeos" da página externa: mesmo link com ?v=fotos (QR próprio para a imobiliária compartilhar)
+    if laudo.get("link_externo"):
+        le = laudo["link_externo"]
+        web["link_fotos"] = le + ("&" if "?" in le else "?") + "v=fotos"
+        web["qr"]["fotos"] = _qr_svg(web["link_fotos"])
+    dias = L._dias_prazo(laudo.get("prazo_contestacao"))
+    ass = laudo.get("assinaturas")
+    if isinstance(ass, dict):   # folha ASSINATURAS do PDF (a web não tem páginas: a declaração sai sem o total)
+        web["assinaturas"] = {"titulo": "ASSINATURAS", "subtitulo": ass.get("subtitulo") or "",
+                              "declaracao": "",   # sem declaração nem rodapé (pedido do Tiago, 28/10/2026)
+                              "grupos": ass["grupos"], "vazio": bool(ass.get("vazio")), "rodape": ""}
+    if gerador == "saida":
+        _web_saida(web, laudo, L, dias, pers)
+    else:
+        _web_laudo(web, laudo, L, dias, pers)
+    return web
+
+
+def _cab_web(dest):
+    return {"rotulo_imovel": dest["rotulo_imovel"], "imovel": dest["imovel"], "codigo": dest["codigo"],
+            "imobiliaria": (dest.get("imobiliaria") or {}).get("nome") or "",
+            "linhas": [[[r, v or ""] for r, v, _ in linha] for linha in dest["linhas"]],
+            "prazo": dest["prazo"], "prazo_obs": dest["prazo_obs"], "numeros": [list(x) for x in dest["numeros"]],
+            "faxinado": dest["faxinado"], "extras": [list(x) for x in dest["extras"]], "fora_local": dest["fora_local"]}
+
+
+def _mini_web(fotos, seq, rotulo, alvo_min=0):
+    """Fotos de medidor/chaves (grade pequena): [(foto|None, legenda)] com a numeração seguindo `seq`."""
+    out = []
+    alvo = max(alvo_min, len(fotos))
+    for i in range(alvo):
+        f = fotos[i] if i < len(fotos) else None
+        leg = f"{rotulo} · {i + 1}/{alvo}"
+        if f is None:
+            out.append({"falta": True, "legenda": leg})
+        else:
+            seq += 1
+            d = _foto_web(f, seq)
+            d["legenda"] = leg
+            out.append(d)
+    return out, seq
+
+
+def _textos_web(web, laudo, L, dias, pers, prazo_obs=""):
+    """Considerações: editável da imobiliária (ou padrão) + legais fixos, em HTML (já escapado)."""
+    txt = L.textos_do(laudo, pers, dias, prazo_obs)
+    ini = laudo.get("consideracoes_iniciais")
+    web["consideracoes_iniciais_html"] = ("<br/><br/>".join(txt["iniciais"] + txt["legal_iniciais"]) if ini is None
+                                          else ini)
+    web["consideracoes_finais_html"] = "<br/><br/>".join(txt["finais"])
+    web["texto_legal_html"] = "<br/><br/>".join(txt["legal_finais"])
+    # valores dos marcadores (sem o nome da imobiliária): a prévia do painel re-renderiza os textos com eles
+    ctx = PL.contexto(pers, laudo.get("tipo"), dias, L.unescape(str(laudo.get("imovel") or "")),
+                      L.unescape(str(laudo.get("codigo") or "")), prazo_obs)
+    web["contexto"] = {k: v for k, v in ctx.items() if k != "imobiliaria"}
+    return txt
+
+
+def _web_laudo(web, laudo, L, dias, pers):
+    ambientes = laudo["ambientes"]
+    todas = [f for a in ambientes for f in a.get("fotos", [])]
+    n_total = sum(1 + f.repetidas for f in todas)
+    n_midias = laudo.get("total_midias") or n_total + sum(int(a.get("videos", 0)) for a in ambientes)
+    n_itens = sum(len(a.get("itens", [])) for a in ambientes)
+    dest = L._destaques(laudo, len(ambientes), n_itens, n_midias, pers)
+    dias = dias or L._dias_prazo(dest["prazo"])
+    web["cabecalho"] = _cab_web(dest)
+    agrupadas = n_total - sum(len(L._agrupar(a.get("fotos", []))) for a in ambientes)
+    web["n_midias"] = n_midias
+    web["bloco_externo"] = {
+        "titulo": f"VISUALIZAÇÃO EXTERNA DO LAUDO (TOTAL DE {L._num(n_midias)} FOTOS/VÍDEOS)",
+        "texto": f"{L._num(n_total - agrupadas)} fotos neste laudo"
+                 + (f" ({L._num(agrupadas)} repetidas agrupadas)." if agrupadas else ".")
+                 + " Resolução cheia e vídeos: link ou QR code ao lado."}
+    _textos_web(web, laudo, L, dias, pers)
+    if laudo.get("texto_legal"):   # legado: texto legal explícito
+        web["texto_legal_html"] = laudo["texto_legal"]
+    cuidados = laudo.get("cuidados")
+    web["cuidados"] = [list(x) for x in (L.CUIDADOS_PADRAO if cuidados is None else cuidados)]
+    web["aviso_telas"] = (laudo.get("aviso_telas") or L.TELAS_PADRAO) if any(
+        r.lower().startswith("tela") for r, _ in web["cuidados"]) else ""
+    seq, seq_por_id, amb_web = 0, {}, []
+    for a in ambientes:
+        grupo = L._agrupar(a.get("fotos", []))
+        seq_grupo, fotos = {}, []
+        for f, iguais in grupo:
+            seq += 1
+            seq_por_id[id(f)] = seq
+            if f.grupo:
+                seq_grupo[f.grupo] = seq
+            fotos.append(_foto_web(f, seq, iguais, laudo["tipo"].upper()))
+        for f in a.get("fotos", []):
+            if id(f) not in seq_por_id and f.grupo in seq_grupo:
+                seq_por_id[id(f)] = seq_grupo[f.grupo]
+        fotos += [_video_web(v, laudo["tipo"].upper()) for v in a.get("videos_lista", [])]
+        n_fotos_amb = sum(1 + f.repetidas for f in a.get("fotos", [])) + int(a.get("videos", 0))
+        itens = a.get("itens", [])
+        amb_web.append({"numero": a["numero"], "nome": a["nome"], "id": a.get("id"),
+                        "resumo": f"{len(itens)} itens · {L._num(n_fotos_amb)} fotos",
+                        "itens": [{"numero": str(i["numero"]), "nome": i["nome"], "texto": i.get("texto") or "—",
+                                   "nivel": i.get("nivel") or (2 if str(i["numero"]).count(".") >= 2 else 1)}
+                                  for i in itens],
+                        "fotos": fotos})
+    web["ambientes"] = amb_web
+    reparos = laudo.get("reparos") or []
+
+    def ref(f):
+        if hasattr(f, "imagem"):
+            f = seq_por_id.get(id(f))
+        return f"#{int(f):04d}" if str(f).isdigit() else (str(f) if f else "")
+    web["reparos"] = [{"numero": r.get("numero", ""), "ambiente": r.get("ambiente") or "—", "item": r.get("item") or "—",
+                       "defeito": r.get("defeito") or "—", "reparo": r.get("reparo") or "—",
+                       "fotos": [x for x in dict.fromkeys(ref(f) for f in (r.get("fotos") or [])) if x]}
+                      for r in reparos]
+    web["reparos_resumo"] = (f"{len(reparos)} {'reparo' if len(reparos) == 1 else 'reparos'}" if reparos
+                             else "nenhum defeito")
+    if not pers["mostrar_sugestao_reparos"]:   # a imobiliária ocultou a seção: nem os dados vão à página
+        web["reparos"], web["reparos_resumo"] = [], ""
+    # medidores e chaves (numeração continua depois das fotos dos ambientes)
+    meds = []
+    for m in laudo.get("medidores") or []:
+        d = {"tipo": m.get("tipo", ""), "nao_possui": L._nao_possui(m)}
+        if not d["nao_possui"]:
+            lig = m.get("ligado")
+            masc = L._sem_acento(d["tipo"]).startswith("gas")
+            d["situacao"] = ("NÃO INFORMADO" if lig is None else ("LIGADO" if masc else "LIGADA") if lig
+                             else ("DESLIGADO" if masc else "DESLIGADA"))
+            d["ligado"] = lig
+            d["numero"] = m.get("numero") or "NÃO INFORMADO"
+            d["leitura"] = m.get("leitura") or "NÃO INFORMADA"
+        meds.append(d)
+    web["medidores"] = meds
+    mini = []
+    for m in laudo.get("medidores") or []:
+        fs = [x for x in (m.get("fotos") or [])]
+        if L._nao_possui(m) and not fs:
+            continue
+        cart, seq = _mini_web(fs, seq, str(m.get("tipo", "")).upper(), 2)
+        mini += cart
+    web["medidores_fotos"] = mini
+    ch = laudo.get("chaves")
+    if not ch:
+        web["chaves"] = {"selo": "NÃO INFORMADO", "cor": "#6B6F78", "texto_html": "<b>Chaves não informadas.</b> A "
+                         "informação sobre as chaves é obrigatória em toda vistoria.", "fotos": []}
+    elif ch.get("com_chaves"):
+        n = ch.get("quantidade")
+        qtd = f"{n} {'chave' if n == 1 else 'chaves'}" if n else "chaves entregues"
+        desc = f" ({escape(ch['descricao'])})" if ch.get("descricao") else ""
+        fotos, seq = _mini_web(ch.get("fotos") or [], seq, "CHAVES")
+        web["chaves"] = {"selo": "COM CHAVES", "cor": "#2F9E44", "texto_html": f"<b>Com chaves: {qtd}</b>{desc}.",
+                         "fotos": fotos}
+    else:
+        web["chaves"] = {"selo": "SEM CHAVES", "cor": "#D9480F",
+                         "texto_html": f"<b>Sem chaves</b> — motivo: {escape(ch.get('motivo') or 'não informado')}.",
+                         "fotos": []}
+    web["glossario"] = [list(x) for x in (laudo.get("glossario") or L.GLOSSARIO)]
+
+
+def _web_saida(web, laudo, L, dias, pers):
+    import saida_pdf as S
+    tipo = laudo["tipo"]
+    revistoria = L._sem_acento(tipo).startswith("revi")
+    rot_ant = laudo.get("rotulo_anterior") or ("Saída" if revistoria else "Entrada")
+    ambientes = laudo["ambientes"]
+    cont = S.contagem(laudo)
+    entrada = laudo.get("entrada") or {}
+    sits = [it.get("situacao") for a in ambientes for it in a.get("itens", [])]
+    n_aprov, n_reprov = sits.count("aprovado"), sits.count("reprovado")
+    medidores = laudo.get("medidores") or []
+    ch = laudo.get("chaves")
+    fotos_med = [list(m.get("fotos") or []) for m in medidores]
+    fotos_chv = list((ch or {}).get("fotos") or []) if isinstance(ch, dict) else []
+    todas = [f for a in ambientes for it in a.get("itens", []) for f in (it.get("fotos") or [])]
+    todas += [f for a in ambientes for f in (a.get("fotos_faxina") or [])]
+    n_midias = laudo.get("total_midias") or (sum(1 + f.repetidas for f in todas)
+                                             + sum(len(fs) for fs in fotos_med) + len(fotos_chv))
+    v = dict(laudo)
+    if entrada.get("codigo") or entrada.get("data_hora"):
+        ref = " · ".join(x for x in [entrada.get("codigo", ""), S.data_hora(entrada.get("data_hora"))[0]] if x)
+        v["info"] = [(f"Vistoria de {rot_ant.lower()}", ref)] + list(v.get("info") or [])
+    dest = L._destaques(v, len(ambientes), cont["itens"], n_midias, pers)
+    if revistoria:
+        dest["numeros"] = [("Ambientes", L._num(len(ambientes))), ("Aprovados", L._num(n_aprov)),
+                           ("Reprovados", L._num(n_reprov)), ("Fotos/vídeos", L._num(n_midias))]
+    else:
+        dest["numeros"] = [("Ambientes", L._num(len(ambientes))), ("Apontamentos", L._num(cont["apontamentos"])),
+                           ("Fotos/vídeos", L._num(n_midias)), ("Duração", v.get("duracao") or "—")]
+    web["cabecalho"] = _cab_web(dest)
+    n_fotos_apont = 0
+    web["rotulo_anterior"] = rot_ant
+    _textos_web(web, laudo, L, dias, pers, laudo.get("prazo_obs") or "")
+    seq, amb_web = 0, []
+    for amb in ambientes:
+        lista = S.apontamentos(amb)
+        if not lista:
+            continue
+        itens_web, n_fotos = [], 0
+        for it in lista:
+            fotos = []
+            for f, n in L._agrupar(it.get("fotos") or []):
+                seq += 1
+                fotos.append(_foto_web(f, seq, n, tipo.upper()))
+            fotos += [_video_web(v, tipo.upper()) for v in it.get("videos_lista") or []]
+            fotos_ent = [_foto_web(f, None, n, rot_ant.upper()) for f, n in L._agrupar(it.get("fotos_entrada") or [])]
+            n_fotos += len(fotos) + len(fotos_ent)
+            n_fotos_apont += len(fotos)
+            sit = it.get("situacao") or ""
+            novo = sit == "novo"
+            if it.get("faxina"):
+                ent = it.get("entrada_texto") or ""
+            else:
+                ent = it.get("entrada_texto") or (f"item não constava na {rot_ant.lower()}." if novo
+                                                  else f"sem descrição na {rot_ant.lower()}.")
+            if sit in S.SELO_REVISTORIA:
+                selo, cor_selo, padrao = S.SELO_REVISTORIA[sit]
+                reparo = it.get("reparo") or padrao
+                mostrar_atual = bool(it.get("descricao"))
+            else:
+                reparo = it.get("reparo") or it.get("descricao") or "Fazer reparo"
+                selo, cor_selo = S.SELO_SAIDA.get(L._sem_acento(it.get("classificacao") or ""),
+                                                  ("Reparo necessário", S.VERMELHO))
+                if L._sem_acento(it.get("classificacao") or "") == "manutencao":
+                    reparo = S.reparo_sem_prefixo(reparo) or "Avaliar e reparar"
+                mostrar_atual = not it.get("faxina")
+            itens_web.append({"numero": str(it.get("numero", "")), "nome": it.get("nome") or "", "novo": novo,
+                              "faxina": bool(it.get("faxina")), "anterior": ent,
+                              "atual": (it.get("descricao") or "—") if mostrar_atual else None,
+                              "selo": selo.upper(), "selo_cor": _hexcor(cor_selo), "reparo": reparo,
+                              "fotos": fotos, "fotos_anteriores": fotos_ent})
+        n_alt = sum(1 for it in lista if not it.get("faxina"))
+        if revistoria:
+            nr = sum(1 for it in lista if it.get("situacao") == "reprovado")
+            na = sum(1 for it in lista if it.get("situacao") == "aprovado")
+            partes = [f"{nr} {'reprovado' if nr == 1 else 'reprovados'}" if nr else "",
+                      f"{na} {'aprovado' if na == 1 else 'aprovados'}" if na else "",
+                      f"{L._num(n_fotos)} fotos" if n_fotos else ""]
+        else:
+            partes = [f"{n_alt} {'alteração' if n_alt == 1 else 'alterações'}" if n_alt else "",
+                      "faxina" if any(it.get("faxina") for it in lista) else "",
+                      f"{L._num(n_fotos)} fotos" if n_fotos else ""]
+        amb_web.append({"numero": amb["numero"], "nome": amb["nome"], "id": amb.get("id"),
+                        "resumo": " · ".join(p for p in partes if p), "itens": itens_web})
+    web["ambientes"] = amb_web
+    web["n_midias"] = n_midias
+    web["bloco_externo"] = {
+        "titulo": f"VISUALIZAÇÃO EXTERNA DO LAUDO (TOTAL DE {L._num(n_midias)} FOTOS/VÍDEOS)",
+        "texto": f"{L._num(n_fotos_apont)} fotos dos apontamentos neste laudo. Todas as fotos, em resolução cheia, e "
+                 "os vídeos: link ou QR code ao lado."}
+    sem = [a["nome"] for a in ambientes if not S.apontamentos(a)]
+    if revistoria:
+        pend = len(sits) - n_aprov - n_reprov
+        resto = f" {L._num(pend)} {'item não conferido' if pend == 1 else 'itens não conferidos'}." if pend else ""
+        if n_reprov:
+            web["conclusao"] = {"selo": "REVISTORIA REPROVADA", "cor": "#B42318", "texto_html":
+                                f"<b>{L._num(n_reprov)} {'item reprovado' if n_reprov == 1 else 'itens reprovados'}</b> e "
+                                f"{L._num(n_aprov)} {'aprovado' if n_aprov == 1 else 'aprovados'}: os reparos reprovados "
+                                f"devem ser refeitos antes da liberação.{resto}"}
+        else:
+            todos = "O item foi aprovado" if n_aprov == 1 else f"Todos os {L._num(n_aprov)} itens foram aprovados"
+            web["conclusao"] = {"selo": "REVISTORIA APROVADA", "cor": "#2F9E44",
+                                "texto_html": f"<b>{todos}</b>: reparos pedidos na saída concluídos.{resto}"}
+    else:
+        if amb_web:
+            frase = f"<b>{S.frase_conformes(cont['conformes']) or 'Todos os itens tiveram alteração.'}</b>"
+            if sem:
+                frase += f" Ambientes sem apontamentos: {escape(', '.join(sem))}."
+        else:
+            frase = "<b>Nenhuma alteração constatada:</b> " + (
+                f"os {L._num(cont['itens'])} itens foram devolvidos conforme a entrada." if cont["itens"]
+                else "imóvel devolvido conforme a entrada.")
+        web["conclusao"] = {"selo": "CONFORME A ENTRADA", "cor": "#2F9E44", "texto_html": frase}
+
+    # medidores (entrada × saída) e chaves
+    meds, mini = [], []
+    for m, fs in zip(medidores, fotos_med):
+        d = {"tipo": m.get("tipo", ""), "nao_possui": L._nao_possui(m)}
+        if not d["nao_possui"]:
+            lig = m.get("ligado")
+            masc = L._sem_acento(d["tipo"]).startswith("gas")
+            d["situacao"] = ("NÃO INFORMADO" if lig is None else ("LIGADO" if masc else "LIGADA") if lig
+                             else ("DESLIGADO" if masc else "DESLIGADA"))
+            d["ligado"] = lig
+            d["numero"] = m.get("numero") or "NÃO INFORMADO"
+            d["leitura_entrada"] = m.get("leitura_entrada") or "NÃO INFORMADA"
+            d["leitura_saida"] = m.get("leitura_saida") or m.get("leitura") or "NÃO INFORMADA"
+            d["consumo"] = S.consumo(m) or "—"
+        meds.append(d)
+        if d["nao_possui"] and not fs:
+            continue
+        nome = str(m.get("tipo", "")).upper()
+        alvo = max(2, len(fs))
+        for i in range(alvo):
+            f = fs[i] if i < len(fs) else None
+            if f is None:
+                mini.append({"falta": True, "legenda": f"{nome} · {i + 1}/{alvo}"})
+            else:
+                seq += 1
+                x = _foto_web(f, seq)
+                x["legenda"] = f"{nome} · SAÍDA {i + 1}/{alvo}"
+                mini.append(x)
+    web["medidores"] = meds
+    web["medidores_fotos"] = mini
+    web["medidores_saida"] = True
+    if ch is False:
+        web["chaves"] = None
+    else:
+        selo = S.bloco_chaves(ch)    # LinhaSelo: reaproveita a regra (falta/igual/a mais) do PDF
+        fotos = []
+        for i, f in enumerate(fotos_chv):
+            seq += 1
+            x = _foto_web(f, seq)
+            x["legenda"] = f"CHAVES · SAÍDA {i + 1}/{len(fotos_chv)}"
+            fotos.append(x)
+        web["chaves"] = {"selo": selo.selo, "cor": _hexcor(selo.cor), "texto_html": selo.p.text,
+                         "fotos": fotos}
+    fin = laudo.get("consideracoes_finais")
+    if fin is not None:   # legado: texto final explícito substitui tudo
+        web["consideracoes_finais_html"], web["texto_legal_html"] = fin, ""

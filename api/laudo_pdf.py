@@ -1,0 +1,493 @@
+"""Laudo FINAL em PDF (e o JSON da versão web) — Vercel Python Serverless Function: POST /api/laudo_pdf.
+
+Pedidos (JSON):
+  {"vistoria_id": "<uuid>"}                         -> PDF (gera ou reaproveita) -> {"url", "versao", ...}
+  {"vistoria_id": "<uuid>", "acao": "web"}          -> {"laudo": <JSON da página web>, "pdf": {...}|null}
+  {"token": "<token de rv_links tipo 'fotos'>", "acao": "web"|"pdf"}   -> o mesmo, sem login (página /l/:token)
+
+Com vistoria_id: cabeçalho `Authorization: Bearer <JWT do Supabase de quem está logado>`.
+
+SEM a service role do Supabase: tudo que precisa do banco/Storage passa pela Edge Function `painel-laudo-dados`
+(backend/supabase/functions/painel-laudo-dados), chamada com o segredo compartilhado `x-laudo-segredo` (env
+LAUDO_SEGREDO) e o JWT de quem pediu (`x-usuario-jwt`) ou o token do link. A Edge Function confere o usuário
+(gestor, ou imobiliária dona da vistoria; sempre com a revisão 'liberada' ou posterior — o ADM master, em qualquer
+situação) e devolve:
+  dados       -> snapshot, correções, revisão, código RV, imobiliária, origem (entrada da saída / saída da revistoria),
+                 personalização mesclada (+ versão), tokens dos links ativos (QR), último rv_laudos_pdf (com URL
+                 assinada) e URLs assinadas das fotos confirmadas e do logo (pdf: 10 min; web: 1 h, com miniaturas)
+  upload_url  -> RESERVA a versão no banco e devolve a URL assinada de upload de `laudos/{vistoria_id}/v{n}.pdf`
+                 (sem sobrescrever; a versão que vale é a da resposta)
+  registrar   -> rpc rv_registrar_laudo_pdf_v2 (service; só a versão reservada) + URL assinada (1 h)
+  baixar      -> URL assinada (1 h) do último PDF
+
+Fluxo do PDF: calcula o hash do conteúdo (snapshot + correções + revisão + código + links + personalização); se o
+último PDF tem o mesmo hash, devolve a URL dele sem gerar de novo. Senão baixa as fotos pelas URLs assinadas (em
+paralelo, já reduzidas — memória baixa), gera com tools/snapshot_para_laudo.py (+ laudo_pdf/saida_pdf, copiados em
+api/_laudo/ por tools/sync_laudo_vercel.sh), envia pela URL de upload e registra.
+
+Foto ou logo que não baixou: o PDF sai assim mesmo ("foto indisponível"), mas NÃO é registrado em rv_laudos_pdf — fica
+provisório (`provisorio: true`, `fotos_falharam: n`, `aviso`) e o próximo pedido gera de novo. Toda resposta 200 traz
+`url`; sem URL a resposta é um erro ({"erro": ...}).
+
+Partes do contrato (`partes` de painel-laudo-dados; folha final ASSINATURAS): entram no hash já mascaradas — mudou uma
+parte (ou alguém assinou pelo link), o próximo pedido gera um PDF novo.
+
+Personalização (white-label, docs/WHITE_LABEL.md): a versão entra no hash — mudou a personalização, o próximo pedido
+gera um PDF NOVO (v{n+1}); os PDFs antigos ficam como estavam.
+
+Variáveis de ambiente: SUPABASE_URL (ou VITE_SUPABASE_URL), LAUDO_SEGREDO; opcionais SUPABASE_ANON_KEY (ou
+VITE_SUPABASE_ANON_KEY; vai como `apikey` para o gateway), LAUDO_DADOS_URL (URL da Edge Function; padrão
+{SUPABASE_URL}/functions/v1/painel-laudo-dados), PAINEL_URL (base dos links /l/<token> no QR do PDF; padrão:
+rv_ajustes.painel_url) e CORS_ORIGENS (só se o painel ficar em outro domínio que a função).
+"""
+import json
+import os
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler
+from io import BytesIO
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent / "_laudo"))
+
+import snapshot_para_laudo as conversor  # noqa: E402
+
+FUNCAO_DADOS = "painel-laudo-dados"
+DOWNLOADS_PARALELOS = 24
+LADO_GRADE, LADO_MINI = 525, 350        # tamanho FINAL do gerador (4 por linha: 700*3/4) e medidores/chaves
+QUALIDADE_FOTO = 68                     # = laudo_pdf.QUALIDADE: a foto sai pronta e o gerador não recomprime
+
+
+class Erro(Exception):
+    def __init__(self, status, mensagem):
+        super().__init__(mensagem)
+        self.status, self.mensagem = status, mensagem
+
+
+# ---------------------------------------------------------------- Edge Function painel-laudo-dados (sem dependências)
+
+class Dados:
+    """Cliente da Edge Function. `alvo` = {"vistoria_id": ...} (com o JWT do usuário) ou {"token": ...} (link)."""
+
+    def __init__(self, url, segredo, anon=None, timeout=90):
+        if not url or not segredo:
+            raise Erro(500, "Função sem configuração (SUPABASE_URL / LAUDO_SEGREDO).")
+        self.url, self.segredo, self.anon, self.timeout = url, segredo, anon, timeout
+
+    def chamar(self, acao, alvo, jwt=None, **extra):
+        # x-region: roda a Edge Function em São Paulo, junto do banco (sem isso ela rodava nos EUA e cada uma das
+        # ~20 consultas cruzava o continente: ~6 s por laudo).
+        h = {"Content-Type": "application/json", "x-laudo-segredo": self.segredo,
+             "x-region": os.environ.get("LAUDO_DADOS_REGIAO", "sa-east-1")}
+        if self.anon:
+            h["apikey"] = self.anon
+        if jwt:
+            h["x-usuario-jwt"] = jwt
+        corpo = json.dumps(dict(alvo, acao=acao, **extra)).encode()
+        req = urllib.request.Request(self.url, data=corpo, method="POST", headers=h)
+        try:
+            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+                conteudo = r.read()
+        except urllib.error.HTTPError as e:
+            texto = e.read().decode("utf-8", "replace")[:500]
+            try:
+                msg = json.loads(texto).get("erro") or texto
+            except (ValueError, AttributeError):
+                msg = texto
+            raise Erro(e.code, msg) from None
+        except urllib.error.URLError as e:
+            raise Erro(502, f"Servidor do laudo indisponível: {e.reason}") from None
+        return json.loads(conteudo) if conteudo else {}
+
+    def baixar(self, url):
+        """GET numa URL assinada do Storage -> bytes."""
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, method="GET"), timeout=30) as r:
+                return r.read()
+        except urllib.error.HTTPError as e:
+            raise Erro(e.code, e.read().decode("utf-8", "replace")[:200]) from None
+        except urllib.error.URLError as e:
+            raise Erro(502, f"Storage indisponível: {e.reason}") from None
+
+    def enviar(self, url, dados, tipo="application/pdf"):
+        """PUT do arquivo na URL assinada de upload do Storage."""
+        req = urllib.request.Request(url, data=bytes(dados), method="PUT",
+                                     headers={"Content-Type": tipo, "x-upsert": "false", "cache-control": "3600"})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                r.read()
+        except urllib.error.HTTPError as e:
+            raise Erro(e.code, f"upload: {e.read().decode('utf-8', 'replace')[:200]}") from None
+        except urllib.error.URLError as e:
+            raise Erro(502, f"Storage indisponível: {e.reason}") from None
+
+
+# ---------------------------------------------------------------- dados da vistoria
+
+def carregar(cli, alvo, jwt, finalidade, base_links=""):
+    """Tudo que o conversor precisa, pela Edge Function (que também confere o acesso)."""
+    d = cli.chamar("dados", alvo, jwt, finalidade=finalidade)
+    base = (os.environ.get("PAINEL_URL") or "").rstrip("/") or d.get("painel_url") or base_links
+    # Gestor recebe os tokens; imobiliária e link só as URLs do QR (`links`) — o token é o final de "/l/<token>".
+    tokens = d.get("links_tokens") or {k: u.rsplit("/l/", 1)[1] for k, u in (d.get("links") or {}).items()
+                                       if isinstance(u, str) and "/l/" in u}
+    d["links"] = {k: f"{base}/l/{t}" for k, t in tokens.items()} if base else (d.get("links") or {})
+    d["revisao"] = d.get("revisao") or {}
+    d["nomes"] = d.get("nomes") or {}
+    d["correcoes"] = d.get("correcoes") or []
+    d["fotos"] = d.get("fotos") or []
+    return d
+
+
+def versao_personalizacao(d):
+    return int((d.get("personalizacao") or {}).get("versao") or 0)
+
+
+def baixar_logo(cli, d):
+    """Bytes do logo (bucket `marcas`, pela URL assinada) em d["personalizacao"]["logo"]; falha = sem logo.
+    Devolve False quando a imobiliária tem logo e ele não veio (o PDF não vira definitivo)."""
+    p = d.get("personalizacao")
+    if p and p.get("logo_path") and p.get("logo") is None:
+        if not d.get("logo_url"):
+            print("[laudo_pdf] logo sem URL assinada", file=sys.stderr)
+            return False
+        try:
+            p["logo"] = cli.baixar(d["logo_url"])
+        except Erro as e:
+            print(f"[laudo_pdf] logo indisponível: {e.mensagem[:120]}", file=sys.stderr)
+            return False
+    return True
+
+
+def hash_de(d):
+    extra = {"links": d["links"], "imob": d["imobiliaria"], "agendamento": d.get("agendamento"),
+             "personalizacao": [(d.get("personalizacao") or {}).get("imob_id"), versao_personalizacao(d)],
+             "entrada": [d["entrada"]["codigo_rv"], len(d["entrada"]["correcoes"] or [])] if d["entrada"] else None}
+    partes = conversor.hash_partes(d.get("partes"))
+    if partes:   # partes do contrato (folha ASSINATURAS): mudou alguém, o PDF é gerado de novo
+        extra["partes"] = partes
+    snap = d["linha"].get("snapshot_hash") or d["linha"]["snapshot"]
+    return conversor.hash_versao(snap, d["correcoes"], d["revisao"], d["codigo_rv"], extra)
+
+
+def converter(d):
+    # ADM master (painel-laudo-dados devolve master: true) imprime em qualquer situação, sem trava.
+    return conversor.converter(d["linha"]["snapshot"], d["correcoes"], d["revisao"], d["imobiliaria"], d["codigo_rv"],
+                               fotos_servidor=d["fotos"], entrada=d["entrada"], links=d["links"], nomes=d["nomes"],
+                               personalizacao=d.get("personalizacao"), agendamento=d.get("agendamento"),
+                               partes=d.get("partes"), exigir_liberada=not d.get("master"))
+
+
+# ---------------------------------------------------------------- fotos
+
+def _reduzir(dados, lado):
+    """Bytes da foto original -> JPEG final (lado maior = `lado`, qualidade do PDF): o gerador usa como está."""
+    from PIL import Image, ImageOps
+    img = Image.open(BytesIO(dados))
+    if img.format == "JPEG":
+        img.draft("RGB", (lado, lado))
+    img = ImageOps.exif_transpose(img).convert("RGB")
+    img.thumbnail((lado, lado), Image.LANCZOS)
+    buf = BytesIO()
+    img.save(buf, "JPEG", quality=QUALIDADE_FOTO, optimize=True)
+    return buf.getvalue()
+
+
+def baixar_fotos(cli, conv, urls, paralelos=DOWNLOADS_PARALELOS):
+    """Preenche Foto.imagem com a foto baixada e já reduzida (as que falharem ficam "foto indisponível")."""
+    fotos = conversor.fotos_do_laudo(conv)
+    laudo = conv["laudo"]
+    mini = {id(f) for m in laudo.get("medidores") or [] for f in m.get("fotos") or []}
+    if isinstance(laudo.get("chaves"), dict):
+        mini |= {id(f) for f in laudo["chaves"].get("fotos") or []}
+    falhas = []
+
+    def um(f):
+        if not getattr(f, "caminho", ""):
+            return
+        try:
+            url = urls.get(f.caminho)
+            if not url:
+                raise Erro(404, "sem URL assinada")
+            f.imagem = _reduzir(cli.baixar(url), LADO_MINI if id(f) in mini else LADO_GRADE)
+        except Exception as e:   # noqa: BLE001 — foto ruim não derruba o laudo
+            f.imagem = None
+            falhas.append(f"{f.caminho}: {str(e)[:80]}")
+
+    with ThreadPoolExecutor(max_workers=paralelos) as ex:
+        list(ex.map(um, fotos))
+    return len(fotos), falhas
+
+
+# ---------------------------------------------------------------- ações
+
+def _com_download(url, codigo):
+    if not url:
+        return url
+    return url + ("&" if "?" in url else "?") + "download=" + urllib.parse.quote(f"Laudo {codigo}.pdf")
+
+
+def _resposta_pdf(reg, url, codigo, reaproveitado, **extra):
+    return dict({"url": _com_download(url, codigo),
+                 "versao": reg.get("versao"), "caminho": reg["caminho"], "bytes": reg.get("bytes"),
+                 "gerado_em": reg.get("gerado_em"), "personalizacao_versao": reg.get("personalizacao_versao"),
+                 "reaproveitado": reaproveitado}, **extra)
+
+
+def _pdf_existente(cli, alvo, jwt, ult, codigo):
+    url = ult.get("url") or cli.chamar("baixar", alvo, jwt).get("url")
+    if not url:
+        raise Erro(502, "Não foi possível obter o link do PDF agora. Tente de novo.")
+    return _resposta_pdf(ult, url, codigo, True)
+
+
+def acao_pdf(cli, alvo, jwt, base_links="", gerar=None):
+    d = carregar(cli, alvo, jwt, "pdf", base_links)
+    h = hash_de(d)
+    ult = d.get("ultimo_pdf")
+    if ult and ult.get("hash") == h:
+        return _pdf_existente(cli, alvo, jwt, ult, converter(d)["laudo"]["codigo"])
+    logo_ok = baixar_logo(cli, d)
+    conv = converter(d)
+    codigo = conv["laudo"]["codigo"]
+    t0 = time.time()
+    n_fotos, falhas = baixar_fotos(cli, conv, d.get("urls_fotos") or {})
+    t1 = time.time()
+    with tempfile.TemporaryDirectory() as tmp:
+        arq = Path(tmp) / "laudo.pdf"
+        estat = (gerar or conversor.gerar_pdf)(conv, str(arq), processos=0)
+        dados = arq.read_bytes()
+    sugerida = int((ult or {}).get("versao") or 0) + 1
+    up = cli.chamar("upload_url", alvo, jwt, versao=sugerida)
+    versao = int(up.get("versao") or sugerida)   # a versão reservada no banco é a que vale
+    cli.enviar(up["url_assinada"], dados)
+    caminho = up["caminho"]
+    pv = versao_personalizacao(d)
+    reg = {"versao": versao, "caminho": caminho, "bytes": len(dados), "gerado_em": None,
+           "personalizacao_versao": pv}
+    extra = {"tempo_fotos_s": round(t1 - t0, 1), "tempo_pdf_s": round(time.time() - t1, 1), "fotos": n_fotos,
+             "fotos_falharam": len(falhas), "paginas": estat.get("paginas")}
+    if not logo_ok:
+        extra["logo_falhou"] = True
+    url = None
+    if falhas or not logo_ok:
+        # Foto/logo faltando: o PDF serve para olhar agora, mas não fica registrado como definitivo —
+        # o próximo pedido gera de novo (o hash do último registrado continua diferente).
+        print(f"[laudo_pdf] {len(falhas)} foto(s) e logo_ok={logo_ok}: PDF provisório v{versao}; "
+              + "; ".join(falhas[:5]), file=sys.stderr)
+        extra.update(registrado=False, provisorio=True,
+                     aviso=(f"{len(falhas)} foto(s)" if falhas else "o logo") + " não carregou; este PDF é provisório "
+                     "e será gerado de novo no próximo pedido.")
+        try:
+            url = cli.chamar("baixar", alvo, jwt, versao=versao).get("url")
+        except Erro as e:
+            extra["aviso_url"] = e.mensagem[:200]
+        if not url:
+            raise Erro(502, "O PDF foi gerado, mas não foi possível obter o link para baixar. Tente de novo.")
+        return _resposta_pdf(reg, url, codigo, False, **extra)
+    try:
+        r = cli.chamar("registrar", alvo, jwt, versao=versao, caminho=caminho, bytes=len(dados), hash=h,
+                       personalizacao_versao=pv)
+        reg.update({k: v for k, v in (r.get("registro") or {}).items()
+                    if k in ("versao", "caminho", "gerado_em", "bytes", "personalizacao_versao") and v is not None})
+        url = r.get("url")
+        if r.get("aviso_personalizacao"):
+            extra["aviso_personalizacao"] = r["aviso_personalizacao"]
+        extra["registrado"] = True
+    except Erro as e:
+        if e.status in (401, 403):
+            raise
+        extra.update(registrado=False, aviso=f"PDF gerado, mas não registrado em rv_laudos_pdf: {e.mensagem[:200]}")
+    if not url:   # registro falhou (ou sem URL): assina o arquivo enviado
+        try:
+            url = cli.chamar("baixar", alvo, jwt, versao=versao).get("url")
+        except Erro as e:
+            extra["aviso_url"] = e.mensagem[:200]
+    if not url:
+        raise Erro(502, "O PDF foi gerado, mas não foi possível obter o link para baixar. Tente de novo.")
+    return _resposta_pdf(reg, url, codigo, False, **extra)
+
+
+VARIANTES = {   # versões extras do laudo (o PDF oficial continua o completo com fotos; estas não ficam registradas)
+    "completo": {"somente_reparo": False, "fotos_no_pdf": True, "nome": "completo"},   # só com assinaturas=False
+    "sem_fotos": {"somente_reparo": False, "fotos_no_pdf": False, "nome": "sem fotos"},           # todos os tipos
+    "reparo": {"somente_reparo": True, "fotos_no_pdf": True, "nome": "só reparos"},               # saída/revistoria
+    "reparo_sem_fotos": {"somente_reparo": True, "fotos_no_pdf": False, "nome": "só reparos sem fotos"},
+}
+
+
+def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinaturas=True, reparos=True):
+    """Versões do laudo: "sem_fotos" (qualquer tipo) e "reparo"/"reparo_sem_fotos" (saída e revistoria: só a
+    situação atual e o REPARO NECESSÁRIO, sem o texto e as fotos da vistoria anterior). Gerado na hora, enviado como
+    uma versão reservada e NÃO registrada (o PDF oficial continua o completo)."""
+    op = VARIANTES[variante]
+    d = carregar(cli, alvo, jwt, "pdf", base_links)
+    baixar_logo(cli, d)
+    conv = converter(d)
+    if op["somente_reparo"] and conv["gerador"] != "saida":
+        raise Erro(400, "A versão só com os reparos existe para a vistoria de saída e a revistoria.")
+    codigo = conv["laudo"]["codigo"]
+    if not assinaturas:   # sem a folha final ASSINATURAS
+        conv["laudo"].pop("assinaturas", None)
+    falhas = []
+    if op["fotos_no_pdf"]:
+        _, falhas = baixar_fotos(cli, conv, d.get("urls_fotos") or {})
+    with tempfile.TemporaryDirectory() as tmp:
+        arq = Path(tmp) / "laudo.pdf"
+        kw = {"fotos_no_pdf": op["fotos_no_pdf"]}
+        if not reparos:   # sem a seção SUGESTÃO DE REPAROS (entrada/constatação)
+            kw["sugestao_reparos"] = False
+        if conv["gerador"] == "saida":
+            kw.update(somente_reparo=op["somente_reparo"], fotos_entrada=not op["somente_reparo"])
+        estat = (gerar or conversor.gerar_pdf)(conv, str(arq), processos=0, **kw)
+        dados = arq.read_bytes()
+    ult = d.get("ultimo_pdf")
+    sugerida = int((ult or {}).get("versao") or 0) + 1
+    up = cli.chamar("upload_url", alvo, jwt, versao=sugerida)
+    versao = int(up.get("versao") or sugerida)
+    cli.enviar(up["url_assinada"], dados)
+    url = cli.chamar("baixar", alvo, jwt, versao=versao).get("url")
+    if not url:
+        raise Erro(502, "O PDF foi gerado, mas não foi possível obter o link para baixar. Tente de novo.")
+    url = url + ("&" if "?" in url else "?") + "download=" + urllib.parse.quote(
+        f"Laudo {codigo} - {op['nome']}{'' if assinaturas else ' sem assinaturas'}{'' if reparos else ' sem sugestão de reparos'}.pdf")
+    return {"url": url, "versao": versao, "caminho": up["caminho"], "bytes": len(dados), "variante": variante,
+            "registrado": False, "paginas": estat.get("paginas"), "fotos_falharam": len(falhas)}
+
+
+def acao_web(cli, alvo, jwt, base_links=""):
+    d = carregar(cli, alvo, jwt, "web", base_links)
+    conv = converter(d)
+    web = conversor.para_web(conv)
+    if (d.get("personalizacao") or {}).get("logo_path"):
+        web["marca"]["logo_url"] = d.get("logo_url")
+    urls = d.get("urls_fotos") or {}
+
+    def fotos_web(x):
+        if isinstance(x, dict):
+            if x.get("caminho"):
+                yield x
+            for v in x.values():
+                yield from fotos_web(v)
+        elif isinstance(x, list):
+            for v in x:
+                yield from fotos_web(v)
+    for f in list(fotos_web(web)):
+        f["url"] = urls.get(f["caminho"])
+        f["mini"] = urls.get(_mini(f["caminho"])) or f["url"]
+    ult = d.get("ultimo_pdf")
+    pdf = None
+    if ult and ult.get("hash") == hash_de(d):
+        pdf = _resposta_pdf(ult, ult.get("url"), web["codigo"], True)
+    return {"laudo": web, "pdf": pdf}
+
+
+def _mini(caminho):
+    """Mesma regra do app (miniaturaNoServidor): `{vistoria}/{foto}.mini.jpg`."""
+    return caminho.rsplit(".", 1)[0] + ".mini.jpg"
+
+
+def processar(corpo, autorizacao, cli, base_links=""):
+    """Núcleo testável (sem HTTP): -> (status, dict)."""
+    try:
+        acao = (corpo.get("acao") or "pdf").lower()
+        if acao not in ("pdf", "web"):
+            raise Erro(400, "Ação inválida (use 'pdf' ou 'web').")
+        jwt = None
+        if corpo.get("token"):
+            tok = str(corpo["token"])
+            if len(tok) < 16 or len(tok) > 200:
+                raise Erro(404, "Link não encontrado.")
+            alvo = {"token": tok}
+        else:
+            vid = str(corpo.get("vistoria_id") or "")
+            if len(vid) != 36:
+                raise Erro(400, "Informe vistoria_id.")
+            jwt = autorizacao[7:].strip() if autorizacao.lower().startswith("bearer ") else ""
+            if not jwt:
+                raise Erro(401, "Entre no painel para baixar o laudo.")
+            alvo = {"vistoria_id": vid}
+        if acao == "web":
+            return 200, acao_web(cli, alvo, jwt, base_links)
+        variante = str(corpo.get("variante") or "completo").lower()
+        sem_ass = corpo.get("assinaturas") is False
+        sem_rep = corpo.get("reparos") is False
+        if variante != "completo" or sem_ass or sem_rep:
+            if variante not in VARIANTES:
+                raise Erro(400, "Versão do laudo inválida.")
+            return 200, acao_variante(cli, alvo, jwt, variante, base_links, assinaturas=not sem_ass, reparos=not sem_rep)
+        return 200, acao_pdf(cli, alvo, jwt, base_links)
+    except Erro as e:
+        msg = e.mensagem if e.status < 500 or e.status in (502, 504) else "Não foi possível gerar o laudo agora."
+        if e.status >= 500:
+            print(f"[laudo_pdf] erro {e.status}: {e.mensagem}", file=sys.stderr)
+        return e.status, {"erro": msg}
+    except conversor.NaoLiberada as e:
+        return 403, {"erro": str(e)}
+    except Exception as e:   # noqa: BLE001
+        print(f"[laudo_pdf] falha: {e!r}", file=sys.stderr)
+        return 500, {"erro": "Não foi possível gerar o laudo agora. Tente de novo em instantes."}
+
+
+def _cliente():
+    base = (os.environ.get("SUPABASE_URL") or os.environ.get("VITE_SUPABASE_URL") or "").rstrip("/")
+    url = os.environ.get("LAUDO_DADOS_URL") or (f"{base}/functions/v1/{FUNCAO_DADOS}" if base else "")
+    return Dados(url, os.environ.get("LAUDO_SEGREDO"),
+                 os.environ.get("SUPABASE_ANON_KEY") or os.environ.get("VITE_SUPABASE_ANON_KEY"))
+
+
+def _origem_permitida(origem):
+    """CORS só quando o painel e a função estão em domínios diferentes: CORS_ORIGENS="https://a,https://b"."""
+    permitidas = [o.strip().rstrip("/") for o in (os.environ.get("CORS_ORIGENS") or "").split(",") if o.strip()]
+    return origem if origem and origem.rstrip("/") in permitidas else None
+
+
+class handler(BaseHTTPRequestHandler):   # noqa: N801 — nome exigido pela Vercel
+    def _cors(self):
+        origem = _origem_permitida(self.headers.get("Origin") or "")
+        if origem:
+            self.send_header("Access-Control-Allow-Origin", origem)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Headers", "authorization, content-type")
+            self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+            self.send_header("Access-Control-Max-Age", "600")
+
+    def do_OPTIONS(self):   # noqa: N802
+        self.send_response(204)
+        self._cors()
+        self.end_headers()
+
+    def _responder(self, status, corpo):
+        dados = json.dumps(corpo, ensure_ascii=False).encode()
+        self.send_response(status)
+        self._cors()
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(dados)))
+        self.end_headers()
+        self.wfile.write(dados)
+
+    def do_POST(self):   # noqa: N802
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            corpo = json.loads(self.rfile.read(n) or b"{}") if n <= 10_000 else None
+        except ValueError:
+            corpo = None
+        if not isinstance(corpo, dict):
+            return self._responder(400, {"erro": "Corpo JSON inválido."})
+        try:
+            cli = _cliente()
+        except Erro as e:
+            return self._responder(e.status, {"erro": e.mensagem})
+        host = self.headers.get("x-forwarded-host") or self.headers.get("host") or ""
+        base = f"https://{host}/painel" if host else ""   # último recurso (PAINEL_URL e rv_ajustes.painel_url vêm antes)
+        status, resp = processar(corpo, self.headers.get("Authorization") or "", cli, base)
+        self._responder(status, resp)
+
+    def do_GET(self):   # noqa: N802
+        self._responder(405, {"erro": "Use POST."})

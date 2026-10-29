@@ -1,0 +1,242 @@
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import type { Agendado } from '../dados';
+import { dados } from '../dados';
+import type { Agendamento as Ag, ChavesLocal, Garantia, Imovel, Mobilia, Parte, TipoAgenda, VistoriaResumo } from '../dados/tipos';
+import { Topo } from '../ui/Layout';
+import { useVoltar } from '../ui/navegacao';
+import { EquipeDoAgendamento } from './EquipeVistoria';
+import { Icone } from '../ui/Icone';
+import { EscolhaMobilia, EscolherImovel, ResumoImovel } from '../ui/Imovel';
+import { EditorPartes, assinaturaPartes, erroPartes, partesParaSalvar } from '../ui/Partes';
+import { EscolhaGarantia } from '../ui/Garantia';
+import { EscolhaHorario, horarioParaSalvar, type ValorHorario } from '../ui/Horario';
+import { Ciclo, CodigoRV, etapaDe } from '../ui/Ciclo';
+import { Carregando, Erro, useAviso, useCarregar } from '../ui/comum';
+import { HORARIOS, ROTULO_CHAVES, diaLongo, hojeIso, horaDe, mensagemErro, periodoDe, quandoTexto, rotuloTipo } from '../util';
+
+const TIPOS: TipoAgenda[] = ['ENTRADA', 'SAIDA', 'REVISTORIA', 'CONSTATACAO'];
+
+export default function Agendamento() {
+  const { id } = useParams();
+  const [qs] = useSearchParams();
+  const loc = useLocation();
+  // Novo com contexto: ?imovel=<id> (ficha do imóvel, contestação) e ?tipo=REVISTORIA já vêm preenchidos.
+  const imovelPedido = !id ? qs.get('imovel') : null;
+  const tipoPedido = TIPOS.find((t) => t === (qs.get('tipo') ?? '').toUpperCase()) ?? null;
+  const inicial = useCarregar(() => (imovelPedido ? dados.imovel(imovelPedido).catch(() => null) : Promise.resolve(null)), [imovelPedido]);
+  const carga = useCarregar(async () => {
+    if (!id) return null;
+    const a = await dados.agendamento(id);
+    if (!a) throw new Error('Agendamento não encontrado.');
+    const [imovel, locacao, vistoria] = await Promise.all([
+      a.imovel_id ? dados.imovel(a.imovel_id) : Promise.resolve(null),
+      a.locacao_id ? dados.locacao(a.locacao_id) : Promise.resolve(null),
+      dados.vistoriaDoAgendamento(a).catch(() => null),
+    ]);
+    return { a, imovel, locacao, vistoria };
+  }, [id]);
+  if (carga.erro) return <Erro erro={carga.erro} tentar={carga.recarregar} />;
+  if (carga.carregando || inicial.carregando) return <Carregando />;
+  return <Formulario key={id ?? `novo-${loc.key}`} existente={carga.dados ?? null} diaInicial={qs.get('d') ?? hojeIso()} imovelInicial={inicial.dados ?? null} tipoInicial={tipoPedido} />;
+}
+
+function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial = null }: { existente: { a: Ag; imovel: Imovel | null; locacao: Awaited<ReturnType<typeof dados.locacao>>; vistoria: VistoriaResumo | null } | null; diaInicial: string; imovelInicial?: Imovel | null; tipoInicial?: TipoAgenda | null }) {
+  const aviso = useAviso();
+  const a = existente?.a;
+  const im0 = existente?.imovel ?? imovelInicial;
+  const [imovel, setImovel] = useState<Imovel | null>(im0);
+  const [tipo, setTipo] = useState<TipoAgenda>(((a?.tipo ?? tipoInicial ?? 'ENTRADA').toUpperCase() as TipoAgenda));
+  const [dia, setDia] = useState(a?.dia ?? diaInicial);
+  const voltar = useVoltar(`/agenda?d=${dia}`);
+  const [horario, setHorario] = useState<ValorHorario>(() => {
+    // portal_agenda.inicio: "AAAA-MM-DDTHH:MM" (acompanhada) ou "Manhã"/"Tarde" (não acompanhada).
+    const periodo = periodoDe(a?.inicio);
+    return {
+      acompanhada: a ? !periodo && a.acompanhada !== false : true,
+      hora: a && !periodo && HORARIOS.includes(horaDe(a.inicio)) ? horaDe(a.inicio) : null,
+      periodo,
+    };
+  });
+  const [feito, setFeito] = useState<(Agendado & { dia: string; quando: string }) | null>(null);
+  const [vist, setVist] = useState(a?.vist_email?.toLowerCase() ?? '');
+  const [imobId, setImobId] = useState<string | null>(im0?.imob_id ?? null);
+  const [m2, setM2] = useState<number | null>(a?.m2 ?? im0?.m2 ?? null);
+  const [mobilia, setMobilia] = useState<Mobilia>(a?.mobilia ?? im0?.mobilia ?? (a?.mobiliado ? 'mobiliado' : 'sem'));
+  const [planejados, setPlanejados] = useState<boolean>(a?.planejados ?? im0?.planejados ?? false);
+  const [chaves, setChaves] = useState<ChavesLocal | null>(a?.chaves_local ?? null);
+  const [chavesContato, setChavesContato] = useState(a?.chaves_contato ?? '');
+  // Partes do contrato: as do agendamento; sem elas, as antigas da locação (inquilino/locador) já aparecem preenchidas.
+  const partesIniciais = a?.partes ?? [];
+  const [partes, setPartes] = useState<Parte[]>(() => {
+    if (a?.partes?.length) return a.partes;
+    const l = existente?.locacao;
+    const de = (p: { nome: string; documento: string | null; email: string | null; whats: string | null } | null | undefined, papel: Parte['papel']): Parte[] =>
+      p ? [{ papel, tipo: (p.documento ?? '').replace(/\D/g, '').length === 14 ? 'pj' : 'pf', nome: p.nome, documento: p.documento, email: p.email, whats: p.whats }] : [];
+    return [...de(l?.locador, 'locador'), ...de(l?.inquilino, 'locatario')];
+  });
+  const [garantia, setGarantia] = useState<Garantia | null>(a?.garantia ?? existente?.locacao?.garantia ?? null);
+  const [obs, setObs] = useState(a?.obs ?? '');
+  // Locação já ligada ao agendamento (histórico do imóvel): continua se o imóvel não mudar. O formulário não cria mais
+  // locação nem pessoa — as partes do contrato ficam no próprio agendamento.
+  const locacao = a?.locacao_id && (existente?.locacao?.imovel_id ?? a.imovel_id) ? { id: a.locacao_id, imovelId: (existente?.locacao?.imovel_id ?? a.imovel_id)! } : null;
+  const [erro, setErro] = useState('');
+  const [salvando, setSalvando] = useState(false);
+
+  const membros = useCarregar(() => dados.membros(), []);
+  const imobs = useCarregar(() => dados.imobiliarias(), []);
+  // Região = portal_agenda.grupo (o banco deriva da imobiliária nos agendamentos novos).
+  const regiao = imobs.dados?.find((i) => i.id === imobId)?.regiao ?? a?.grupo ?? null;
+
+  // Agendamento antigo sem imob_id: acha a imobiliária pelo nome.
+  useEffect(() => {
+    if (!imobId && a?.empresa && imobs.dados) setImobId(imobs.dados.find((i) => i.nome === a.empresa)?.id ?? null);
+  }, [imobs.dados, a?.empresa, imobId]);
+
+  function usarImovel(i: Imovel) {
+    setImovel(i);
+    if (i.m2) setM2(i.m2);
+    if (i.mobilia) setMobilia(i.mobilia);
+    if (i.planejados != null) setPlanejados(i.planejados);
+    if (i.imob_id) setImobId(i.imob_id);
+  }
+
+  async function salvar() {
+    setErro('');
+    if (!imovel) return setErro('Escolha ou cadastre o imóvel.');
+    if (!dia) return setErro('Informe a data.');
+    const h = horarioParaSalvar(tipo, horario);
+    if (h.erro) return setErro(h.erro);
+    const ep = erroPartes(partes);
+    if (ep) return setErro(ep);
+    if (salvando) return;
+    setSalvando(true);
+    const im = imovel;
+    try {
+      const r = await dados.salvarAgendamento({
+        id: a?.id, imovel, tipo, dia, hora: h.hora, acompanhada: h.acompanhada, vist_email: vist, imob_id: imobId, m2, mobilia, planejados,
+        chaves_local: chaves, chaves_contato: chavesContato,
+        locacao_id: locacao && locacao.imovelId === im.id ? locacao.id : null, garantia, obs,
+        // só manda as partes quando mudaram (agendamento novo: quando há alguma)
+        ...(assinaturaPartes(partes) !== assinaturaPartes(partesIniciais) ? { partes: partesParaSalvar(partes) } : {}),
+      });
+      aviso(a ? 'Agendamento salvo.' : 'Agendamento criado.');
+      setFeito({ ...r, codigo_rv: r.codigo_rv ?? a?.codigo_rv ?? null, dia, quando: quandoTexto({ inicio: h.periodo ? h.hora : `${dia}T${h.hora}` }) });
+    } catch (e) {
+      setErro(mensagemErro(e));
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  if (feito) return <Confirmacao f={feito} vist={membros.dados?.find((m) => m.email.toLowerCase() === vist)?.nome ?? null} endereco={imovel ? imovel.logradouro : ''} />;
+
+  return (
+    <>
+      <Topo titulo={a ? 'Editar agendamento' : 'Novo agendamento'} voltar={{ para: `/agenda?d=${dia}`, texto: 'Agenda' }} sub={a ? <span className="linha" style={{ gap: 8 }}><CodigoRV c={a.codigo_rv} />{a.imovel}</span> : undefined} />
+      <div className="pilha" style={{ maxWidth: 880 }}>
+        {a && (
+          <section className="card">
+            <Ciclo etapa={etapaDe({ situacao: existente?.vistoria?.situacao, vist: a.vist_email, temVistoria: !!existente?.vistoria })} liberadaIa={!!existente?.vistoria?.liberada_pela_ia} />
+            {existente?.vistoria && <Link className="btn btn-p" style={{ marginTop: 10 }} to={`/vistorias/${existente.vistoria.id}`}><Icone nome="vistoria" tam={16} />Abrir a vistoria</Link>}
+          </section>
+        )}
+        <section className="card pilha">
+          <h2>1. Imóvel</h2>
+          {imovel ? (
+            <div className="linha-entre" style={{ alignItems: 'flex-start' }}>
+              <ResumoImovel i={imovel} />
+              <button className="btn btn-p" onClick={() => setImovel(null)}>Trocar imóvel</button>
+            </div>
+          ) : (
+            <>
+              {a && !a.imovel_id && <div className="aviso aviso-info pequeno"><Icone nome="info" />Este agendamento é do painel antigo ({a.imovel}). Escolha o imóvel no cadastro único para ligar os dois.</div>}
+              <EscolherImovel aoEscolher={usarImovel} />
+            </>
+          )}
+        </section>
+
+        <section className="card pilha">
+          <h2>2. Vistoria</h2>
+          <div className="campo">
+            <span>Tipo</span>
+            <div className="opcoes">
+              {TIPOS.map((t) => <button key={t} type="button" className="opcao" aria-pressed={tipo === t} onClick={() => setTipo(t)}>{rotuloTipo(t)}</button>)}
+            </div>
+          </div>
+          <div className="grade-form">
+            <label className="campo"><span>Data</span><input type="date" value={dia} onChange={(e) => { setDia(e.target.value); setHorario((h) => ({ ...h, hora: null })); }} /></label>
+            <label className="campo">
+              <span>Vistoriador</span>
+              <select value={vist} onChange={(e) => setVist(e.target.value)}>
+                <option value="">A definir</option>
+                {(membros.dados ?? []).map((m) => <option key={m.email} value={m.email.toLowerCase()}>{m.nome}</option>)}
+              </select>
+            </label>
+            <label className="campo">
+              <span>Imobiliária</span>
+              <select value={imobId ?? ''} onChange={(e) => setImobId(e.target.value || null)}>
+                <option value="">—</option>
+                {(imobs.dados ?? []).map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
+              </select>
+            </label>
+            <label className="campo"><span>Área (m²)</span><input inputMode="decimal" value={m2 ?? ''} onChange={(e) => setM2(e.target.value ? Number(e.target.value.replace(',', '.')) || null : null)} /></label>
+          </div>
+          <EscolhaHorario tipo={tipo} dia={dia} regiao={regiao} valor={horario} aoMudar={setHorario} atual={a ? { dia: a.dia, inicio: a.inicio, grupo: a.grupo } : null} />
+          <EscolhaMobilia mobilia={mobilia} planejados={planejados} aoMudar={(m, p) => { setMobilia(m); setPlanejados(p); }} />
+        </section>
+
+        {a && <EquipeDoAgendamento agendaId={a.id} vistEmail={a.vist_email ?? ''} />}
+
+        <section className="card pilha">
+          <h2>3. Chaves</h2>
+          <div className="campo">
+            <span>Onde estão as chaves</span>
+            <div className="opcoes">
+              {(Object.keys(ROTULO_CHAVES) as ChavesLocal[]).map((c) => (
+                <button key={c} type="button" className="opcao" aria-pressed={chaves === c} onClick={() => setChaves(chaves === c ? null : c)}><Icone nome="chave" tam={16} />{ROTULO_CHAVES[c]}</button>
+              ))}
+            </div>
+          </div>
+          <label className="campo"><span>Contato para pegar as chaves</span><input value={chavesContato} onChange={(e) => setChavesContato(e.target.value)} placeholder="Nome e telefone" /></label>
+        </section>
+
+        <section className="card pilha">
+          <div>
+            <h2>4. Partes do contrato <span className="suave" style={{ fontWeight: 500 }}>(opcional)</span></h2>
+            <p className="suave pequeno" style={{ margin: '4px 0 0' }}>Locadores, locatários, fiador, procurador… Só o nome é obrigatório. Os dados ficam só neste agendamento e no laudo (não há cadastro de pessoas) e saem na folha de assinaturas.</p>
+          </div>
+          <EditorPartes valor={partes} aoMudar={setPartes} />
+        </section>
+
+        <section className="card pilha">
+          <h2>5. Contrato</h2>
+          <EscolhaGarantia valor={garantia} aoMudar={setGarantia} />
+          <label className="campo"><span>Observações para o vistoriador</span><textarea value={obs} onChange={(e) => setObs(e.target.value)} /></label>
+        </section>
+
+        {erro && <div className="aviso aviso-erro" role="alert"><Icone nome="alerta" />{erro}</div>}
+        <div className="linha">
+          <button className="btn btn-primario btn-g" onClick={salvar} disabled={salvando}>{salvando ? 'Salvando…' : a ? 'Salvar alterações' : 'Criar agendamento'}</button>
+          <button className="btn btn-g" onClick={voltar.voltar}>Cancelar</button>
+        </div>
+      </div>
+    </>
+  );
+}
+
+export function Confirmacao({ f, vist, endereco, voltar = '/agenda', texto }: { f: Agendado & { dia: string; quando: string }; vist?: string | null; endereco?: string; voltar?: string; texto?: string }) {
+  return (
+    <div className="card confirmacao" style={{ maxWidth: 560, margin: '24px auto' }}>
+      <div className="icone-grande-ok"><Icone nome="ok" tam={30} /></div>
+      <h1 style={{ fontSize: '1.3rem' }}>Agendado{f.codigo_rv ? ' · ' : ''}{f.codigo_rv && <CodigoRV c={f.codigo_rv} grande />}</h1>
+      <p style={{ margin: '8px 0 0' }}>{diaLongo(f.dia)} · {f.quando}</p>
+      {endereco && <p className="suave" style={{ margin: '4px 0 0' }}>{endereco}</p>}
+      <p className="suave pequeno">{texto ?? (vist ? `Já aparece no app de ${vist}.` : 'Sem vistoriador ainda: atribua pela agenda.')} Use o código para acompanhar esta vistoria.</p>
+      <div className="linha" style={{ justifyContent: 'center', marginTop: 12 }}>
+        <Link className="btn btn-primario" to={`${voltar}${voltar.includes('?') ? '&' : '?'}d=${f.dia}`}>Ver na agenda</Link>
+        <Link className="btn" to="/agenda/novo">Novo agendamento</Link>
+      </div>
+    </div>
+  );
+}

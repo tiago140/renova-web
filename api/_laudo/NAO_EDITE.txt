@@ -1,0 +1,1 @@
+Cópia gerada por tools/sync_laudo_vercel.sh — edite os originais em tools/ e rode o script de novo.

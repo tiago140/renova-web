@@ -1,0 +1,308 @@
+import { useState } from 'react';
+import { dados } from '../dados';
+import { Topo } from '../ui/Layout';
+import { irNoPortal, noPortal, usePodeNoPortal } from '../ui/portal';
+import { Icone } from '../ui/Icone';
+import { Carregando, Erro, FalhaAtualizar, useAviso, useCarregar } from '../ui/comum';
+import { mensagemErro, semAcento } from '../util';
+import type { AtribuicaoCfg, ModoAtribuicao } from '../dados/tipos';
+import AjustesApiNova from './AjustesApiNova';
+import AjustesCustoIa from './AjustesCustoIa';
+import AjustesLicoesNova from './AjustesLicoesNova';
+
+export default function Ajustes() {
+  const aviso = useAviso();
+  const cfgPortal = usePodeNoPortal('config');
+  const cadPortal = usePodeNoPortal('cadastros');
+  const a = useCarregar(() => dados.ajustes(), []);
+  const [salvando, setSalvando] = useState(false);
+
+  async function trocar(v: boolean) {
+    setSalvando(true);
+    try {
+      await dados.salvarAjustes({ liberacao_automatica: v });
+      aviso(v ? 'Liberação automática ligada.' : 'Liberação automática desligada.');
+      a.recarregar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <>
+      <Topo titulo={noPortal ? 'Configurações' : 'Ajustes'} sub="Vistorias e IA: regras que valem para todas as vistorias" />
+      {noPortal && (
+        // Configurações única do portal: as outras duas seções são telas do portal.
+        <div className="segmento" role="group" aria-label="Seção" style={{ marginBottom: 12 }}>
+          {cfgPortal && <button aria-pressed={false} onClick={() => irNoPortal('config')}>Financeiro e integrações</button>}
+          <button aria-pressed>Vistorias e IA</button>
+          {cadPortal && <button aria-pressed={false} onClick={() => irNoPortal('cadastros')}>Cadastros e acessos</button>}
+        </div>
+      )}
+      <FalhaAtualizar erro={a.erro} dados={a.dados} tentar={a.recarregar} />
+      {a.erro && !a.dados ? <Erro erro={a.erro} tentar={a.recarregar} /> : !a.dados ? <Carregando /> : (
+        a.dados.liberacao_imobs ? (
+          <LiberacaoPorImob ligadas={a.dados.liberacao_imobs} todas={a.dados.liberacao_automatica} trocarTodas={trocar} salvandoTodas={salvando} aoSalvar={a.recarregar} />
+        ) : (
+          <section className="card pilha" style={{ maxWidth: 720 }}>
+            <div className="linha" style={{ alignItems: 'flex-start', flexWrap: 'nowrap', gap: 14 }}>
+              <span className="icone-ia"><Icone nome="ia" /></span>
+              <div className="cresce">
+                <h2>Liberação automática pela IA</h2>
+                <p className="suave" style={{ margin: '6px 0 0' }}>
+                  Quando a IA termina de revisar uma vistoria e não sobra nenhuma pendência (achado alto ou médio aberto,
+                  sugestão de fato sem decisão, pedido para refazer), a vistoria é liberada sozinha e aparece como
+                  <b> “Liberada pela IA”</b>. Se houver qualquer pendência, ela continua esperando um revisor.
+                </p>
+              </div>
+              <label className="chave-liga" aria-label="Liberação automática pela IA">
+                <input type="checkbox" checked={a.dados.liberacao_automatica} disabled={salvando} onChange={(e) => trocar(e.target.checked)} />
+                <span />
+              </label>
+            </div>
+            <div className={`aviso ${a.dados.liberacao_automatica ? 'aviso-ok' : ''}`}>
+              <Icone nome={a.dados.liberacao_automatica ? 'ok' : 'info'} />
+              <span>{a.dados.liberacao_automatica ? 'Ligada: vistorias sem pendência são liberadas pela IA.' : 'Desligada: toda vistoria espera um revisor tocar em Liberar.'}</span>
+            </div>
+          </section>
+        )
+      )}
+      <div style={{ height: 16 }} />
+      {/* âncora do menu "Relatórios › Custo da IA" (/ajustes?secao=custo-ia) */}
+      <div id="custo-ia" style={{ scrollMarginTop: 12 }}><AjustesCustoIa /></div>
+      <div style={{ height: 16 }} />
+      <div id="licoes-nova" style={{ scrollMarginTop: 12 }}><AjustesLicoesNova /></div>
+      <div style={{ height: 16 }} />
+      <AjustesAtribuicao />
+      <div style={{ height: 16 }} />
+      <AjustesApiNova />
+    </>
+  );
+}
+
+/**
+ * Liberação automática pela IA, desligada por padrão e ligada por imobiliária (rv_liberacao_auto_imobs_definir).
+ * "Todas as imobiliárias" é o interruptor geral antigo (rv_ajustes.liberacao_automatica).
+ */
+function LiberacaoPorImob({ ligadas, todas, trocarTodas, salvandoTodas, aoSalvar }: { ligadas: { id: string; nome: string }[]; todas: boolean; trocarTodas: (v: boolean) => void; salvandoTodas: boolean; aoSalvar: () => void }) {
+  const aviso = useAviso();
+  const imobs = useCarregar(() => dados.imobiliarias(), []);
+  const [salvando, setSalvando] = useState(false);
+  const [filtro, setFiltro] = useState('');
+  const marcadas = new Set(ligadas.map((i) => i.id));
+  async function trocar(id: string, liga: boolean) {
+    const n = new Set(marcadas);
+    if (liga) n.add(id); else n.delete(id);
+    setSalvando(true);
+    try {
+      await dados.definirLiberacaoImobs([...n]);
+      const nome = imobs.dados?.find((i) => i.id === id)?.nome ?? 'a imobiliária';
+      aviso(liga ? `Liberação pela IA ligada para ${nome}.` : `Liberação pela IA desligada para ${nome}.`);
+      aoSalvar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setSalvando(false);
+    }
+  }
+  const t = semAcento(filtro.trim());
+  const lista = (imobs.dados ?? []).filter((i) => !t || semAcento(i.nome).includes(t))
+    .sort((x, y) => Number(marcadas.has(y.id)) - Number(marcadas.has(x.id)) || x.nome.localeCompare(y.nome));
+  return (
+    <section className="card pilha" style={{ maxWidth: 720 }}>
+      <div className="linha" style={{ alignItems: 'flex-start', flexWrap: 'nowrap', gap: 14 }}>
+        <span className="icone-ia"><Icone nome="ia" /></span>
+        <div className="cresce">
+          <h2>Liberação automática pela IA: desligada por padrão</h2>
+          <p className="suave" style={{ margin: '6px 0 0' }}>
+            Ligue só para as imobiliárias que aceitam. Nelas, quando a IA termina de revisar e não sobra nada em aberto (nenhum
+            achado, nenhuma sugestão esperando decisão, nenhum pedido para refazer), a vistoria é liberada sozinha e aparece como
+            <b> “Liberada pela IA”</b>. Nas outras, toda vistoria espera um revisor tocar em Liberar.
+          </p>
+        </div>
+      </div>
+      <div className={`aviso ${todas || marcadas.size ? 'aviso-ok' : ''}`}>
+        <Icone nome={todas || marcadas.size ? 'ok' : 'info'} />
+        <span>{todas ? 'Ligada para todas as imobiliárias.' : marcadas.size ? `Ligada para ${marcadas.size} ${marcadas.size === 1 ? 'imobiliária' : 'imobiliárias'}.` : 'Desligada para todas: toda vistoria espera um revisor.'}</span>
+      </div>
+      {todas && (
+        <label className="linha pequeno" style={{ gap: 8 }}>
+          <input type="checkbox" checked disabled={salvandoTodas} onChange={(e) => trocarTodas(e.target.checked)} />
+          Todas as imobiliárias (desmarque para escolher uma a uma)
+        </label>
+      )}
+      {!todas && (
+        imobs.erro && !imobs.dados ? <Erro erro={imobs.erro} tentar={imobs.recarregar} /> : !imobs.dados ? <Carregando /> : (
+          <>
+            {imobs.dados.length > 8 && (
+              <div className="busca" style={{ maxWidth: 360 }}>
+                <Icone nome="busca" />
+                <input className="entrada" placeholder="Filtrar imobiliárias" value={filtro} onChange={(e) => setFiltro(e.target.value)} aria-label="Filtrar imobiliárias" />
+              </div>
+            )}
+            <div className="lib-imobs" role="group" aria-label="Imobiliárias com liberação automática">
+              {lista.map((i) => (
+                <label key={i.id} className="linha pequeno" style={{ gap: 8 }}>
+                  <input type="checkbox" checked={marcadas.has(i.id)} disabled={salvando} onChange={(e) => trocar(i.id, e.target.checked)} />
+                  <span className="cresce">{i.nome}</span>
+                  {marcadas.has(i.id) && <span className="selo selo-verde">IA libera</span>}
+                </label>
+              ))}
+              {!lista.length && <div className="suave pequeno">Nenhuma imobiliária com esse nome.</div>}
+            </div>
+          </>
+        )
+      )}
+    </section>
+  );
+}
+
+const MODOS: { v: ModoAtribuicao; titulo: string; texto: string }[] = [
+  { v: 'automatica', titulo: 'Automática', texto: 'O sistema escolhe e já manda para o app do vistoriador.' },
+  { v: 'sugerida', titulo: 'Sugerida', texto: 'O sistema sugere; a equipe aprova com um toque na Agenda.' },
+  { v: 'manual', titulo: 'Manual', texto: 'Ninguém é escolhido sozinho; a equipe atribui na Agenda.' },
+];
+const CRITERIOS: { v: string; rotulo: string }[] = [
+  { v: 'regiao', rotulo: 'Mesma região' },
+  { v: 'carga', rotulo: 'Menos vistorias no dia/semana' },
+  { v: 'horario', rotulo: 'Livre no horário' },
+  { v: 'historico', rotulo: 'Já atendeu a imobiliária' },
+  { v: 'qualidade', rotulo: 'Nota de qualidade' },
+];
+
+/**
+ * Número inteiro entre min e max, salvo ao sair do campo. Vazio, fora da faixa ou quebrado volta ao valor salvo
+ * com aviso (Number('') = 0 gravava "0 por dia" e parava a atribuição automática).
+ */
+function CampoNumero({ valor, min, max, rotulo, salvar, desligado, largura = 70 }: { valor: number; min: number; max: number; rotulo: string; salvar: (n: number) => void; desligado?: boolean; largura?: number }) {
+  const aviso = useAviso();
+  return (
+    <input key={valor} className="entrada" type="number" inputMode="numeric" min={min} max={max} step={1} style={{ width: largura }} defaultValue={valor} disabled={desligado} aria-label={rotulo}
+      onBlur={(e) => {
+        const t = e.target.value.trim();
+        const n = Number(t);
+        if (t !== '' && Number.isInteger(n) && n >= min && n <= max) {
+          if (n !== valor) salvar(n);
+          return;
+        }
+        e.target.value = String(valor);
+        aviso(`${rotulo}: use um número inteiro de ${min} a ${max}. Ficou o valor anterior (${valor}).`, true);
+      }} />
+  );
+}
+
+/** Atribuição automática de vistoriador (rv_ajustes 'atribuicao'). */
+function AjustesAtribuicao() {
+  const aviso = useAviso();
+  const c = useCarregar(() => dados.atribuicaoConfig(), []);
+  const [salvando, setSalvando] = useState(false);
+
+  async function salvar(p: Partial<AtribuicaoCfg>, msg: string) {
+    setSalvando(true);
+    try {
+      await dados.salvarAtribuicao(p);
+      aviso(msg);
+      c.recarregar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  if (c.erro && !c.dados) return <Erro erro={c.erro} tentar={c.recarregar} />;
+  if (!c.dados) return <Carregando />;
+  const cfg = c.dados;
+  const crits = new Set(cfg.criterio.split('+').map((x) => x.trim()).filter(Boolean));
+  const modo: ModoAtribuicao = cfg.ativa ? cfg.modo : 'manual';
+  const trocarCriterio = (v: string, liga: boolean) => {
+    const n = new Set(crits);
+    if (liga) n.add(v); else n.delete(v);
+    if (!n.size) return aviso('Deixe pelo menos um critério.', true);
+    salvar({ criterio: CRITERIOS.map((x) => x.v).filter((x) => n.has(x)).join('+') }, 'Critérios salvos.');
+  };
+  return (
+    <section className="card pilha" style={{ maxWidth: 720 }}>
+      <FalhaAtualizar erro={c.erro} dados={c.dados} tentar={c.recarregar} />
+      <div className="linha" style={{ alignItems: 'flex-start', flexWrap: 'nowrap', gap: 14 }}>
+        <span className="icone-ia"><Icone nome="pessoas" /></span>
+        <div className="cresce">
+          <h2>Atribuição de vistoriador</h2>
+          <p className="suave" style={{ margin: '6px 0 0' }}>
+            Pedidos novos (painel, imobiliária, rescisão e API) recebem o vistoriador conforme o modo abaixo. A equipe é avisada
+            no sino e em Operação; o vistoriador recebe a vistoria no app com o selo <b>“Novo”</b>.
+          </p>
+        </div>
+      </div>
+      <div className="segmento" role="group" aria-label="Modo da atribuição">
+        {MODOS.map((m) => (
+          <button key={m.v} aria-pressed={modo === m.v} disabled={salvando}
+            onClick={() => salvar(m.v === 'manual' ? { ativa: false, modo: 'manual' } : { ativa: true, modo: m.v }, `Atribuição: ${m.titulo.toLowerCase()}.`)}>
+            {m.titulo}
+          </button>
+        ))}
+      </div>
+      <div className="suave pequeno">{MODOS.find((m) => m.v === modo)?.texto}</div>
+      {modo !== 'manual' && (
+        <div className="pilha" style={{ gap: 6 }}>
+          <div className="forte pequeno">Critérios</div>
+          {CRITERIOS.map((x) => (
+            <label key={x.v} className="linha pequeno" style={{ gap: 8 }}>
+              <input type="checkbox" checked={crits.has(x.v)} disabled={salvando} onChange={(e) => trocarCriterio(x.v, e.target.checked)} />
+              {x.rotulo}
+            </label>
+          ))}
+          <label className="linha pequeno" style={{ gap: 8 }}>
+            <input type="checkbox" checked={cfg.aceitar_sem_regiao} disabled={salvando}
+              onChange={(e) => salvar({ aceitar_sem_regiao: e.target.checked }, 'Ajuste salvo.')} />
+            Atribuir também a quem não tem região cadastrada (senão vira só sugestão)
+          </label>
+          <label className="linha pequeno" style={{ gap: 8 }}>
+            <input type="checkbox" checked={cfg.aplicar_em_portal} disabled={salvando}
+              onChange={(e) => salvar({ aplicar_em_portal: e.target.checked }, 'Ajuste salvo.')} />
+            Aplicar também aos agendamentos do painel antigo
+          </label>
+          <div className="linha pequeno" style={{ gap: 8 }}>
+            Máximo por vistoriador:
+            <CampoNumero valor={cfg.max_por_dia} min={Math.max(1, cfg.max_por_periodo)} max={30} rotulo="Máximo por dia" desligado={salvando}
+              salvar={(n) => salvar({ max_por_dia: n }, 'Limite salvo.')} /> por dia,
+            <CampoNumero valor={cfg.max_por_periodo} min={1} max={Math.min(15, cfg.max_por_dia)} rotulo="Máximo por período" desligado={salvando}
+              salvar={(n) => salvar({ max_por_periodo: n }, 'Limite salvo.')} /> por período
+          </div>
+        </div>
+      )}
+      <label className="linha pequeno" style={{ gap: 8 }}>
+        <input type="checkbox" checked={cfg.notificar_equipe} disabled={salvando}
+          onChange={(e) => salvar({ notificar_equipe: e.target.checked }, 'Ajuste salvo.')} />
+        Avisar a equipe no sino do portal a cada pedido novo
+      </label>
+      <label className="linha pequeno" style={{ gap: 8 }}>
+        <input type="checkbox" checked={cfg.notificar_imob} disabled={salvando}
+          onChange={(e) => salvar({ notificar_imob: e.target.checked }, 'Ajuste salvo.')} />
+        Confirmar para a imobiliária quando o vistoriador for definido
+      </label>
+      <label className="linha pequeno" style={{ gap: 8 }}>
+        <input type="checkbox" checked={cfg.exigir_aceite} disabled={salvando}
+          onChange={(e) => salvar({ exigir_aceite: e.target.checked }, e.target.checked ? 'O vistoriador precisa aceitar no app.' : 'Vistoria entra direto na agenda do vistoriador.')} />
+        Exigir aceite do vistoriador (ele aceita ou recusa a vistoria no app; recusada volta para a Agenda com aviso)
+      </label>
+      {cfg.exigir_aceite && (
+        <div className="linha pequeno" style={{ gap: 8, paddingLeft: 24 }}>
+          Prazo para responder:
+          <CampoNumero valor={cfg.prazo_aceite_min} min={10} max={2880} rotulo="Prazo para aceitar (minutos)" largura={80} desligado={salvando}
+            salvar={(n) => salvar({ prazo_aceite_min: n }, 'Prazo salvo.')} /> min.
+          <span className="suave">Vencido: a equipe é avisada{modo === 'automatica' ? ' e o sistema oferece ao próximo vistoriador' : ''}.</span>
+        </div>
+      )}
+      {cfg.fila_email_ok === false && (
+        <div className="aviso pequeno">
+          <Icone nome="alerta" />
+          <span>A fila de e-mails do portal está com erro (permissão de envio do Gmail). Enquanto isso a imobiliária acompanha
+            o pedido pela própria Agenda do painel; nenhum e-mail é gerado.</span>
+        </div>
+      )}
+    </section>
+  );
+}

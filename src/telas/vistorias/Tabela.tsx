@@ -1,0 +1,229 @@
+// Lista da tela Vistorias em tabela (padrão). Uma vistoria por linha, separada por dia, em seis colunas fixas:
+// Vistoria (código + tipo) · Imóvel · Imobiliária e vistoriador · Quando (agendada e realizada) · Andamento · Ação.
+// Andamento = trilha de 4 passos (Agendada → Em campo → Revisão → Liberada) com o rótulo da situação e o que falta.
+// Uma ação principal por linha (a que a situação pede); o resto fica no menu "⋯". No celular cada linha vira um cartão.
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useConta } from '../../conta';
+import { Icone } from '../../ui/Icone';
+import { MenuMais, type ItemMenu } from '../../ui/MenuMais';
+import { copiar, useAviso } from '../../ui/comum';
+import { rotuloEtapa, type EtapaV, type LinhaV, type PainelV } from '../../dados/painelVistorias';
+import { corDoTipo, corTipo, diaLongo, hojeIso, rotuloTipo, somarDias } from '../../util';
+import { SegVisao, destinoLinha, haQuanto, textoFotos, type VisaoLista } from './Lista';
+import { iniciais, nomeImob, nomeLugar } from './rotulos';
+
+const PASSOS = ['Agendada', 'Em campo', 'Revisão', 'Liberada'];
+const PASSO: Record<EtapaV, number> = { agendada: 0, campo: 1, recebida: 2, revisao: 2, ajustes: 2, liberada: 3, contestacao: 3 };
+
+const hora = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
+const diaCurto = (iso: string) => {
+  const d = new Date(iso);
+  return `${d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')} ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`;
+};
+const diaDe = (iso: string | null) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+
+/** Tom da situação: ok (liberada), atencao (ajustes, atraso), problema (contestação, sem registro), andamento (o resto). */
+function tom(l: LinhaV): 'ok' | 'atencao' | 'problema' | 'andamento' | 'neutro' {
+  if (l.sem_registro || l.etapa === 'contestacao') return 'problema';
+  if (l.etapa === 'ajustes' || l.atrasada) return 'atencao';
+  if (l.etapa === 'liberada') return 'ok';
+  if (l.etapa === 'agendada') return 'neutro';
+  return 'andamento';
+}
+
+/** Linha de apoio do Andamento: o que falta ou o que chama atenção. */
+function notaAndamento(l: LinhaV, imob: boolean): { t: string; alerta?: boolean } | null {
+  const f = textoFotos(l);
+  if (l.sem_registro) return { t: 'O dia passou e o app não registrou', alerta: true };
+  if (imob) return l.etapa === 'liberada' ? { t: 'Laudo pronto' } : null;
+  if (l.alerta === 'prontas') return { t: 'Pronta para liberar' };
+  switch (l.etapa) {
+    case 'agendada': return l.vistoriador ? null : { t: 'Sem vistoriador', alerta: true };
+    case 'campo': return f.pend ? { t: f.t, alerta: true } : l.mexida_em ? { t: `Mexida no app ${haQuanto(l.mexida_em)}`, alerta: l.atrasada } : null;
+    case 'recebida': return l.desde ? { t: `Chegou ${haQuanto(l.desde)}`, alerta: l.atrasada } : null;
+    case 'revisao': return l.achados_abertos ? { t: `${l.achados_abertos} ${l.achados_abertos === 1 ? 'achado' : 'achados'} da IA em aberto` } : l.ia_em ? { t: 'IA sem achados' } : null;
+    case 'ajustes': return { t: `${l.refazer_pendentes} ${l.refazer_pendentes === 1 ? 'ajuste pedido' : 'ajustes pedidos'}`, alerta: true };
+    case 'liberada': return { t: l.revisor_email === 'IA' ? 'Liberada pela IA' : 'Liberada pela equipe' };
+    case 'contestacao': return { t: `${l.contestacoes_abertas} ${l.contestacoes_abertas === 1 ? 'contestação aberta' : 'contestações abertas'}`, alerta: true };
+  }
+}
+
+function Andamento({ l, imob }: { l: LinhaV; imob: boolean }) {
+  const p = PASSO[l.etapa];
+  const t = tom(l);
+  const nota = notaAndamento(l, imob);
+  const rotulo = l.sem_registro ? 'Sem registro' : rotuloEtapa(l.etapa, imob);
+  return (
+    <div className={`vtt-and t-${t}`}>
+      <div className="vtt-trilha" role="img" aria-label={`Passo ${p + 1} de 4: ${rotulo}`}>
+        {PASSOS.map((n, i) => <span key={n} title={n} className={i < p ? 'feito' : i === p ? 'atual' : ''} />)}
+      </div>
+      <div className="vtt-and-rot">{rotulo}</div>
+      {nota && <div className={`vtt-and-nota${nota.alerta ? ' alerta' : ''}`}>{nota.t}</div>}
+    </div>
+  );
+}
+
+function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; aoLiberar: (l: LinhaV) => void; liberando: boolean }) {
+  const navegar = useNavigate();
+  const aviso = useAviso();
+  const { master } = useConta();
+  const destino = destinoLinha(l, imob);
+  const laudoPronto = l.etapa === 'liberada' || l.etapa === 'contestacao';
+  const cod = l.codigo_rv ?? `#${l.chave.replace(/^rv-/, '').slice(0, 8).toUpperCase()}`;
+  const v = l.vistoria_id;
+  const agendada = l.agendada_para ?? (l.origem === 'agenda' ? l.data : null);
+
+  // ação principal: a que a situação pede
+  let principal: ReactNode = null;
+  if (imob) {
+    if (laudoPronto && v) principal = <Link className="btn btn-p" to={`/vistorias/${v}`}>Ver laudo</Link>;
+  } else if (l.alerta === 'prontas') {
+    principal = <button type="button" className="btn btn-p btn-ok" disabled={liberando} onClick={() => aoLiberar(l)}>{liberando ? 'Liberando…' : 'Liberar'}</button>;
+  } else if (l.etapa === 'contestacao' && v) {
+    principal = <Link className="btn btn-p" to={`/vistorias/${v}`}>Responder</Link>;
+  } else if (laudoPronto && v) {
+    principal = <Link className="btn btn-p" to={`/vistorias/${v}/laudo`}>Ver laudo</Link>;
+  } else if (v) {
+    principal = <Link className="btn btn-p btn-primario" to={`/vistorias/${v}`}>{l.etapa === 'campo' ? 'Acompanhar' : 'Revisar'}</Link>;
+  } else if (l.agenda_id) {
+    principal = <Link className="btn btn-p" to={`/agenda/${l.agenda_id}`}>Abrir</Link>;
+  }
+
+  const menu: ItemMenu[] = [];
+  if (!imob && v) menu.push({ rotulo: 'Abrir revisão', ic: 'olho', para: `/vistorias/${v}` });
+  if (!imob && l.agenda_id) menu.push({ rotulo: 'Editar agendamento', ic: 'lapis', para: `/agenda/${l.agenda_id}` });
+  if (!imob && (laudoPronto || master) && v) menu.push({ rotulo: 'Imprimir laudo / PDF', ic: 'imprimir', para: `/vistorias/${v}/laudo` });
+  // ADM master: libera a vistoria concluída mesmo com pendências (o banco recusa a que ainda está em campo).
+  if (!imob && master && v && l.alerta !== 'prontas' && ['recebida', 'revisao', 'ajustes'].includes(l.etapa)) {
+    menu.push({ rotulo: 'Liberar mesmo com pendências', ic: 'ok', ao: () => aoLiberar(l) });
+  }
+  menu.push({
+    rotulo: 'Copiar código', ic: 'copiar',
+    ao: async () => { const ok = await copiar(cod); aviso(ok ? `Código ${cod} copiado.` : 'Não foi possível copiar.', !ok); },
+  });
+
+  return (
+    <tr className={destino ? 'clicavel' : ''} style={{ ['--tipo' as string]: corDoTipo(l.tipo) }}
+      onClick={(e) => { if (destino && !(e.target as HTMLElement).closest('a,button,[role=menu]')) navegar(destino); }}>
+      <td className="vtt-c-vist" data-rot="Vistoria">
+        <div className="vtt-cod">{destino ? <Link to={destino}>{cod}</Link> : cod}</div>
+        <span className={`selo ${corTipo(l.tipo)}`}>{laudoPronto && <Icone nome="cadeado" tam={11} />}{rotuloTipo(l.tipo)}</span>
+      </td>
+      <td className="vtt-c-imovel" data-rot="Imóvel">
+        <div className="vtt-end" title={l.endereco ?? ''}>{l.endereco || 'Sem endereço'}</div>
+        <div className="vtt-sub">
+          {l.cidade ? nomeLugar(l.cidade) : 'Sem cidade'}
+          {l.codigo_imovel && <> · cód. {l.codigo_imovel}</>}
+        </div>
+        {l.obs && <div className="vtt-obs" title={l.obs}><Icone nome="info" tam={12} />{l.obs}</div>}
+      </td>
+      <td className="vtt-c-quem" data-rot={imob ? 'Vistoriador' : 'Imobiliária e vistoriador'}>
+        {!imob && <div className="vtt-imob">{nomeImob(l.imobiliaria)}</div>}
+        <div className={`vtt-vist${l.vistoriador ? '' : ' sem'}`} title={l.vistoriador_email ?? ''}>
+          <span className="vtt-av" aria-hidden="true">{l.vistoriador ? iniciais(l.vistoriador) : '?'}</span>{l.vistoriador ?? 'Sem vistoriador'}
+        </div>
+      </td>
+      <td className="vtt-c-quando" data-rot="Quando">
+        <div className="vtt-ag">{agendada ? <>{diaCurto(agendada)} <b>{hora(agendada)}</b></> : <span className="suave">Sem agendamento</span>}</div>
+        <div className="vtt-sub">
+          {l.realizada_inicio
+            ? l.realizada_fim ? <>Feita {hora(l.realizada_inicio)} – {hora(l.realizada_fim)}</> : <>Começou {hora(l.realizada_inicio)}</>
+            : 'Ainda não começou'}
+        </div>
+        {(l.ultima_interacao ?? l.mexida_em) && <div className="vtt-sub mini">Atualizada {haQuanto(l.ultima_interacao ?? l.mexida_em)}</div>}
+      </td>
+      <td className="vtt-c-and" data-rot="Andamento"><Andamento l={l} imob={imob} /></td>
+      <td className="vtt-c-acao"><div>{principal}<MenuMais itens={menu} /></div></td>
+    </tr>
+  );
+}
+
+function LegendaTabela({ imob }: { imob: boolean }) {
+  return (
+    <div className="card vtt-legenda" role="region" aria-label="Como ler a tabela">
+      <div>
+        <b>Andamento</b>
+        <p>Os 4 tracinhos mostram em que passo a vistoria está: <i>Agendada → Em campo → Revisão → Liberada</i>.</p>
+        <ul className="vtt-leg-tons">
+          <li><span className="vtt-and t-andamento"><span className="vtt-trilha"><span className="feito" /><span className="atual" /><span /><span /></span></span>Azul: andando normalmente</li>
+          <li><span className="vtt-and t-ok"><span className="vtt-trilha"><span className="feito" /><span className="feito" /><span className="feito" /><span className="atual" /></span></span>Verde: laudo liberado</li>
+          {!imob && <li><span className="vtt-and t-atencao"><span className="vtt-trilha"><span className="feito" /><span className="feito" /><span className="atual" /><span /></span></span>Laranja: atrasada ou com ajuste pedido</li>}
+          {!imob && <li><span className="vtt-and t-problema"><span className="vtt-trilha"><span className="atual" /><span /><span /><span /></span></span>Vermelho: contestação ou sem registro no app</li>}
+        </ul>
+      </div>
+      <div>
+        <b>Colunas</b>
+        <ul>
+          <li><b>Vistoria:</b> código e tipo (o cadeado indica laudo liberado)</li>
+          <li><b>Quando:</b> dia e hora agendados; embaixo, a hora em que foi feita no app</li>
+          {!imob && <li><b>Ação:</b> o botão é o próximo passo (Revisar, Liberar, Responder…); o resto fica em “⋯”</li>}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+export function Tabela({ p, imob, visao, aoVisao, titulo, aoLiberar, liberando, vazio }: {
+  p: PainelV; imob: boolean; visao: VisaoLista; aoVisao: (v: VisaoLista) => void; titulo: string;
+  aoLiberar: (l: LinhaV) => void; liberando: string | null; vazio: ReactNode;
+}) {
+  const [qtd, setQtd] = useState(50);
+  const [legenda, setLegenda] = useState(false);
+  useEffect(() => setQtd(50), [p]);
+  const ls = p.linhas.slice(0, qtd);
+  const hoje = hojeIso(), ontem = somarDias(hoje, -1), amanha = somarDias(hoje, 1);
+  const dias: { d: string; itens: LinhaV[] }[] = [];
+  for (const l of ls) {
+    const d = diaDe(l.agendada_para ?? l.data);
+    const ult = dias[dias.length - 1];
+    if (ult && ult.d === d) ult.itens.push(l); else dias.push({ d, itens: [l] });
+  }
+  const nomeDia = (d: string) => `${d === hoje ? 'Hoje · ' : d === ontem ? 'Ontem · ' : d === amanha ? 'Amanhã · ' : ''}${d ? diaLongo(d) : 'Sem data'}`;
+  return (
+    <section aria-label="Tabela de vistorias">
+      <div className="vt-lista-cab">
+        <h2>{titulo}<small>{p.total_linhas} {p.total_linhas === 1 ? 'vistoria' : 'vistorias'}</small></h2>
+        <div className="vtt-cab-dir">
+          <button className="btn btn-fantasma" aria-expanded={legenda} onClick={() => setLegenda((v) => !v)}>
+            <Icone nome="info" tam={15} />{legenda ? 'Fechar explicação' : 'Como ler'}
+          </button>
+          <SegVisao visao={visao} aoVisao={aoVisao} />
+        </div>
+      </div>
+      {legenda && <LegendaTabela imob={imob} />}
+      {!ls.length ? vazio : (
+        <>
+          <div className="vtt-caixa">
+            <table className="vtt">
+              <thead>
+                <tr>
+                  <th className="vtt-c-vist">Vistoria</th><th>Imóvel</th><th className="vtt-c-quem">{imob ? 'Vistoriador' : 'Imobiliária · vistoriador'}</th>
+                  <th className="vtt-c-quando">Quando</th><th className="vtt-c-and">Andamento</th><th className="vtt-c-acao"><span className="sr">Ação</span></th>
+                </tr>
+              </thead>
+              {dias.map((g) => (
+                <tbody key={g.d}>
+                  <tr className="vtt-dia"><th colSpan={6} scope="colgroup">{nomeDia(g.d)}<span>{g.itens.length}</span></th></tr>
+                  {g.itens.map((l) => <Linha key={l.chave} l={l} imob={imob} aoLiberar={aoLiberar} liberando={liberando === l.chave} />)}
+                </tbody>
+              ))}
+            </table>
+          </div>
+          {p.linhas.length > ls.length && (
+            <div className="vt-mais-linhas">
+              <button className="btn" onClick={() => setQtd((q) => q + 50)}>Mostrar mais {Math.min(50, p.linhas.length - ls.length)}</button>
+              <div style={{ marginTop: 6 }}>Mostrando {ls.length} de {p.total_linhas}</div>
+            </div>
+          )}
+          {p.total_linhas > p.linhas.length && ls.length === p.linhas.length && <div className="vt-mais-linhas">Mostrando {ls.length} de {p.total_linhas}. Use os filtros ou um período menor para ver as outras.</div>}
+        </>
+      )}
+    </section>
+  );
+}

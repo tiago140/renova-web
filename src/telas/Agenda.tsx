@@ -1,0 +1,448 @@
+import { useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { useConta } from '../conta';
+import { dados } from '../dados';
+import type { Agendamento, AtribuicaoInfo, CandidatoVistoriador, Membro } from '../dados/tipos';
+import { Topo } from '../ui/Layout';
+import { irNoPortal, usePodeNoPortal } from '../ui/portal';
+import { Icone } from '../ui/Icone';
+import { Carregando, Erro, FalhaAtualizar, Modal, Vazio, useAviso, useCarregar, useCelular } from '../ui/comum';
+import { Ciclo, CodigoRV, etapaDe } from '../ui/Ciclo';
+import { rotuloGarantia } from '../ui/Garantia';
+import {
+  HORARIOS, LIMITE_HORARIO, ROTULO_CHAVES, ROTULO_MOBILIA, corTipo, dataLocal, diaCurto, diaLongo, faixaDe, hojeIso, inicioSemana, mensagemErro,
+  periodoDe, quandoTexto, rotuloFaixa, rotuloTipo, somarDias,
+} from '../util';
+
+const TIPOS = ['ENTRADA', 'SAIDA', 'REVISTORIA', 'CONSTATACAO'];
+const SEM_VIST = '—';
+
+const FAIXAS = [...HORARIOS, 'manha', 'tarde', 'outro'];
+
+// Aberta dentro do portal: a "Lista do dia" é a agenda do portal.
+const irListaDoPortal = (dia: string) => irNoPortal('agenda', { dia });
+
+export default function Agenda() {
+  const conta = useConta();
+  const celular = useCelular();
+  const listaPortal = usePodeNoPortal('agenda');
+  const aviso = useAviso();
+  const [qs, setQs] = useSearchParams();
+  const dia = qs.get('d') ?? hojeIso();
+  const modo = (qs.get('v') as 'semana' | 'dia') ?? 'semana';
+  const [fVist, setFVist] = useState('');
+  const [fImob, setFImob] = useState('');
+  const [fTipo, setFTipo] = useState('');
+  const [fRegiao, setFRegiao] = useState('');
+  const [aberto, setAberto] = useState<Agendamento | null>(null);
+  const [atribuir, setAtribuir] = useState(false);
+
+  const de = modo === 'semana' ? inicioSemana(dia) : dia;
+  const ate = modo === 'semana' ? somarDias(de, 6) : dia;
+  const { dados: lista, erro, carregando, recarregar } = useCarregar(() => dados.agenda(de, ate, conta.escopo), [de, ate, conta.escopo.imobId]);
+  const membros = useCarregar(() => (conta.gestor ? dados.membros() : Promise.resolve([])), [conta.gestor]);
+  const imobs = useCarregar(() => (conta.gestor ? dados.imobiliarias() : Promise.resolve([])), [conta.gestor]);
+
+  const regiaoDe = (a: Agendamento) => a.grupo ?? '';
+  const regioes = useMemo(() => [...new Set([...(lista ?? []).map(regiaoDe), ...(imobs.dados ?? []).map((i) => i.regiao ?? '')].filter(Boolean))].sort(), [lista, imobs.dados]);
+  const ir = (d: string, v = modo) => setQs({ d, v }, { replace: true });
+  const filtrados = useMemo(
+    () => (lista ?? []).filter((a) =>
+      (!fVist || (fVist === SEM_VIST ? !a.vist_email : (a.vist_email ?? '').toLowerCase() === fVist)) &&
+      (!fImob || a.empresa === fImob) &&
+      (!fRegiao || regiaoDe(a) === fRegiao) &&
+      (!fTipo || (a.tipo ?? '').toUpperCase() === fTipo)),
+    [lista, fVist, fImob, fTipo, fRegiao],
+  );
+  // Ocupação por dia + horário + região (só acompanhadas; todas as imobiliárias da lista).
+  const ocupacao = useMemo(() => {
+    const m = new Map<string, Map<string, number>>();
+    for (const a of lista ?? []) {
+      const f = faixaDe(a);
+      if (!HORARIOS.includes(f)) continue;
+      const k = `${a.dia}|${f}`;
+      const r = regiaoDe(a) || 'Sem região';
+      if (fRegiao && r !== fRegiao) continue;
+      const x = m.get(k) ?? new Map<string, number>();
+      x.set(r, (x.get(r) ?? 0) + 1);
+      m.set(k, x);
+    }
+    return m;
+  }, [lista, fRegiao]);
+  const dias = useMemo(() => {
+    if (modo === 'dia') return [dia];
+    const ds = Array.from({ length: 7 }, (_, i) => somarDias(de, i));
+    return ds.filter((d, i) => i < 6 || filtrados.some((a) => a.dia === d));
+  }, [modo, dia, de, filtrados]);
+  const faixas = FAIXAS.filter((f) => HORARIOS.includes(f) || filtrados.some((a) => faixaDe(a) === f));
+  const semVist = (lista ?? []).filter((a) => !a.vist_email);
+  // Andamento da atribuição automática (sugestões para aprovar, motivo da escolha).
+  const idsSemVist = semVist.map((a) => a.id).join(',');
+  const infos = useCarregar(
+    () => (conta.gestor && idsSemVist ? dados.atribuicaoInfo(idsSemVist.split(',')).catch(() => [] as AtribuicaoInfo[]) : Promise.resolve([] as AtribuicaoInfo[])),
+    [conta.gestor, idsSemVist],
+  );
+  const infoPorId = useMemo(() => new Map((infos.dados ?? []).map((i) => [i.agenda_id, i])), [infos.dados]);
+  const sugeridas = semVist.filter((a) => infoPorId.get(a.id)?.situacao === 'sugerida').length;
+  // "Recusada por X": agendamentos devolvidos pelo vistoriador no app (aceite_vistoria.sql).
+  const recusadas = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const i of infos.dados ?? []) {
+      const r = i.recusas?.[i.recusas.length - 1];
+      if (i.situacao === 'recusada' && r) m.set(i.agenda_id, r.nome || r.email);
+    }
+    return m;
+  }, [infos.dados]);
+
+  const titulo = modo === 'semana'
+    ? `${dataLocal(de).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })} – ${dataLocal(ate).toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' })}`
+    : diaLongo(dia);
+  const hoje = hojeIso();
+  const abrir = conta.gestor ? undefined : setAberto;
+
+  return (
+    <>
+      <Topo titulo="Agenda" sub={conta.gestor ? 'Vistorias por horário, com a ocupação de cada região' : `Vistorias da ${conta.imob?.nome ?? 'imobiliária'}`}>
+        <Link className="btn btn-primario" to="/agenda/novo"><Icone nome="mais_" />{conta.gestor ? 'Novo agendamento' : 'Pedir vistoria'}</Link>
+      </Topo>
+
+      {conta.gestor && semVist.length > 0 && (
+        <button className="aviso" style={{ width: '100%', border: 0, marginBottom: 12, cursor: 'pointer', textAlign: 'left' }} onClick={() => setAtribuir(true)}>
+          <Icone nome="pessoas" />
+          <span className="cresce">
+            <b>{semVist.length} {semVist.length === 1 ? 'vistoria sem vistoriador' : 'vistorias sem vistoriador'}</b> neste período.
+            {recusadas.size > 0 && <> <b className="sem-vist">{recusadas.size} {recusadas.size === 1 ? 'recusada' : 'recusadas'}</b> pelo vistoriador.</>}
+            {sugeridas > 0 ? <> <b>{sugeridas} com sugestão</b> para aprovar com um toque.</> : ' Toque para atribuir.'}
+          </span>
+        </button>
+      )}
+
+      <div className="linha-entre" style={{ marginBottom: 12 }}>
+        <div className="linha">
+          <button className="btn btn-icone" aria-label="Anterior" onClick={() => ir(somarDias(dia, modo === 'semana' ? -7 : -1))}><Icone nome="voltar" /></button>
+          <button className="btn" onClick={() => ir(hoje)}>Hoje</button>
+          <button className="btn btn-icone" aria-label="Próximo" onClick={() => ir(somarDias(dia, modo === 'semana' ? 7 : 1))}><Icone nome="avancar" /></button>
+          <h2 style={{ marginLeft: 6 }}>{titulo}</h2>
+        </div>
+        <div className="segmento" role="group" aria-label="Ver por">
+          {/* Dentro do portal a agenda é uma só: "Lista do dia" é a tela do portal (planilha, filtros e roteiros). */}
+          {conta.gestor && listaPortal && <button aria-pressed={false} onClick={() => irListaDoPortal(dia)}>Lista do dia</button>}
+          <button aria-pressed={modo === 'semana'} onClick={() => ir(dia, 'semana')}>Semana</button>
+          <button aria-pressed={modo === 'dia'} onClick={() => ir(dia, 'dia')}>Dia</button>
+        </div>
+      </div>
+
+      <div className="filtros">
+        {regioes.length > 0 && (
+          <select className="entrada" style={{ width: 'auto', flex: '1 1 150px' }} value={fRegiao} onChange={(e) => setFRegiao(e.target.value)} aria-label="Região">
+            <option value="">Todas as regiões</option>
+            {regioes.map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
+        )}
+        {conta.gestor && (
+          <>
+            <select className="entrada" style={{ width: 'auto', flex: '1 1 160px' }} value={fVist} onChange={(e) => setFVist(e.target.value)} aria-label="Vistoriador">
+              <option value="">Todos os vistoriadores</option>
+              <option value={SEM_VIST}>Sem vistoriador</option>
+              {(membros.dados ?? []).map((m) => <option key={m.email} value={m.email.toLowerCase()}>{m.nome}</option>)}
+            </select>
+            <select className="entrada" style={{ width: 'auto', flex: '1 1 160px' }} value={fImob} onChange={(e) => setFImob(e.target.value)} aria-label="Imobiliária">
+              <option value="">Todas as imobiliárias</option>
+              {(imobs.dados ?? []).map((i) => <option key={i.id} value={i.nome}>{i.nome}</option>)}
+            </select>
+          </>
+        )}
+        <select className="entrada" style={{ width: 'auto', flex: '1 1 140px' }} value={fTipo} onChange={(e) => setFTipo(e.target.value)} aria-label="Tipo">
+          <option value="">Todos os tipos</option>
+          {TIPOS.map((t) => <option key={t} value={t}>{rotuloTipo(t)}</option>)}
+        </select>
+        <span className="suave pequeno">{filtrados.length} {filtrados.length === 1 ? 'vistoria' : 'vistorias'}</span>
+      </div>
+
+      <FalhaAtualizar erro={erro} dados={lista} tentar={recarregar} />
+      {erro && !lista ? <Erro erro={erro} tentar={recarregar} /> : carregando && !lista ? <Carregando /> : filtrados.length === 0 && !conta.gestor ? (
+        <div className="card"><Vazio texto={modo === 'semana' ? 'Nada marcado nesta semana.' : 'Nada marcado neste dia.'} icone="agenda" /></div>
+      ) : celular ? (
+        <ListaCelular dias={dias} itens={filtrados} ocupacao={ocupacao} abrir={abrir} recusadas={recusadas} />
+      ) : (
+        <div style={{ overflowX: 'auto' }}>
+          <div className="agenda-grade" style={{ gridTemplateColumns: `110px repeat(${dias.length}, minmax(${modo === 'dia' ? 320 : 135}px, 1fr))`, minWidth: 110 + dias.length * 135 }}>
+            <div className="agenda-cab">Horário</div>
+            {dias.map((d) => (
+              <button key={d} type="button" className={`agenda-cab agenda-cab-dia${d === hoje ? ' hoje' : ''}`} onClick={() => ir(d, 'dia')} title="Ver o dia"
+                aria-label={`Ver o dia ${diaLongo(d)} (${filtrados.filter((a) => a.dia === d).length} agendamentos)`}>
+                {modo === 'dia' ? diaLongo(d) : diaCurto(d)} · {filtrados.filter((a) => a.dia === d).length}
+              </button>
+            ))}
+            {faixas.map((f) => (
+              <Faixa key={f} f={f} dias={dias} itens={filtrados} ocupacao={ocupacao} hoje={hoje} abrir={abrir} largo={modo === 'dia'} recusadas={recusadas} />
+            ))}
+          </div>
+        </div>
+      )}
+
+      {aberto && <Detalhe a={aberto} aoFechar={() => setAberto(null)} />}
+      {atribuir && <Atribuir itens={semVist} membros={membros.dados ?? []} infos={infoPorId} aoFechar={() => setAtribuir(false)} aoMudar={(msg) => { aviso(msg ?? 'Vistoriador atribuído. Já aparece no app.'); recarregar(); infos.recarregar(); }} />}
+    </>
+  );
+}
+
+function Ocupacao({ m }: { m?: Map<string, number> }) {
+  if (!m?.size) return null;
+  return (
+    <div className="ocupacoes">
+      {[...m.entries()].map(([r, n]) => (
+        <div key={r} className={`ocup${n >= LIMITE_HORARIO ? ' cheio' : ''}`} title={`${r}: ${n} de ${LIMITE_HORARIO}`}>
+          <span className="cortar">{r}</span><b>{n >= LIMITE_HORARIO ? 'Lotado' : `${n}/${LIMITE_HORARIO}`}</b>
+          <i className="barra-ocup"><i style={{ width: `${Math.min(100, (n / LIMITE_HORARIO) * 100)}%` }} /></i>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function Faixa({ f, dias, itens, ocupacao, hoje, abrir, largo, recusadas }: { f: string; dias: string[]; itens: Agendamento[]; ocupacao: Map<string, Map<string, number>>; hoje: string; abrir?: (a: Agendamento) => void; largo: boolean; recusadas?: Map<string, string> }) {
+  const periodo = !HORARIOS.includes(f);
+  return (
+    <>
+      <div className={`agenda-vist${periodo ? ' faixa-periodo' : ''}`}>
+        <span>{rotuloFaixa(f)}</span>
+        {periodo && f !== 'outro' && <span className="suave mini" style={{ fontWeight: 400 }}>não acompanhada</span>}
+      </div>
+      {dias.map((d) => (
+        <div key={d} className={`agenda-cel${d === hoje ? ' hoje' : ''}${largo ? ' largo' : ''}`}>
+          <Ocupacao m={ocupacao.get(`${d}|${f}`)} />
+          {itens.filter((a) => a.dia === d && faixaDe(a) === f).map((a) => <Cartao key={a.id} a={a} abrir={abrir} completo={largo} recusadaPor={recusadas?.get(a.id)} />)}
+        </div>
+      ))}
+    </>
+  );
+}
+
+function Cartao({ a, abrir, completo, recusadaPor }: { a: Agendamento; abrir?: (a: Agendamento) => void; completo?: boolean; recusadaPor?: string }) {
+  const conta = useConta();
+  const corpo = (
+    <>
+      <div className="linha-entre" style={{ gap: 4 }}><b>{rotuloTipo(a.tipo)}</b>{a.codigo_rv && <span className="codigo-mini">{a.codigo_rv}</span>}</div>
+      {recusadaPor && conta.gestor && <ChipRecusada nome={recusadaPor} />}
+      <div className="cortar" title={a.imovel ?? ''}>{a.imovel}</div>
+      {conta.gestor
+        ? <div className={`cortar mini${a.vist_nome ? ' suave' : ' sem-vist'}`}>{a.vist_nome || 'Sem vistoriador'}{a.empresa ? ` · ${a.empresa}` : ''}</div>
+        : <div className="suave cortar mini">{a.vist_nome || 'Vistoriador a definir'}</div>}
+      {completo && a.bairro && <div className="suave cortar mini">{a.bairro}</div>}
+    </>
+  );
+  const cls = `ag-card t-${(a.tipo ?? '').toUpperCase()}`;
+  if (abrir) return <a href="#" className={cls} onClick={(e) => { e.preventDefault(); abrir(a); }}>{corpo}</a>;
+  return <Link className={cls} to={`/agenda/${encodeURIComponent(a.id)}`}>{corpo}</Link>;
+}
+
+/** Chip vermelho "Recusada por X" (o vistoriador devolveu pelo app; falta atribuir outro). */
+function ChipRecusada({ nome }: { nome: string }) {
+  return <span className="selo selo-vermelho mini" style={{ display: 'inline-flex', gap: 4, alignItems: 'center' }} title="O vistoriador recusou no app. Atribua outro."><Icone nome="cancelar" tam={12} />Recusada por {nome}</span>;
+}
+
+function ListaCelular({ dias, itens, ocupacao, abrir, recusadas }: { dias: string[]; itens: Agendamento[]; ocupacao: Map<string, Map<string, number>>; abrir?: (a: Agendamento) => void; recusadas?: Map<string, string> }) {
+  const conta = useConta();
+  const algum = dias.some((d) => itens.some((a) => a.dia === d));
+  if (!algum) return <div className="card"><Vazio texto="Nada marcado neste período." icone="agenda" /></div>;
+  return (
+    <>
+      {dias.map((d) => {
+        const doDia = itens.filter((a) => a.dia === d);
+        if (!doDia.length) return null;
+        return (
+          <section key={d}>
+            <div className="rotulo-sec">{diaLongo(d)} · {doDia.length}</div>
+            {FAIXAS.filter((f) => doDia.some((a) => faixaDe(a) === f)).map((f) => (
+              <div key={f} style={{ marginBottom: 10 }}>
+                <div className="linha-entre faixa-cel"><b>{rotuloFaixa(f)}</b><Ocupacao m={ocupacao.get(`${d}|${f}`)} /></div>
+                {doDia.filter((a) => faixaDe(a) === f).map((a) => {
+                  const conteudo = (
+                    <>
+                      <div className="cresce">
+                        <div className="linha" style={{ gap: 6 }}>
+                          <span className={`selo ${corTipo(a.tipo)}`}>{rotuloTipo(a.tipo)}</span>
+                          {a.codigo_rv && <span className="codigo-mini">{a.codigo_rv}</span>}
+                        </div>
+                        <div className="forte" style={{ fontFamily: 'var(--titulo)', marginTop: 4 }}>{a.imovel}</div>
+                        {recusadas?.get(a.id) && conta.gestor && <ChipRecusada nome={recusadas.get(a.id)!} />}
+                        <div className={`pequeno cortar${a.vist_nome || !conta.gestor ? ' suave' : ' sem-vist'}`}>{a.vist_nome || (conta.gestor ? 'Sem vistoriador' : 'Vistoriador a definir')}{a.empresa && conta.gestor ? ` · ${a.empresa}` : ''}</div>
+                      </div>
+                      <Icone nome="avancar" />
+                    </>
+                  );
+                  const cls = `item-lista t-${(a.tipo ?? '').toUpperCase()}`;
+                  return abrir
+                    ? <a key={a.id} href="#" className={cls} onClick={(e) => { e.preventDefault(); abrir(a); }}>{conteudo}</a>
+                    : <Link key={a.id} className={cls} to={`/agenda/${encodeURIComponent(a.id)}`}>{conteudo}</Link>;
+                })}
+              </div>
+            ))}
+          </section>
+        );
+      })}
+    </>
+  );
+}
+
+function Atribuir({ itens, membros, infos, aoFechar, aoMudar }: { itens: Agendamento[]; membros: Membro[]; infos: Map<string, AtribuicaoInfo>; aoFechar: () => void; aoMudar: (msg?: string) => void }) {
+  const aviso = useAviso();
+  const [feitos, setFeitos] = useState<Record<string, string>>({});
+  const [cands, setCands] = useState<Record<string, CandidatoVistoriador[]>>({});
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  async function escolher(a: Agendamento, email: string, msg?: string) {
+    setOcupado(a.id);
+    try {
+      await dados.atribuirVistoriador(a.id, email || null);
+      setFeitos((x) => ({ ...x, [a.id]: email }));
+      aoMudar(msg);
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setOcupado(null);
+    }
+  }
+  async function sugerir(a: Agendamento) {
+    setOcupado(a.id);
+    try {
+      const l = await dados.sugerirVistoriador(a.id);
+      setCands((x) => ({ ...x, [a.id]: l }));
+      if (!l.length) aviso('Nenhum vistoriador ativo para esta região.', true);
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setOcupado(null);
+    }
+  }
+  async function automatico(a: Agendamento) {
+    setOcupado(a.id);
+    try {
+      const r = await dados.atribuirAuto(a.id, 'automatica');
+      if (r.ok) {
+        setFeitos((x) => ({ ...x, [a.id]: (r.vist_email ?? '').toLowerCase() }));
+        aoMudar(`Atribuída a ${r.vist_nome ?? 'vistoriador'}${r.motivo ? ` (${r.motivo})` : ''}.`);
+      } else if (r.situacao === 'sugerida') {
+        aoMudar(`Sugerido: ${r.vist_nome ?? '?'} — aprove para enviar ao app.`);
+      } else {
+        aviso(r.motivo || 'Nenhum vistoriador livre.', true);
+      }
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setOcupado(null);
+    }
+  }
+  return (
+    <Modal titulo="Atribuir vistoriador" aoFechar={aoFechar} largura={720} rodape={<button className="btn btn-marinho" onClick={aoFechar}>Pronto</button>}>
+      {itens.map((a) => {
+        const regiao = a.grupo;
+        const info = infos.get(a.id);
+        const lista = cands[a.id] ?? (info?.candidatos?.length ? info.candidatos : null);
+        const daRegiao = membros.filter((m) => !regiao || !m.regiao || m.regiao === regiao);
+        const sugerido = info?.situacao === 'sugerida' && info.sugerido_email && !feitos[a.id] ? info : null;
+        const esperando = ocupado === a.id;
+        return (
+          <div key={a.id} className="link-linha pilha" style={{ gap: 6 }}>
+            <div className="linha" style={{ alignItems: 'center' }}>
+              <div className="cresce">
+                <div className="linha" style={{ gap: 6 }}>{a.codigo_rv && <span className="codigo-mini">{a.codigo_rv}</span>}<b>{rotuloTipo(a.tipo)}</b></div>
+                <div className="pequeno">{a.imovel}</div>
+                <div className="suave mini">{diaCurto(a.dia)} · {quandoTexto(a)}{regiao ? ` · ${regiao}` : ''}{a.empresa ? ` · ${a.empresa}` : ''}</div>
+              </div>
+              <select className="entrada" style={{ width: 220 }} value={feitos[a.id] ?? ''} disabled={esperando} onChange={(e) => escolher(a, e.target.value)} aria-label="Vistoriador">
+                <option value="">Escolher…</option>
+                {lista
+                  ? lista.map((c) => <option key={c.email} value={c.email.toLowerCase()}>{c.posicao}. {c.nome}{c.disponivel ? '' : ' (ocupado)'}</option>)
+                  : daRegiao.map((m) => <option key={m.email} value={m.email.toLowerCase()}>{m.nome}</option>)}
+              </select>
+            </div>
+            {sugerido && (
+              <div className="aviso aviso-info pequeno" style={{ margin: 0 }}>
+                <Icone nome="ia" />
+                <span className="cresce">Sugerido: <b>{sugerido.sugerido_nome}</b>{sugerido.motivo ? ` — ${sugerido.motivo}` : ''}</span>
+                <button className="btn btn-p btn-primario" disabled={esperando} onClick={() => escolher(a, (sugerido.sugerido_email ?? '').toLowerCase(), `Aprovado: ${sugerido.sugerido_nome}. Já aparece no app.`)}>Aprovar</button>
+              </div>
+            )}
+            {!sugerido && info?.situacao === 'sem_candidato' && info.motivo && (
+              <div className="suave mini">{info.motivo}</div>
+            )}
+            {info?.recusas && info.recusas.length > 0 && (
+              <div className="pilha" style={{ gap: 2 }}>
+                {info.situacao === 'recusada' && <ChipRecusada nome={info.recusas[info.recusas.length - 1].nome || info.recusas[info.recusas.length - 1].email} />}
+                <div className="mini suave">
+                  {info.recusas.map((r) => `${r.nome || r.email} recusou${r.motivo ? ` (${r.motivo})` : ''}`).join(' · ')}. Quem recusou não entra nas sugestões.
+                </div>
+              </div>
+            )}
+            {lista && lista.length > 0 && (
+              <ol className="mini suave" style={{ margin: '0 0 0 18px', padding: 0 }}>
+                {lista.slice(0, 3).map((c) => <li key={c.email}><b>{c.nome}</b> · {c.motivo}</li>)}
+              </ol>
+            )}
+            {!feitos[a.id] && (
+              <div className="linha" style={{ gap: 6 }}>
+                {!lista && <button className="btn btn-p" disabled={esperando} onClick={() => sugerir(a)}>Ver sugestões</button>}
+                <button className="btn btn-p" disabled={esperando} onClick={() => automatico(a)}>Atribuir automaticamente</button>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </Modal>
+  );
+}
+
+/** Detalhe só leitura (imobiliária). */
+function Detalhe({ a, aoFechar }: { a: Agendamento; aoFechar: () => void }) {
+  const conta = useConta();
+  // Vistoria liberada ligada a este agendamento (a imobiliária só vê as liberadas).
+  const vist = useCarregar(() => dados.vistoriaDoAgendamento(a, conta.escopo).catch(() => null), [a.id, conta.escopo.imobId]);
+  const atrib = useCarregar(() => dados.atribuicaoInfo([a.id]).then((l) => l[0] ?? null).catch(() => null), [a.id]);
+  const linhas: [string, string | null | undefined][] = [
+    ['Quando', `${diaLongo(a.dia)} · ${quandoTexto(a)}`],
+    ['Tipo', rotuloTipo(a.tipo)],
+    ['Imóvel', [a.imovel, a.bairro, a.cidade].filter(Boolean).join(' · ')],
+    ['Vistoriador', a.vist_nome || 'A definir'],
+    ['Acompanhada', periodoDe(a.inicio) ? 'Não (vistoriador passa no período)' : 'Sim'],
+    ['Mobília', a.mobilia ? ROTULO_MOBILIA[a.mobilia] : a.mobiliado ? 'Mobiliado' : null],
+    ['Chaves', [a.chaves_local && ROTULO_CHAVES[a.chaves_local], a.chaves_contato].filter(Boolean).join(' · ')],
+    ['Garantia locatícia', rotuloGarantia(a.garantia)],
+    ['Observações', a.obs],
+  ];
+  return (
+    <Modal titulo="Agendamento" aoFechar={aoFechar}>
+      {a.codigo_rv && <div><div className="suave pequeno">Código</div><CodigoRV c={a.codigo_rv} grande /></div>}
+      <Ciclo etapa={etapaDe({ situacao: vist.dados?.situacao, vist: a.vist_email, temVistoria: !!vist.dados })} liberadaIa={!!vist.dados?.liberada_pela_ia} />
+      {!vist.dados && <AndamentoPedido a={a} info={atrib.dados} />}
+      {linhas.filter(([, v]) => v).map(([k, v]) => (
+        <div key={k}>
+          <div className="suave pequeno">{k}</div>
+          <div>{v}</div>
+        </div>
+      ))}
+      {vist.dados && <Link className="btn btn-p" to={`/vistorias/${vist.dados.id}`} onClick={aoFechar}><Icone nome="vistoria" tam={16} />Abrir a vistoria</Link>}
+      <div className="aviso aviso-info pequeno"><Icone nome="info" />Para mudar data ou cancelar, fale com a Renova.</div>
+    </Modal>
+  );
+}
+
+/** Imobiliária: pedido recebido → vistoriador definido → já está no app do vistoriador. */
+function AndamentoPedido({ a, info }: { a: Agendamento; info: AtribuicaoInfo | null | undefined }) {
+  const quando = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '');
+  const nome = a.vist_nome || info?.vist_nome;
+  const passos: [boolean, string][] = [
+    [true, `Pedido recebido${info?.recebida_em ? ` em ${quando(info.recebida_em)}` : ''}`],
+    [!!a.vist_email, nome && a.vist_email ? `Vistoriador definido: ${nome}${info?.atribuida_em ? ` (${quando(info.atribuida_em)})` : ''}` : 'Vistoriador: a Renova está definindo'],
+    [!!info?.app_visto_em, info?.app_visto_em ? `Já está no app do vistoriador (${quando(info.app_visto_em)})` : 'Ainda não chegou ao app do vistoriador'],
+  ];
+  return (
+    <div className="pilha" style={{ gap: 4 }} aria-label="Andamento do pedido">
+      {passos.map(([feito, texto]) => (
+        <div key={texto} className={`linha pequeno${feito ? '' : ' suave'}`} style={{ gap: 6 }}>
+          <Icone nome={feito ? 'ok' : 'relogio'} tam={16} />{texto}
+        </div>
+      ))}
+    </div>
+  );
+}

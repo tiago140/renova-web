@@ -1,0 +1,174 @@
+// Contrato de acesso a dados do painel. Toda leitura/escrita passa por aqui:
+// real.ts (Supabase) e demo.ts (dados fictícios) implementam a mesma interface.
+import type {
+  AcessoImob, Agendamento, Ajustes, BloqueiosLiberacao, Rescisao, ResultadoBusca, Vaga, AgendamentoForm, Assinatura, ContestacaoCompleta, ContestacaoResumo, EventoLinha,
+  Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Papel, Parte, PartesVistoria, PedidoImob, Perfil, Pessoa, RespostaSituacao,
+  RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia,
+  AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador, ModoAtribuicao, ResultadoAtribuicao } from './tipos';
+
+/** O que a resposta precisa além do texto: o texto corrigido e, para o caminho antigo, o item contestado. */
+export interface RespostaExtra {
+  textoCorrigido?: string;
+  vistoria_id: string;
+  ambiente_id: string | null;
+  item_id: string | null;
+  ambiente: string;
+  item: string;
+  /** texto vigente do item no laudo */
+  texto_atual: string | null;
+}
+
+export interface Sessao {
+  email: string;
+}
+
+export interface Agendado {
+  id: string;
+  codigo_rv: string | null;
+}
+
+/** rv_agendar_da_rescisao: saída sempre acompanhada → hora = um dos horários fixos ("HH:MM"). */
+export interface AgendamentoDaRescisao {
+  dia: string;
+  hora: string;
+  vist_email: string | null; // só gestor
+  obs: string;
+  garantia?: Garantia | null;
+}
+
+export interface NovoLink {
+  vistoria_id: string;
+  tipo: TipoLink;
+  papel: Papel;
+  dias: number; // 1–10
+  pessoa_id?: string | null;
+}
+
+/** Escopo das leituras: gestor vê tudo; imobiliária só o que é dela (imobId). */
+export interface Escopo {
+  imobId?: string | null;
+}
+
+export interface Dados {
+  // Sessão e perfil
+  sessao(): Promise<Sessao | null>;
+  aoMudarSessao(cb: (s: Sessao | null) => void): () => void;
+  entrar(email: string, senha: string): Promise<void>;
+  recuperarSenha(email: string): Promise<void>;
+  definirSenha(senha: string): Promise<void>;
+  sair(): Promise<void>;
+  /** gestor (app_eh_gestor) → painel completo; imobiliária (rv_eh_imob) → painel reduzido; senão "sem acesso". */
+  perfil(): Promise<Perfil>;
+
+  // Cadastros auxiliares
+  membros(): Promise<Membro[]>;
+  imobiliarias(): Promise<Imobiliaria[]>;
+
+  // Agenda (portal_agenda)
+  agenda(de: string, ate: string, escopo?: Escopo): Promise<Agendamento[]>;
+  agendamento(id: string): Promise<Agendamento | null>;
+  /** Grava o imóvel, o agendamento e (se `f.partes` veio) as partes do contrato (rv_agenda_partes_salvar). Não cria
+   *  mais locação nem pessoa: a locação já ligada continua (histórico do imóvel) se o imóvel não mudou. */
+  salvarAgendamento(f: AgendamentoForm): Promise<Agendado>;
+  /** Pedido de agendamento feito pela imobiliária (rv_imob_agendar). */
+  imobAgendar(p: PedidoImob): Promise<Agendado>;
+  /** Ocupação dos 6 horários fixos + Manhã/Tarde do dia na região (rv_vagas). */
+  vagas(dia: string, regiao: string | null): Promise<Vaga[]>;
+  /** Vistoria do app ligada ao agendamento (rv_vistorias.agenda_id), se já existe. */
+  vistoriaDoAgendamento(a: Agendamento, escopo?: Escopo): Promise<VistoriaResumo | null>;
+  /** Gestor atribui ou troca o vistoriador (rv_atribuir_vistoriador). */
+  atribuirVistoriador(agendaId: string, vistEmail: string | null): Promise<void>;
+  /** Andamento da atribuição de cada agendamento (rv_agenda_atribuicao_info; imobiliária só as dela). */
+  atribuicaoInfo(ids: string[]): Promise<AtribuicaoInfo[]>;
+  /** Candidatos com o motivo, do melhor para o pior (rv_sugerir_vistoriador; só gestor). */
+  sugerirVistoriador(agendaId: string): Promise<CandidatoVistoriador[]>;
+  /** Escolhe o melhor e atribui (ou só sugere) — rv_atribuir_auto; só gestor. */
+  atribuirAuto(agendaId: string, modo?: Exclude<ModoAtribuicao, 'manual'>): Promise<ResultadoAtribuicao>;
+  /** Ajuste da atribuição automática (rv_atribuicao_config / rv_salvar_atribuicao; só gestor). */
+  atribuicaoConfig(): Promise<AtribuicaoCfg>;
+  salvarAtribuicao(c: Partial<AtribuicaoCfg>): Promise<AtribuicaoCfg>;
+
+  // Rescisões (portal) → vistoria de saída
+  rescisoes(escopo?: Escopo): Promise<Rescisao[]>;
+  /** Uma rescisão pelo id (rv_listar_rescisoes filtrada no banco), sem baixar a lista inteira. */
+  rescisao(id: string, escopo?: Escopo): Promise<Rescisao | null>;
+  agendarDaRescisao(rescisaoId: string, d: AgendamentoDaRescisao): Promise<Agendado>;
+
+  /** Busca global por código RV ou endereço (junta vistorias, imóveis, agenda e rescisões). */
+  buscar(texto: string, escopo?: Escopo): Promise<ResultadoBusca[]>;
+
+  // Imóveis (rv_imoveis) e locações
+  buscarImoveis(texto: string, escopo?: Escopo): Promise<Imovel[]>;
+  imovel(id: string): Promise<Imovel | null>;
+  salvarImovel(i: Partial<Imovel> & { logradouro: string }): Promise<Imovel>;
+  locacoes(imovelId: string): Promise<Locacao[]>;
+  locacao(id: string): Promise<Locacao | null>;
+  salvarLocacao(l: Partial<Locacao> & { imovel_id: string }): Promise<Locacao>;
+  linhaDoTempo(imovel: Imovel, escopo?: Escopo): Promise<EventoLinha[]>;
+
+  // Pessoas
+  /** Até 300 por ordem de nome; `total` = quantas casam com a busca (para avisar quando a lista foi cortada). */
+  pessoas(texto?: string): Promise<Pessoa[] & { total?: number }>;
+  salvarPessoa(p: Partial<Pessoa> & { nome: string }): Promise<Pessoa>;
+  excluirPessoa(id: string): Promise<void>;
+
+  // Vistorias e revisão
+  vistorias(escopo?: Escopo): Promise<VistoriaResumo[]>;
+  revisao(vistoriaId: string, escopo?: Escopo): Promise<RevisaoCompleta>;
+  /** Só o cabeçalho da vistoria (tipo, endereço, código, situação) — para o laudo final, sem ler a revisão inteira. */
+  vistoriaBasica(vistoriaId: string): Promise<{ tipo: string; endereco: string; codigo_rv: string | null; situacao: SituacaoRevisao }>;
+  /** URLs assinadas (1 h) de caminhos do bucket "vistorias". */
+  urlsFotos(caminhos: string[]): Promise<Record<string, string>>;
+  /** Só ADM master: tira do laudo / restaura uma foto do app, ou exclui uma incluída pelo painel (rv_midia_painel). */
+  ajustarMidia(vistoriaId: string, acao: 'ocultar' | 'restaurar' | 'excluir', fotoId: string, motivo?: string): Promise<void>;
+  /** Só ADM master: inclui foto (vira JPG) ou vídeo MP4 de até 15 s num item; mesmos limites do app. */
+  incluirMidia(vistoriaId: string, itemId: string, arquivo: File, motivo?: string): Promise<void>;
+  corrigirTexto(c: { vistoria_id: string; item_id: string; ambiente: string; item: string; texto_original: string; texto_corrigido: string }): Promise<void>;
+  pedirRefazer(r: { vistoria_id: string; ambiente_id: string; item_id: string | null; motivo: string }): Promise<void>;
+  cancelarRefazer(id: string): Promise<void>;
+  /** O que ainda impede liberar (rv_bloqueios_liberacao — a mesma regra de rv_liberar). */
+  bloqueiosLiberacao(vistoriaId: string): Promise<BloqueiosLiberacao>;
+  liberar(vistoriaId: string): Promise<void>;
+  /** rv_definir_situacao: 'em_revisao' reabre (os links param); 'encerrada'/'em_contestacao' só depois de liberada; 'liberada' passa por rv_liberar. */
+  definirSituacao(vistoriaId: string, situacao: SituacaoRevisao): Promise<void>;
+  criarLink(n: NovoLink): Promise<LinkExterno>;
+  cancelarLink(id: string): Promise<void>;
+  refazerLink(id: string, dias: number): Promise<LinkExterno>;
+  /** Só ADM master: limpa a contestação do link (guarda cópia) e reabre o MESMO link com novo prazo (1 a 30 dias). */
+  reiniciarContestacao(linkId: string, dias: number, motivo: string): Promise<{ expira_em: string; apontamentos_limpos: number; reinicios: number }>;
+  assinaturas(vistoriaId: string): Promise<Assinatura[]>;
+  /** Partes do contrato do laudo (rv_vistoria_partes: da vistoria, senão do agendamento, senão da vistoria de origem,
+   *  senão as antigas da locação). null = o servidor ainda não tem a função. */
+  partesVistoria(vistoriaId: string): Promise<PartesVistoria | null>;
+  /** Grava as partes do laudo (rv_vistoria_partes_salvar: gestor, ADM master ou admin da imobiliária). */
+  salvarPartesVistoria(vistoriaId: string, partes: Parte[]): Promise<Parte[]>;
+
+  // Revisão da IA (Edge Function painel-ia; resultados em rv_correcoes e rv_ia_achados)
+  iaRevisarGeral(vistoriaId: string): Promise<void>;
+  iaRevisarItem(vistoriaId: string, itemId: string): Promise<void>;
+  /** Aceitar sugestão de fato → 'aceita' (vira o texto vigente); Rejeitar → 'rejeitada'; Desfazer correção → 'desfeita'. */
+  decidirCorrecao(id: string, situacao: 'aceita' | 'rejeitada' | 'desfeita'): Promise<void>;
+  decidirAchado(id: string, situacao: 'resolvido' | 'ignorado' | 'aberto', justificativa?: string): Promise<void>;
+
+  // Contestações
+  contestacoes(escopo?: Escopo): Promise<ContestacaoResumo[]>;
+  contestacao(id: string): Promise<ContestacaoCompleta>;
+  /**
+   * Resposta ao apontamento (rv_responder_apontamento_v2; sem ela no servidor, a antiga + o mesmo efeito daqui):
+   * 'corrigido' grava `textoCorrigido` como correção do item no laudo; 'revistoria' abre um pedido para refazer.
+   */
+  responderApontamento(id: string, situacao: RespostaSituacao, resposta: string, extra?: RespostaExtra): Promise<void>;
+
+  // Ajustes (rv_ajustes; só gestor)
+  ajustes(): Promise<Ajustes>;
+  salvarAjustes(a: Pick<Partial<Ajustes>, 'liberacao_automatica'>): Promise<void>;
+  /** Imobiliárias com a liberação automática pela IA ligada (rv_liberacao_auto_imobs_definir; só gestor). */
+  definirLiberacaoImobs(ids: string[]): Promise<void>;
+
+  // Acessos das imobiliárias (só gestor)
+  acessosImob(imobId: string): Promise<AcessoImob[]>;
+  /** resultado: 'criado' | 'senha trocada' | 'vinculado' (conta já existia: ligada sem trocar a senha). */
+  criarAcessoImob(imobId: string, email: string, nome: string, senha: string): Promise<string>;
+  novaSenhaImob(imobId: string, acesso: AcessoImob, senha: string): Promise<void>;
+  removerAcessoImob(imobId: string, userId: string): Promise<void>;
+}

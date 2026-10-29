@@ -1,0 +1,205 @@
+// Escolher imóvel do cadastro único (busca por endereço/CEP) ou cadastrar um novo.
+import { useEffect, useState } from 'react';
+import { dados } from '../dados';
+import type { Escopo } from '../dados/api';
+import type { Imobiliaria, Imovel, Mobilia } from '../dados/tipos';
+import { Icone } from './Icone';
+import { useCarregar } from './comum';
+import { ROTULO_MOBILIA, enderecoLinha, formatarCep, mensagemErro, soDigitos } from '../util';
+
+export const TIPOS_IMOVEL = ['apartamento', 'casa', 'sobrado', 'comercial', 'terreno', 'outro'];
+const rotuloTipoImovel = (t: string) => t[0].toUpperCase() + t.slice(1);
+
+export function ResumoImovel({ i }: { i: Imovel }) {
+  return (
+    <div>
+      <div className="forte" style={{ fontFamily: 'var(--titulo)' }}>{enderecoLinha(i)}</div>
+      <div className="suave pequeno">
+        {[i.bairro, i.cidade && `${i.cidade}${i.uf ? `/${i.uf}` : ''}`, i.cep && `CEP ${formatarCep(i.cep)}`].filter(Boolean).join(' · ')}
+      </div>
+      <div className="linha" style={{ gap: 6, marginTop: 6 }}>
+        {i.tipo && <span className="selo">{rotuloTipoImovel(i.tipo)}</span>}
+        {i.m2 ? <span className="selo">{i.m2} m²</span> : null}
+        {i.mobilia && <span className="selo selo-azul">{ROTULO_MOBILIA[i.mobilia]}</span>}
+        {i.planejados && <span className="selo selo-azul">Planejados</span>}
+        {i.codigo_imobiliaria && <span className="selo">Cód. {i.codigo_imobiliaria}</span>}
+      </div>
+    </div>
+  );
+}
+
+/** Busca no cadastro único; ao escolher chama aoEscolher. Permite cadastrar novo (se permitirNovo). */
+export function EscolherImovel({ aoEscolher, escopo, permitirNovo = true, aoPedirNovo }: {
+  aoEscolher: (i: Imovel) => void; escopo?: Escopo; permitirNovo?: boolean; aoPedirNovo?: (busca: string) => void;
+}) {
+  const [busca, setBusca] = useState('');
+  const [termo, setTermo] = useState('');
+  const [novo, setNovo] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setTermo(busca), 300);
+    return () => clearTimeout(t);
+  }, [busca]);
+  const r = useCarregar(() => dados.buscarImoveis(termo, escopo), [termo, escopo?.imobId]);
+
+  if (novo) {
+    return (
+      <div className="pilha">
+        <div className="linha-entre">
+          <h3>Novo imóvel</h3>
+          <button type="button" className="btn btn-fantasma btn-p" onClick={() => setNovo(false)}>Voltar para a busca</button>
+        </div>
+        <FormImovel inicial={valoresDaBusca(busca)} textoSalvar="Cadastrar e usar este imóvel" aoSalvar={(i) => { setNovo(false); aoEscolher(i); }} />
+      </div>
+    );
+  }
+  return (
+    <div className="pilha">
+      <div className="busca">
+        <Icone nome="busca" />
+        <input className="entrada" placeholder="Buscar por endereço, CEP ou código" value={busca} onChange={(e) => setBusca(e.target.value)} autoFocus />
+      </div>
+      <div style={{ maxHeight: 320, overflow: 'auto' }}>
+        {r.carregando && !r.dados ? <div className="suave pequeno">Buscando…</div> : r.erro ? <div className="aviso aviso-erro">{mensagemErro(r.erro)}</div> : (
+          (r.dados ?? []).length === 0 ? <div className="suave pequeno" style={{ padding: '8px 0' }}>Nenhum imóvel encontrado{busca ? ` para “${busca}”` : ''}.</div> :
+          (r.dados ?? []).map((i) => (
+            <button type="button" key={i.id} className="item-lista" style={{ width: '100%', textAlign: 'left', border: '1.5px solid var(--borda)', boxShadow: 'none', cursor: 'pointer', marginTop: 8 }} onClick={() => aoEscolher(i)}>
+              <Icone nome="imovel" />
+              <div className="cresce"><ResumoImovel i={i} /></div>
+              <span className="btn btn-p">Usar</span>
+            </button>
+          ))
+        )}
+      </div>
+      {permitirNovo && (
+        <button type="button" className="btn" onClick={() => (aoPedirNovo ? aoPedirNovo(busca) : setNovo(true))}>
+          <Icone nome="mais_" /> Não achei: cadastrar novo imóvel
+        </button>
+      )}
+    </div>
+  );
+}
+
+function valoresDaBusca(b: string): Partial<Imovel> {
+  const d = soDigitos(b);
+  if (d.length === 8 && /^[\d\s.-]+$/.test(b)) return { cep: d };
+  const m = b.match(/^(.*?)[\s,]+(\d+)\s*$/);
+  return m ? { logradouro: m[1].trim(), numero: m[2] } : { logradouro: b.trim() };
+}
+
+/** Campos do imóvel. Usado no cadastro, na ficha e no pedido da imobiliária (salvarLocal = não grava no banco). */
+export function FormImovel({ inicial, aoSalvar, textoSalvar = 'Salvar', aoCancelar, salvarLocal }: {
+  inicial?: Partial<Imovel>; aoSalvar: (i: Imovel) => void; textoSalvar?: string; aoCancelar?: () => void; salvarLocal?: boolean;
+}) {
+  const [v, setV] = useState<Partial<Imovel>>({ tipo: 'apartamento', mobilia: 'sem', planejados: false, ...inicial });
+  const [erro, setErro] = useState('');
+  const [buscandoCep, setBuscandoCep] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const imobs = useCarregar<Imobiliaria[]>(() => (salvarLocal ? Promise.resolve([]) : dados.imobiliarias()), [salvarLocal]);
+  const muda = <K extends keyof Imovel>(k: K, x: Imovel[K]) => setV((o) => ({ ...o, [k]: x }));
+
+  async function buscarCep() {
+    const cep = soDigitos(v.cep);
+    if (cep.length !== 8) return setErro('CEP precisa ter 8 números.');
+    setErro('');
+    setBuscandoCep(true);
+    try {
+      const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+      const j = await r.json();
+      if (j.erro) throw new Error('CEP não encontrado.');
+      setV((o) => ({ ...o, logradouro: j.logradouro || o.logradouro, bairro: j.bairro || o.bairro, cidade: j.localidade || o.cidade, uf: j.uf || o.uf }));
+    } catch (e) {
+      setErro(e instanceof Error && e.message.includes('CEP') ? e.message : 'Não foi possível consultar o CEP agora. Preencha à mão.');
+    } finally {
+      setBuscandoCep(false);
+    }
+  }
+
+  async function salvar() {
+    setErro('');
+    if (!v.logradouro?.trim()) return setErro('Informe a rua (logradouro).');
+    if (!v.numero?.trim()) return setErro('Informe o número (use "s/n" se não tiver).');
+    if (!v.cidade?.trim() && soDigitos(v.cep).length !== 8) return setErro('Informe o CEP ou a cidade.');
+    if (salvarLocal) return aoSalvar({ id: '', ...v } as Imovel);
+    setSalvando(true);
+    try {
+      aoSalvar(await dados.salvarImovel({ ...v, logradouro: v.logradouro! }));
+    } catch (e) {
+      setErro(mensagemErro(e));
+    } finally {
+      setSalvando(false);
+    }
+  }
+
+  return (
+    <div className="pilha">
+      <div className="grade-form">
+        <label className="campo">
+          <span>CEP</span>
+          <div className="linha" style={{ flexWrap: 'nowrap', gap: 6 }}>
+            <input inputMode="numeric" value={formatarCep(v.cep ?? '')} onChange={(e) => muda('cep', soDigitos(e.target.value))} placeholder="00000-000" />
+            <button type="button" className="btn btn-p" onClick={buscarCep} disabled={buscandoCep}>{buscandoCep ? '…' : 'Buscar'}</button>
+          </div>
+        </label>
+        <label className="campo" style={{ gridColumn: 'span 2' }}>
+          <span>Rua / avenida</span>
+          <input value={v.logradouro ?? ''} onChange={(e) => muda('logradouro', e.target.value)} />
+        </label>
+        <label className="campo"><span>Número</span><input value={v.numero ?? ''} onChange={(e) => muda('numero', e.target.value)} /></label>
+        <label className="campo"><span>Complemento</span><input value={v.complemento ?? ''} onChange={(e) => muda('complemento', e.target.value)} placeholder="Ap 32, Bloco B" /></label>
+        <label className="campo"><span>Bairro</span><input value={v.bairro ?? ''} onChange={(e) => muda('bairro', e.target.value)} /></label>
+        <label className="campo"><span>Cidade</span><input value={v.cidade ?? ''} onChange={(e) => muda('cidade', e.target.value)} /></label>
+        <label className="campo"><span>UF</span><input maxLength={2} value={v.uf ?? ''} onChange={(e) => muda('uf', e.target.value.toUpperCase())} /></label>
+        <label className="campo">
+          <span>Tipo</span>
+          <select value={v.tipo ?? ''} onChange={(e) => muda('tipo', e.target.value)}>
+            {TIPOS_IMOVEL.map((t) => <option key={t} value={t}>{rotuloTipoImovel(t)}</option>)}
+          </select>
+        </label>
+        <label className="campo"><span>Área (m²)</span><input inputMode="decimal" value={v.m2 ?? ''} onChange={(e) => muda('m2', e.target.value ? Number(e.target.value.replace(',', '.')) || null : null)} /></label>
+        {!salvarLocal && (
+          <>
+            <label className="campo">
+              <span>Imobiliária</span>
+              <select value={v.imob_id ?? ''} onChange={(e) => muda('imob_id', e.target.value || null)}>
+                <option value="">—</option>
+                {(imobs.dados ?? []).map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
+              </select>
+            </label>
+            <label className="campo"><span>Código na imobiliária</span><input value={v.codigo_imobiliaria ?? ''} onChange={(e) => muda('codigo_imobiliaria', e.target.value)} /></label>
+          </>
+        )}
+      </div>
+      <EscolhaMobilia mobilia={(v.mobilia as Mobilia) ?? 'sem'} planejados={!!v.planejados} aoMudar={(m, p) => setV((o) => ({ ...o, mobilia: m, planejados: p }))} />
+      {!salvarLocal && (
+        <label className="campo"><span>Observações do imóvel</span><textarea value={v.obs ?? ''} onChange={(e) => muda('obs', e.target.value)} placeholder="Portaria, acesso, vaga…" style={{ minHeight: 64 }} /></label>
+      )}
+      {erro && <div className="aviso aviso-erro"><Icone nome="alerta" />{erro}</div>}
+      <div className="linha">
+        <button type="button" className="btn btn-marinho" onClick={salvar} disabled={salvando}>{salvando ? 'Salvando…' : textoSalvar}</button>
+        {aoCancelar && <button type="button" className="btn" onClick={aoCancelar}>Cancelar</button>}
+      </div>
+    </div>
+  );
+}
+
+export function EscolhaMobilia({ mobilia, planejados, aoMudar }: { mobilia: Mobilia; planejados: boolean; aoMudar: (m: Mobilia, p: boolean) => void }) {
+  return (
+    <div className="grade-2">
+      <div className="campo">
+        <span>Mobília</span>
+        <div className="opcoes">
+          {(['sem', 'semi', 'mobiliado'] as Mobilia[]).map((m) => (
+            <button type="button" key={m} className="opcao" aria-pressed={mobilia === m} onClick={() => aoMudar(m, planejados)}>{ROTULO_MOBILIA[m]}</button>
+          ))}
+        </div>
+      </div>
+      <div className="campo">
+        <span>Móveis planejados</span>
+        <div className="opcoes">
+          <button type="button" className="opcao" aria-pressed={planejados} onClick={() => aoMudar(mobilia, true)}>Tem planejados</button>
+          <button type="button" className="opcao" aria-pressed={!planejados} onClick={() => aoMudar(mobilia, false)}>Não tem</button>
+        </div>
+      </div>
+    </div>
+  );
+}

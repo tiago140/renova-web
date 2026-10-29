@@ -1,0 +1,691 @@
+// Tipos usados pelo painel. Espelham as tabelas do Supabase (ver ESPEC.md / BACKEND.md).
+
+export type TipoAgenda = 'ENTRADA' | 'SAIDA' | 'REVISTORIA' | 'CONSTATACAO';
+export type Mobilia = 'sem' | 'semi' | 'mobiliado';
+export type ChavesLocal = 'imobiliaria' | 'portaria' | 'inquilino' | 'cofre' | 'outro';
+export type SituacaoRevisao = 'em_revisao' | 'liberada' | 'em_contestacao' | 'encerrada';
+export type TipoLink = 'fotos' | 'contestacao' | 'assinatura';
+export type Papel = 'inquilino' | 'locador' | 'imobiliaria' | 'outro';
+export type RespostaSituacao = 'mantido' | 'corrigido' | 'revistoria';
+/** Vistoria não acompanhada: período em vez de horário (no banco, portal_agenda.inicio = "Manhã" | "Tarde"). */
+export type Periodo = 'manha' | 'tarde';
+
+/** Ocupação de um horário fixo ou período do dia na região (rv_vagas). limite/livre null = sem limite. */
+export interface Vaga {
+  slot: string; // "09:00" … "16:00" | "Manhã" | "Tarde"
+  tipo: 'horario' | 'periodo';
+  ocupadas: number;
+  limite: number | null;
+  livre: number | null;
+}
+
+/** Rescisão do portal atual (linha de rv_listar_rescisoes) + região derivada da imobiliária. */
+export interface Rescisao {
+  id: string;
+  numero: number | null;
+  imob_id: string | null;
+  imobiliaria: string | null;
+  imovel: string | null; // endereço em texto
+  cidade: string | null;
+  contrato: string | null;
+  inq_nome: string | null;
+  inq_whats: string | null;
+  inq_email: string | null;
+  loc_nome: string | null;
+  loc_whats: string | null;
+  loc_email: string | null;
+  data_aviso: string | null; // AAAA-MM-DD
+  data_limite: string | null;
+  data_desocupacao: string | null;
+  vistoria_em: string | null; // timestamptz
+  agenda_id: string | null;
+  codigo_rv: string | null;
+  vist_email: string | null;
+  etapa: string | null; // etapa do portal (aviso, orcamento, …)
+  status: string | null; // 'ativa' | 'cancelada' …
+  laudo_liberado_em: string | null;
+  laudo_url: string | null;
+  criado_em: string | null;
+  /** Região (portal_agenda.grupo) da imobiliária — preenchida no painel a partir de rv_imobiliarias. */
+  regiao: string | null;
+}
+
+/** Resultado da busca global (código RV ou endereço). */
+export interface ResultadoBusca {
+  tipo: 'agendamento' | 'vistoria' | 'imovel' | 'rescisao';
+  codigo_rv: string | null;
+  titulo: string;
+  detalhe: string;
+  link: string;
+}
+
+export interface Membro {
+  email: string;
+  nome: string;
+  regiao: string | null;
+}
+
+export interface Imobiliaria {
+  id: string;
+  nome: string;
+  cidade: string | null;
+  regiao: string | null;
+}
+
+export interface Pessoa {
+  id: string;
+  nome: string;
+  documento: string | null;
+  email: string | null;
+  whats: string | null;
+}
+
+// ---------- Partes do contrato (sem cadastro de pessoas: vivem só no agendamento e na vistoria) ----------
+
+export type PapelParte = 'locador' | 'locatario' | 'fiador' | 'caucionante' | 'procurador' | 'testemunha' | 'administradora' | 'outro';
+
+/** Sócio / representante de uma parte pessoa jurídica. */
+export interface SocioParte {
+  nome: string;
+  documento?: string | null; // só dígitos (CPF)
+  cargo?: string | null; // ex.: "Sócio"
+  assinado_em?: string | null; // só leitura (laudo)
+}
+
+/** Uma parte do contrato (portal_agenda.partes / rv_revisoes.partes; normalizada por rv_partes_validas). */
+export interface Parte {
+  papel: PapelParte;
+  papel_livre?: string | null; // papel 'outro'
+  tipo: 'pf' | 'pj';
+  nome: string; // razão social, se pj — o único campo obrigatório
+  documento?: string | null; // CPF ou CNPJ, só dígitos (a imobiliária pode receber mascarado)
+  email?: string | null;
+  whats?: string | null;
+  procurador_de?: string | null; // papel 'procurador': nome de quem ele representa
+  socios?: SocioParte[];
+  assinado_em?: string | null;
+}
+
+/** rv_vistoria_partes: as efetivas e de onde vieram. */
+export interface PartesVistoria {
+  partes: Parte[];
+  origem: 'vistoria' | 'agendamento' | 'entrada' | 'locacao' | 'nenhuma';
+}
+
+export interface Imovel {
+  id: string;
+  chave_endereco?: string;
+  cep: string | null;
+  logradouro: string;
+  numero: string | null;
+  complemento: string | null;
+  bairro: string | null;
+  cidade: string | null;
+  uf: string | null;
+  tipo: string | null;
+  m2: number | null;
+  mobilia: Mobilia | null;
+  planejados: boolean | null;
+  imob_id: string | null;
+  codigo_imobiliaria: string | null;
+  obs: string | null;
+}
+
+/** Garantia locatícia (rótulos em ui/Garantia.tsx). */
+export type Garantia = 'fianca' | 'caucao' | 'fiador' | 'titulo' | 'sem';
+
+export interface Locacao {
+  id: string;
+  imovel_id: string;
+  imob_id: string | null;
+  inquilino_id: string | null;
+  locador_id: string | null;
+  inquilino?: Pessoa | null;
+  locador?: Pessoa | null;
+  inicio: string | null;
+  fim: string | null;
+  contrato: string | null;
+  garantia?: Garantia | null;
+  ativo: boolean;
+}
+
+/** Linha de portal_agenda (colunas antigas + novas). */
+export interface Agendamento {
+  id: string;
+  dia: string; // AAAA-MM-DD
+  inicio: string | null; // "AAAA-MM-DDTHH:MM" (formato do painel atual)
+  tipo: string;
+  empresa: string | null; // nome da imobiliária
+  imovel: string | null; // endereço em texto
+  bairro: string | null;
+  cidade: string | null;
+  m2: number | null;
+  mobiliado: boolean | null;
+  vist_email: string | null;
+  vist_nome: string | null;
+  obs: string | null;
+  grupo: string | null;
+  imovel_id: string | null;
+  mobilia: Mobilia | null;
+  planejados: boolean | null;
+  chaves_local: ChavesLocal | null;
+  chaves_contato: string | null;
+  locacao_id: string | null;
+  garantia?: Garantia | null;
+  codigo_rv?: string | null;
+  /** Acompanhada → inicio "AAAA-MM-DDTHH:MM"; não acompanhada → inicio "Manhã" | "Tarde". */
+  acompanhada?: boolean | null;
+  imob_id?: string | null;
+  /** 'rv' = criado pelo painel novo (null = painel atual). */
+  origem_painel?: string | null;
+  origem_id?: string | null;
+  /** Partes do contrato informadas no agendamento (portal_agenda.partes). */
+  partes?: Parte[] | null;
+}
+
+/** O que o formulário de agendamento manda salvar. */
+export interface AgendamentoForm {
+  id?: string;
+  imovel: Imovel;
+  tipo: TipoAgenda;
+  dia: string;
+  hora: string; // horário fixo "HH:MM" (acompanhada) ou "Manhã" | "Tarde"
+  acompanhada: boolean;
+  vist_email: string;
+  imob_id: string | null;
+  m2: number | null;
+  mobilia: Mobilia;
+  planejados: boolean;
+  chaves_local: ChavesLocal | null;
+  chaves_contato: string;
+  /** Locação já ligada ao agendamento (histórico do imóvel); o formulário não cria mais locação nem pessoa. */
+  locacao_id: string | null;
+  garantia: Garantia | null;
+  obs: string;
+  /** Partes do contrato (opcional; undefined = não mexe). Gravadas por rv_agenda_partes_salvar. */
+  partes?: Parte[];
+}
+
+export interface VistoriaResumo {
+  id: string;
+  tipo: string;
+  status: string;
+  endereco: string;
+  vistoriador_email: string;
+  vistoriador_nome: string;
+  agenda_id: string | null;
+  data: string | null;
+  total_fotos: number;
+  fotos_confirmadas: number;
+  atualizado_em: string;
+  /** null = vistoria ainda não concluída no app (sem revisão). */
+  situacao: SituacaoRevisao | null;
+  concluida?: boolean;
+  imovel_id?: string | null;
+  contestacoes_abertas?: number;
+  /** Achados da IA abertos (0 para imobiliária). */
+  achados_abertos?: number;
+  /** 'IA' quando a vistoria foi liberada automaticamente pela IA. */
+  revisor_email?: string | null;
+  liberada_em?: string | null;
+  liberada_pela_ia?: boolean;
+  ia_em?: string | null;
+  imob_id?: string | null;
+  imobiliaria?: string | null;
+  codigo_rv?: string | null;
+}
+
+// ---------- Laudo montado a partir do snapshot ----------
+
+export interface FotoLaudo {
+  id: string;
+  caminho: string; // caminho no bucket "vistorias"
+  midia: 'foto' | 'video';
+  confirmada: boolean; // já chegou ao servidor
+  url?: string; // URL assinada (preenchida depois)
+  mini?: string; // URL assinada da miniatura
+  legenda?: string;
+  /** Incluída pelo ADM master no painel (dá para excluir). */
+  painel?: boolean;
+}
+
+export interface ItemLaudo {
+  id: string;
+  numero: string; // "1.2"
+  nome: string;
+  texto: string; // descricao (ou texto corrigido por cima)
+  textoOriginal?: string; // texto do app, quando há correção
+  correcaoIa?: Correcao; // última correção de escrita da IA aplicada (para Desfazer e ver a diferença)
+  correcaoManual?: Correcao;
+  sugestoes: Correcao[]; // sugestões de fato da IA esperando Aceitar/Rejeitar
+  entrada?: { texto: string; fotos: FotoLaudo[]; numero?: string }; // saída: o mesmo item na entrada
+  entradaItemId?: string;
+  subitem: boolean;
+  classificacao?: string;
+  reparo?: string;
+  entradaTexto?: string;
+  fotos: FotoLaudo[];
+  /** Fotos/vídeos que o ADM master tirou do laudo (dá para restaurar). */
+  fotosRemovidas?: FotoLaudo[];
+}
+
+export interface AmbienteLaudo {
+  id: string;
+  numero: number;
+  nome: string;
+  observacao?: string;
+  itens: ItemLaudo[];
+}
+
+export interface CabecalhoLaudo {
+  id: string;
+  tipo: string;
+  endereco: string;
+  data: string | null;
+  vistoriador: string;
+  tipoImovel?: string;
+  metragem?: number | null;
+  observacoes?: string;
+}
+
+export interface Laudo {
+  cabecalho: CabecalhoLaudo;
+  ambientes: AmbienteLaudo[];
+  /** Medidores (energia, água, gás) do snapshot, com as fotos de cada um. */
+  medidores?: MedidorLaudo[];
+  totalFotos: number;
+  fotosFaltando: number;
+}
+
+/** Medidor do snapshot (tabela medidor do app). itemId = `medidor:{vistoria}:{tipo}`, o mesmo das fotos e dos achados. */
+export interface MedidorLaudo {
+  tipo: string;
+  rotulo: string;
+  itemId: string;
+  naoPossui: boolean;
+  ligado: boolean | null;
+  numero: string;
+  leitura: string;
+  /** Saída/revistoria: a leitura do mesmo medidor na entrada. */
+  leituraEntrada?: string;
+  fotos: FotoLaudo[];
+}
+
+export interface AlteracaoIa {
+  de: string;
+  para: string;
+  motivo: string;
+  tipo: 'escrita' | 'fato';
+}
+
+/** origem: 'manual' (revisor) ou 'ia'. tipo 'fato' = sugestão da IA (de → para) que o revisor aceita ou rejeita. */
+export type SituacaoCorrecao = 'aplicada' | 'sugerida' | 'aceita' | 'rejeitada' | 'desfeita';
+export interface Correcao {
+  id: string;
+  vistoria_id: string;
+  item_id: string;
+  ambiente: string | null;
+  item: string | null;
+  texto_original: string | null;
+  texto_corrigido: string;
+  por: string | null;
+  em: string;
+  origem?: 'manual' | 'ia' | null;
+  situacao?: SituacaoCorrecao | null;
+  tipo?: 'escrita' | 'fato' | null;
+  alteracoes?: AlteracaoIa[] | null;
+  avisos?: string[] | null;
+}
+
+export type Gravidade = 'alta' | 'media' | 'baixa';
+/** Achado da IA (rv_ia_achados): algo que pode ter faltado ou não bate com as fotos. */
+export interface AchadoIa {
+  id: string;
+  vistoria_id: string;
+  ambiente_id?: string | null;
+  origem?: 'ia' | 'regra' | null;
+  item_id: string | null; // null = achado geral da vistoria
+  tipo: string;
+  gravidade: Gravidade;
+  descricao: string;
+  evidencia: string | null;
+  foto_indice: number | null; // índice (0 = primeira) da foto do item que mostra o achado
+  situacao: 'aberto' | 'resolvido' | 'ignorado';
+  justificativa: string | null;
+  em: string;
+}
+/** Execução da IA por item (item_id null = revisão geral). */
+export interface ExecucaoIa {
+  item_id: string | null;
+  situacao: 'concluida' | 'erro' | 'rodando';
+  em: string;
+  erro?: string | null;
+}
+
+/** rv_ajustes (chave/valor). */
+export interface Ajustes {
+  /** Liberação pela IA para TODAS as imobiliárias (padrão: desligada). */
+  liberacao_automatica: boolean;
+  /** Imobiliárias com a liberação pela IA ligada (rv_liberacao_auto_imobs). null = servidor ainda sem a escolha por
+   *  imobiliária: vale só o interruptor geral. */
+  liberacao_imobs?: { id: string; nome: string }[] | null;
+}
+
+export interface Refazer {
+  id: string;
+  vistoria_id: string;
+  ambiente_id: string;
+  item_id: string | null;
+  motivo: string;
+  situacao: 'pendente' | 'feito' | 'cancelado';
+  por: string | null;
+  em: string;
+}
+
+export interface LinkExterno {
+  id: string;
+  token: string; // '' para a imobiliária (rv_imob_links não devolve o token)
+  tipo: TipoLink;
+  papel: Papel;
+  vistoria_id: string;
+  expira_em: string;
+  cancelado_em: string | null;
+  criado_em: string;
+  criado_por: string | null;
+  acessos: number;
+  ultimo_acesso: string | null;
+  /** Reinício da contestação pelo ADM master (rv_reiniciar_contestacao). */
+  reaberturas?: number;
+  reaberto_em?: string | null;
+}
+
+export interface Revisao {
+  vistoria_id: string;
+  situacao: SituacaoRevisao;
+  revisor_email: string | null;
+  liberada_em: string | null;
+  obs: string | null;
+  ia_em?: string | null; // quando a IA passou pela vistoria inteira
+  codigo_rv?: string | null;
+  imob_id?: string | null;
+}
+
+/** rv_ia_pendentes / painel-ia {acao:"pendentes"}. rodando: item_id ('' = revisão geral). */
+export interface IaPendentes {
+  itens_total: number;
+  itens_pendentes: string[];
+  rodando: string[];
+  geral_concluida: boolean;
+  ia_em: string | null;
+  /** Revisão em lote (Message Batches, 50% mais barata; rv_ia_lote). ativo = a fila cuida das vistorias recém-concluídas. */
+  lote?: { ativo: boolean; fila: number; enviado: number; desde: string | null; ultimo_erro: string | null } | null;
+}
+
+/** rv_bloqueios_liberacao (e error.details de rv_liberar). */
+export type CodigoBloqueio = 'nao_concluida' | 'achados' | 'ia_pendente' | 'ia_geral_pendente' | 'sugestoes' | 'refazer';
+export interface Bloqueio {
+  codigo: CodigoBloqueio | string;
+  quantidade: number;
+  mensagem: string;
+  itens?: string[];
+}
+export interface BloqueiosLiberacao {
+  pode: boolean;
+  bloqueios: Bloqueio[];
+  /** Só para o ADM master: os bloqueios valem como aviso; estes (não concluída no app) continuam impedindo. */
+  master?: boolean;
+  bloqueios_duros?: string[];
+}
+
+export interface Assinatura {
+  id: string;
+  nome: string;
+  documento: string | null;
+  papel: Papel;
+  aceite_em: string;
+  /** código (hash) do laudo no momento da assinatura (rv_hash_laudo) */
+  hash_snapshot?: string | null;
+}
+
+export interface RevisaoCompleta {
+  /** código (hash) do laudo como está agora (rv_hash_laudo), quando dá para ler; compara com o das assinaturas */
+  hashLaudo?: string | null;
+  resumo: VistoriaResumo;
+  laudo: Laudo;
+  revisao: Revisao;
+  correcoes: Correcao[];
+  refazer: Refazer[];
+  links: LinkExterno[];
+  assinaturas: Assinatura[];
+  achados: AchadoIa[];
+  execucoes: ExecucaoIa[];
+  contestacoes: ContestacaoResumo[];
+  /** Só gestor (null para imobiliária): o que falta a IA revisar, pelo banco. */
+  iaPendentes: IaPendentes | null;
+}
+
+// ---------- Contestações ----------
+
+export interface Apontamento {
+  id: string;
+  contestacao_id: string;
+  ambiente_id: string | null;
+  ambiente: string | null;
+  item_id: string | null;
+  item: string | null;
+  texto: string;
+  fotos: string[]; // caminhos no bucket "contestacoes"
+  fotosUrl?: string[];
+  resposta: string | null;
+  resposta_situacao: RespostaSituacao | null;
+  respondido_por: string | null;
+  respondido_em: string | null;
+}
+
+export interface ContestacaoResumo {
+  id: string;
+  vistoria_id: string;
+  endereco: string;
+  papel: Papel;
+  nome: string | null;
+  enviada_em: string | null;
+  situacao: 'aberta' | 'respondida' | 'encerrada';
+  total: number;
+  respondidos: number;
+  /** Quem contestou (o link pede nome, CPF e e-mail antes de começar): mascarados para todos. */
+  cpf_mascarado?: string | null;
+  email_mascarado?: string | null;
+}
+
+export interface ContestacaoCompleta extends ContestacaoResumo {
+  /** CPF e e-mail completos de quem contestou: só a equipe Renova recebe (rv_contestacao_identidade). */
+  identidade?: { cpf: string; email: string } | null;
+  apontamentos: Apontamento[];
+  laudo: Laudo | null; // para mostrar o texto do item contestado
+  /** imóvel da vistoria (rv_revisoes.imovel_id) — "Agendar revistoria" já abre com ele */
+  imovel_id?: string | null;
+}
+
+export interface EventoLinha {
+  quando: string;
+  tipo: 'agendamento' | 'vistoria' | 'locacao';
+  titulo: string;
+  detalhe: string;
+  link?: string;
+}
+
+// ---------- Página externa (Edge Function painel-publico) ----------
+
+export interface ApontamentoPublico {
+  ambiente_id: string;
+  item_id: string;
+  texto: string;
+  fotos: string[];
+}
+
+export interface FotoPublica {
+  url: string;
+  legenda?: string;
+  midia?: string;
+}
+export interface ItemPublico {
+  id: string;
+  numero: number | string;
+  nome: string;
+  texto: string;
+  corrigido?: boolean;
+  classificacao?: string;
+  reparo?: string;
+  fotos: FotoPublica[];
+}
+export interface ApontamentoEnviado {
+  id: string;
+  ambiente_id: string;
+  ambiente: string;
+  item_id: string;
+  item: string;
+  texto: string;
+  fotos: { caminho: string; url: string | null }[];
+  resposta: string | null;
+  resposta_situacao: RespostaSituacao | null;
+  respondido_em: string | null;
+}
+
+export interface DadosPublicos {
+  /** vencido: link de contestação já enviada aberto depois do prazo, só para a consulta pelo CPF. */
+  link: { tipo: TipoLink; papel: Papel; expira_em: string; vencido?: boolean };
+  situacao_revisao?: string;
+  imobiliaria: { nome: string } | null;
+  vistoria: { id: string; tipo: string; endereco: string; data: string | null; vistoriador: string; codigo_rv?: string | null };
+  ambientes: { id: string; numero: number | string; nome: string; itens: ItemPublico[] }[];
+  /** Enviada: o carregamento traz só o resumo (apontamentos vazio); os itens e as respostas vêm de "consultar" com o CPF. */
+  contestacao?: { id: string; situacao: string; nome?: string; enviada_em?: string | null; cpf_mascarado?: string | null; identificada?: boolean; consulta_por_cpf?: boolean; apontamentos: ApontamentoEnviado[] } | null;
+  assinatura?: { aceite_em: string; nome: string } | null;
+  limites?: { fotos_por_apontamento: number; texto: number; nome: number };
+}
+
+// ---------- Perfis e acessos ----------
+
+/** rv_minhas_imobiliarias (uma por usuário) + região de rv_imobiliarias. */
+export interface ImobDoUsuario {
+  id: string;
+  nome: string;
+  cidade?: string | null;
+  regiao?: string | null;
+  /** Administrador da imobiliária: corrige o texto dos laudos liberados dela (rv_minhas_imobs_admin). */
+  admin?: boolean;
+}
+
+export type Perfil =
+  | { tipo: 'gestor'; email: string; /** ADM master (rv_eh_master): libera concluída com pendências, corrige e imprime sem trava. */ master?: boolean }
+  | { tipo: 'imob'; email: string; imobs: ImobDoUsuario[] }
+  | { tipo: 'nenhum'; email: string };
+
+export interface AcessoImob {
+  user_id: string;
+  email: string;
+  nome: string;
+  papel?: string | null;
+  criado_em: string | null;
+  ultimo_login: string | null;
+}
+
+/** O que a imobiliária manda ao pedir um agendamento (rv_imob_agendar). */
+export interface PedidoImob {
+  imob_id: string;
+  tipo: TipoAgenda;
+  dia: string;
+  hora: string; // "HH:MM" (acompanhada) ou "Manhã" | "Tarde"
+  acompanhada: boolean;
+  imovel_id: string | null;
+  imovel: Partial<Imovel> | null; // endereço novo (quando não escolheu um do cadastro)
+  m2: number | null;
+  mobilia: Mobilia;
+  planejados: boolean;
+  chaves_local: ChavesLocal | null;
+  chaves_contato: string;
+  garantia: Garantia | null;
+  obs: string;
+  /** Partes do contrato (opcional) — vão em p_dados.partes de rv_imob_agendar. */
+  partes: Parte[];
+}
+
+// ---------- Atribuição automática (backend/supabase/sql/atribuicao_auto.sql) ----------
+
+/** Situação da atribuição do agendamento (rv_agenda_atribuicoes.situacao). */
+export type SituacaoAtribuicao = 'aguardando' | 'sugerida' | 'sem_candidato' | 'atribuida' | 'aprovada' | 'trocada' | 'sem_vistoriador' | 'recusada';
+
+/** Aceite do vistoriador no app (aceite_vistoria.sql): null = não exigido / atribuição antiga. */
+export type Aceite = 'pendente' | 'aceita' | 'recusada' | 'vencida' | null;
+
+export interface RecusaVistoriador {
+  email: string;
+  nome: string | null;
+  motivo: string | null;
+  em: string | null;
+  /** quem registrou: o próprio e-mail ou 'auto' (prazo vencido) */
+  por?: string | null;
+}
+
+/** Candidato de rv_sugerir_vistoriador (do melhor para o pior). */
+export interface CandidatoVistoriador {
+  posicao: number;
+  email: string;
+  nome: string;
+  pontos: number;
+  disponivel: boolean;
+  motivo: string;
+}
+
+/** rv_agenda_atribuicao_info: gestor recebe tudo; imobiliária só o andamento. */
+export interface AtribuicaoInfo {
+  agenda_id: string;
+  recebida_em: string | null;
+  situacao: SituacaoAtribuicao | null;
+  modo: string | null;
+  vist_nome: string | null;
+  atribuida_em: string | null;
+  automatica: boolean | null;
+  app_visto_em: string | null;
+  aceite?: Aceite;
+  aceite_em?: string | null;
+  // só gestor
+  aceite_prazo?: string | null;
+  aceite_motivo?: string | null;
+  recusas?: RecusaVistoriador[];
+  motivo?: string | null;
+  candidatos?: CandidatoVistoriador[];
+  sugerido_email?: string | null;
+  sugerido_nome?: string | null;
+  atribuida_por?: string | null;
+}
+
+export type ModoAtribuicao = 'automatica' | 'sugerida' | 'manual';
+
+/** rv_ajustes 'atribuicao' (rv_atribuicao_config / rv_salvar_atribuicao). */
+export interface AtribuicaoCfg {
+  ativa: boolean;
+  modo: ModoAtribuicao;
+  criterio: string; // regiao+carga+horario[+historico][+qualidade]
+  aplicar_em_portal: boolean;
+  aceitar_sem_regiao: boolean;
+  max_por_dia: number;
+  max_por_periodo: number;
+  duracao_min: number;
+  duracao_grande_min: number;
+  notificar_equipe: boolean;
+  notificar_imob: boolean;
+  /** O vistoriador precisa aceitar no app (padrão true) e em quantos minutos (padrão 120). */
+  exigir_aceite: boolean;
+  prazo_aceite_min: number;
+  /** Fila de e-mails do portal entregando? (só leitura) */
+  fila_email_ok?: boolean;
+}
+
+export interface ResultadoAtribuicao {
+  ok: boolean;
+  situacao?: SituacaoAtribuicao;
+  vist_email?: string | null;
+  vist_nome?: string | null;
+  motivo?: string | null;
+}
