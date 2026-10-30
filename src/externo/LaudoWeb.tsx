@@ -384,15 +384,35 @@ function QuadroSaida({ i, a, laudo, abrir }: { i: ItemSaidaWeb; a: AmbienteWeb; 
   );
 }
 
-/** Todas as fotos e vídeos do laudo, por ambiente (galeria "Fotos e vídeos"). */
+/** Todas as fotos e vídeos do laudo, por ambiente (galeria "Fotos e vídeos"). Os medidores entram no fim, como mais
+ *  um "ambiente" (pedido do Tiago, 30/10/2026), com a situação, o número e a leitura de cada um. */
 function midiasPorAmbiente(laudo: LaudoWebDados): { amb: AmbienteWeb; fotos: FotoWeb[] }[] {
-  return laudo.ambientes.map((amb) => {
+  const grupos = laudo.ambientes.map((amb) => {
     const fotos: FotoWeb[] = [...(amb.fotos ?? [])];
     for (const it of amb.itens) {
       if (ehItemSaida(it)) fotos.push(...(it.fotos ?? []));
     }
     return { amb, fotos: fotos.filter((f) => f.url || f.mini) };
   });
+  const fotosMed = (laudo.medidores_fotos ?? []).filter((f) => f.url || f.mini);
+  if (fotosMed.length) {
+    const n = laudo.ambientes.length + 1;
+    const vazio = (v: unknown) => { const t = String(v ?? '').trim(); return !t || /^NÃO INFORMAD/i.test(t); };
+    const itens: ItemLaudoWeb[] = (laudo.medidores ?? []).map((m, k) => ({
+      numero: `${n}.${k + 1}`,
+      nome: (m.tipo || 'Medidor').replace(/^./, (c) => c.toUpperCase()),
+      nivel: 0,
+      texto: m.nao_possui ? 'Não possui.' : [
+        m.situacao ? m.situacao.charAt(0) + m.situacao.slice(1).toLowerCase() : '',
+        `nº do medidor ${vazio(m.numero) ? 'não informado' : m.numero}`,
+        laudo.medidores_saida
+          ? `leitura na entrada ${vazio(m.leitura_entrada) ? 'não informada' : m.leitura_entrada}, na saída ${vazio(m.leitura_saida) ? 'não informada' : m.leitura_saida}`
+          : `leitura ${vazio(m.leitura) ? 'não informada' : m.leitura}`,
+      ].filter(Boolean).join(' · ') + '.',
+    }));
+    grupos.push({ amb: { numero: n, nome: 'Medidores', resumo: '', itens }, fotos: fotosMed });
+  }
+  return grupos;
 }
 function midiasDoLaudo(laudo: LaudoWebDados) {
   return midiasPorAmbiente(laudo).flatMap((x) => x.fotos);

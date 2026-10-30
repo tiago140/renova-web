@@ -62,7 +62,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 16   # 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
+VERSAO_CONVERSOR = 17   # 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
 #                         numa página; 14: textos do corpo 7% maiores, "Cuide" com fundo branco
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
@@ -221,7 +221,9 @@ def defeitos_no_texto(texto):
     return saida
 
 
-def trecho_do_defeito(texto, defeito):
+def trecho_do_defeito(texto, defeito, estender=True):
+    """Oração do texto onde o defeito aparece. Oração sem sujeito ("não funciona", "com trincas") volta uma oração para
+    dizer de quem se fala ("um ventilador de teto com três pás, não funciona") — pedido do Tiago, 30/10/2026."""
     padrao = _DEFEITOS.get(defeito)
     if not padrao:
         return defeito
@@ -230,50 +232,132 @@ def trecho_do_defeito(texto, defeito):
         return defeito
     ini = max(texto.rfind(x, 0, m.start()) for x in ",;.")
     ini = 0 if ini < 0 else ini + 1
+    if estender and ini > 0 and all(w.lower() in _LIGACAO for w in texto[ini:m.start()].split()):
+        # volta ao começo do bloco (";"/".") — o componente inteiro; bloco muito longo: só a oração anterior
+        bloco = max(texto.rfind(x, 0, ini - 1) for x in ";.")
+        bloco = 0 if bloco < 0 else bloco + 1
+        if m.start() - bloco <= 180:
+            ini = bloco
+        else:
+            antes = max(texto.rfind(x, 0, ini - 1) for x in ",;.")
+            ini = 0 if antes < 0 else antes + 1
     fins = [i for i in (texto.find(x, m.end()) for x in ",;.") if i >= 0]
     fim = min(fins) if fins else len(texto)
     t = texto[ini:fim].strip()
     return t or defeito
 
 
-def reparo_para(defeito, item):
-    n = (item or "").lower()
-    if defeito in ("mancha", "descascado"):
+# Palavras que não dizem de quem se fala: oração só com elas antes do defeito ("com trincas", "que não funciona") volta
+# uma oração. "uma mancha", "furo de bucha" já têm sujeito.
+_LIGACAO = {"com", "e", "que", "mas", "porém", "porem", "está", "esta", "estão", "estao", "apresenta", "apresentam",
+            "apresentando", "também", "tambem", "ainda", "porque", "pois"}
+
+
+# O reparo sai do que o DEFEITO descreve (vidro, ventilador, tanque…), não do nome do item: "Teto" com ventilador que
+# não funciona não é "Trocar a lâmpada"; vidro trincado não leva "pintura" (Tiago, 30/10/2026). Ordem = prioridade.
+_COMPONENTES = [
+    ("vidro", r"vidros?|espelhos?|blindex"),
+    ("ventilador", r"ventilador(es)?|exaustor(es)?|ar[- ]condicionados?|coifas?"),
+    ("chuveiro", r"chuveiros?|duchas?|aquecedor(es)?"),
+    ("eletrico", r"tomadas?|interruptor(es)?|campainhas?|interfones?|disjuntor(es)?|fia[cç][aã]o"),
+    ("lampada", r"l[aâ]mpadas?|lumin[aá]rias?|plafons?|spots?|lustres?|arandelas?|refletor(es)?|pendentes?"),
+    ("torneira", r"torneiras?|misturador(es)?|monocomando"),
+    ("hidraulica", r"sif[aã]o|sif[oõ]es|flex[ií]ve(l|is)|registros?|descargas?|v[aá]lvulas?|caixa acoplada|engates?|canos?|encanamentos?"),
+    ("louca", r"cubas?|tanques?|pias?|vasos?|lavat[oó]rios?|bancadas?|granito|m[aá]rmore|bacias?"),
+    ("revestimento", r"pisos?|azulejos?|cer[aâ]micas?|porcelanatos?|pastilhas?|revestimentos?|rodap[eé]s?|soleiras?|ladrilhos?|rejuntes?"),
+    ("calcada", r"cal[cç]adas?|cimentados?|contrapisos?|concreto|asfalto|paralelep[ií]pedos?"),
+    ("pintado", r"paredes?|tetos?|forros?|muros?|fachadas?|reboco|massa corrida|pintura|gesso|alvenaria|laje"),
+]
+_RE_COMPONENTES = [(g, re.compile(f"(?<![a-zà-ú])({p})(?![a-zà-ú])", re.IGNORECASE)) for g, p in _COMPONENTES]
+
+
+def componente_do_defeito(texto):
+    """Grupo do que o trecho descreve (vidro, ventilador, lampada, louca, pintado…) ou None."""
+    for g, r in _RE_COMPONENTES:
+        if r.search(texto or ""):
+            return g
+    return None
+
+
+def _componente(defeito, trecho, item):
+    """O que tem o defeito: o que vem ANTES do defeito no trecho ("vidro ondulado com trinca…"); senão o item
+    ("uma mancha próxima ao rodapé" em Paredes = parede); senão o trecho todo ("trinca no vidro da janela")."""
+    t = trecho or ""
+    padrao = _DEFEITOS.get(defeito)
+    m = _re_defeito(padrao).search(t) if padrao else None
+    antes = t[:m.start()] if m else ""
+    return componente_do_defeito(antes) or componente_do_defeito(item) or componente_do_defeito(t)
+
+
+def reparo_para(defeito, item, trecho=""):
+    t = (trecho or "").lower()
+    comp = _componente(defeito, t, item)
+    if defeito == "descascado":
         return "Fazer pintura"
+    if defeito == "mancha":
+        return "Fazer pintura" if comp in ("pintado", None) else "Fazer reparo"
     if defeito == "sujeira":
         return "Fazer faxina"
     if defeito == "quebrado":
+        if comp == "vidro":
+            return "Trocar o espelho" if "espelho" in t else "Trocar o vidro"
+        if comp == "torneira":
+            return "Trocar torneira"
         return "Fazer substituição"
-    if defeito == "não funciona" and any(x in n for x in ("lâmpada", "luminária", "teto")):
-        return "Trocar a lâmpada"
-    if defeito in ("não funciona", "vazamento") and any(x in n for x in ("torneira", "pia", "tanque")):
-        return "Trocar torneira"
+    if defeito == "não funciona":
+        if comp == "lampada" or re.search(r"n[aã]o acende|queimad", t):
+            return "Trocar a lâmpada"
+        if comp == "torneira":
+            return "Trocar torneira"
+        return "Fazer reparo"
+    if defeito == "vazamento":
+        return "Trocar torneira" if comp == "torneira" else "Fazer reparo"
     if defeito == "umidade":
-        return "Fazer reparo (verificar infiltração) e pintura"
+        return ("Fazer reparo (verificar infiltração) e pintura" if comp in ("pintado", None)
+                else "Fazer reparo (verificar infiltração)")
     if defeito in ("furo", "trinca"):
-        return "Fazer reparo e pintura"
+        if comp == "vidro":
+            return "Trocar o espelho" if "espelho" in t else "Trocar o vidro"
+        if comp == "revestimento":
+            return "Trocar as peças danificadas"
+        return "Fazer reparo e pintura" if comp == "pintado" else "Fazer reparo"
+    if defeito == "risco":
+        return "Fazer pintura" if comp == "pintado" else "Fazer reparo"
     return "Fazer reparo"
 
 
 def reparo_para_texto(defeito, item):
-    d = (defeito or "").lower()
-    if "lâmpada" in d and ("não acende" in d or "queimad" in d):
-        return "Trocar a lâmpada"
-    if "torneira" in d and any(x in d for x in ("vaz", "ping", "danific")):
-        return "Trocar torneira"
-    if "mancha" in d or "descasc" in d:
-        return "Fazer pintura"
-    if any(x in d for x in ("sujeira", "sujo", "suja")):
-        return "Fazer faxina"
-    if any(x in d for x in ("quebrad", "rachad", "faltando")):
-        return "Fazer substituição"
-    if "furo" in d or "trinca" in d:
-        return "Fazer reparo e pintura"
-    if any(x in d for x in ("infiltra", "umidade", "mofo")):
-        return "Fazer reparo (verificar infiltração) e pintura"
-    if "danificad" in d:
+    """Reparo para um defeito escrito livre ("tomada danificada", "lâmpada que não acende")."""
+    cats = defeitos_no_texto(defeito)
+    if cats:
+        return reparo_para(cats[0], item, defeito)
+    if "faltando" in (defeito or "").lower():
         return "Fazer substituição"
     return "Fazer reparo"
+
+
+_FORA_DA_PINTURA = ("vidro", "louca", "revestimento", "calcada", "torneira", "hidraulica", "eletrico", "ventilador",
+                    "chuveiro", "lampada")
+
+
+def reparo_coerente(reparo, defeito, item):
+    """Reparo sugerido (pela IA) que contradiz o defeito volta para a regra: "Trocar a lâmpada" sem lâmpada nem "não
+    acende" no defeito; "pintura" em vidro, louça, piso, aparelho."""
+    r, d = (reparo or "").lower(), (defeito or "").lower()
+    cats = defeitos_no_texto(d)
+    comp = _componente(cats[0] if cats else "", d, item)
+    if "lâmpada" in r and comp != "lampada" and not re.search(r"l[aâ]mpada|n[aã]o acende|queimad", d):
+        return reparo_para_texto(defeito, item)
+    if "pintura" in r and comp in _FORA_DA_PINTURA:
+        return reparo_para_texto(defeito, item)
+    return reparo
+
+
+def categoria_da_marcacao(marcacao):
+    """"Defeito: Trinca" → "trinca" (categoria de _DEFEITOS, para casar a foto marcada com o defeito do texto)."""
+    d = (marcacao or "")[len(_PREFIXO_DEFEITO):].strip().lower() if (marcacao or "").startswith(_PREFIXO_DEFEITO) else ""
+    cats = defeitos_no_texto(d)
+    return cats[0] if cats else d
 
 
 def _chave_defeito(d):
@@ -290,12 +374,14 @@ def reparos_do_item(item, texto, marcacoes):
     nome = _txt(item.get("nome"))
     lista, vistos = [], []
 
-    def add(defeito, reparo, origem, chave_def=""):
+    def add(defeito, reparo, origem, chave_def="", antigo=""):
         k = _chave_defeito(defeito)
         if not k or any(v in k or k in v for v in vistos):
             return
         vistos.append(k)
         aj = ajustes.get(f"{origem}:{k}")
+        if not isinstance(aj, dict) and antigo:   # ajuste feito antes do trecho ganhar o sujeito (30/10/2026)
+            aj = ajustes.get(f"{origem}:{_chave_defeito(antigo)}")
         aj = aj if isinstance(aj, dict) else {}
         if aj.get("removido") is True:
             return
@@ -304,15 +390,20 @@ def reparos_do_item(item, texto, marcacoes):
 
     if not item.get("entrada_item_id") and not _txt(item.get("entrada_texto")):
         for d in defeitos_no_texto(texto):
-            add(trecho_do_defeito(texto, d), reparo_para(d, nome), "texto", d)
+            trecho = trecho_do_defeito(texto, d)
+            add(trecho, reparo_para(d, nome, trecho), "texto", d, trecho_do_defeito(texto, d, estender=False))
     for d in ficha.get("_defeitos") or []:
         if isinstance(d, dict) and _txt(d.get("descricao")):
             desc = _txt(d["descricao"])
-            add(desc, _txt(d.get("reparo")) or reparo_para(desc, nome), "ia")
+            rep = _txt(d.get("reparo"))
+            add(desc, reparo_coerente(rep, desc, nome) if rep else reparo_para_texto(desc, nome), "ia")
+    do_texto = set(defeitos_no_texto(texto)) if not item.get("entrada_item_id") and not _txt(item.get("entrada_texto")) else set()
     for m in marcacoes:
         if m and m.startswith(_PREFIXO_DEFEITO):
             d = m[len(_PREFIXO_DEFEITO):].strip()
-            add(f"{d} (ver foto)", reparo_para(d, nome), "foto", d)
+            if categoria_da_marcacao(m) in do_texto:
+                continue   # o texto já descreve este defeito ("rachaduras"); a foto marcada vai junto dele
+            add(f"{d} (ver foto)", reparo_para(categoria_da_marcacao(m), nome, d), "foto", d)
     for d in ficha.get("_reparos_manuais") or []:
         if isinstance(d, dict) and _txt(d.get("descricao")):
             lista.append((_txt(d["descricao"]), _txt(d.get("reparo")) or "Fazer reparo", "manual", ""))
@@ -680,7 +771,8 @@ def _converter_laudo(base, e):
         for it in a["itens"]:
             marc = [f.marcacao for f in it["fotos"]]
             for defeito, reparo, _origem, chave in reparos_do_item(it["linha"], it["texto"], marc):
-                marcadas = [f for f in it["fotos"] if chave and f.marcacao == f"{_PREFIXO_DEFEITO}{chave}"]
+                marcadas = [f for f in it["fotos"] if chave and categoria_da_marcacao(f.marcacao) in
+                            (chave.lower(), *defeitos_no_texto(chave))]
                 reparos.append({"numero": it["numero"], "ambiente": a["nome"], "item": it["nome"],
                                 "defeito": _inicial(defeito), "reparo": _inicial(reparo),
                                 "fotos": marcadas or it["fotos"][:4]})
