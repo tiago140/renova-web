@@ -103,6 +103,7 @@ from laudo_pdf import (AZUL, BASE, CINZA, ESCURO, FUNDO_CLARO, LADO_MAX_PX,  # n
                        estilo_termo, estilo_texto, preparar_fotos, personalizacao_do, textos_do, usar_tema, TEMA,
                        pagina_assinaturas, valor_medidor, _f)
 
+from laudo_pdf import frase_chaves  # noqa: E402  (mesmo texto das chaves da entrada)
 from laudo_pdf import Foto, NUMERO, cartao_contestacao, cartao_fotos, cartoes_da_vistoria, link_fotos  # noqa: E402,F401  (reexportado: from saida_pdf import Foto)
 from laudo_pdf import Video, _como_video, cartao_video  # noqa: E402,F401  (vídeos dos apontamentos)
 
@@ -485,29 +486,20 @@ def _qtd_chaves(n):
 
 
 def bloco_chaves(chaves):
-    """Linha com selo: CONFORME (verde) / FALTA N CHAVE(S) (vermelho) / N A MAIS (azul) / SEM CHAVES; com "Onde estão"
-    no fim quando o vistoriador informou (chaves num lugar só, 30/10/2026)."""
-    linha = _bloco_chaves_sem_onde(chaves)
-    onde = _txt((chaves or {}).get("onde")).strip().rstrip(".")
-    if onde:
-        linha = LinhaSelo(linha.selo, linha.cor, f"{linha.p.text} <b>Onde estão:</b> {onde[:1].upper() + onde[1:]}.")
-    return linha
-
-
-def _bloco_chaves_sem_onde(chaves):
+    """Linha com selo: CONFORME (verde) / FALTA N CHAVE(S) (vermelho) / N A MAIS (azul) / SEM CHAVES. A quantidade de
+    cada lado é a escrita na descrição (frase_chaves/quantidade_chaves, as mesmas da entrada). "Onde estão" não sai
+    no laudo (Tiago, 30/10/2026)."""
     if not chaves:
-        return LinhaSelo("NÃO INFORMADO", CINZA, "<b>Chaves não informadas.</b> A informação sobre as chaves é "
-                                                  "obrigatória em toda vistoria.")
+        return LinhaSelo("NÃO INFORMADO", CINZA, "A informação sobre as chaves é obrigatória em toda vistoria.")
     ent, sai = chaves.get("entrada"), chaves.get("saida")
-    de = f" ({_txt(chaves['descricao_entrada'])})" if chaves.get("descricao_entrada") else ""
-    ds = f" ({_txt(chaves['descricao'])})" if chaves.get("descricao") else ""
-    txt_ent = f"<b>Entrada: {_qtd_chaves(ent)}</b>{de}" if ent is not None else "<b>Entrada:</b> não informada"
+    de, ds = _txt(chaves.get("descricao_entrada")), _txt(chaves.get("descricao"))
+    txt_ent = (f"Na entrada, {frase_chaves(ent, de)}" if (ent is not None or de) else "Na entrada, não informada")
     if chaves.get("com_chaves") is False:
         motivo = _txt(chaves.get("motivo")) or "não informado"
-        return LinhaSelo("SEM CHAVES", VERMELHO, f"{txt_ent}. <b>Saída: sem chaves</b> — motivo: {motivo}.")
-    txt_sai = f"<b>Saída: {_qtd_chaves(sai)}</b>{ds}" if sai is not None else "<b>Saída:</b> não informada"
+        return LinhaSelo("SEM CHAVES", VERMELHO, f"{txt_ent}. <b>Na saída, sem chaves</b> — motivo: {motivo}.")
+    txt_sai = f"na saída, {frase_chaves(sai, ds)}" if (sai is not None or ds) else "na saída, não informada"
     if ent is None or sai is None:
-        return LinhaSelo("COM CHAVES", VERDE, f"{txt_ent} · {txt_sai}.")
+        return LinhaSelo("", TEXTO, f"{txt_ent} · {txt_sai}.")
     dif = sai - ent
     if dif < 0:
         falta = -dif

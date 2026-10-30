@@ -587,7 +587,7 @@ function GradeMini({ fotos, abrir }: { fotos: FotoWeb[]; abrir: AbrirFotos }) {
 function LinhaSelo({ s }: { s: SeloWeb }) {
   return (
     <div className="lw-selo" style={{ '--cor': s.cor } as CSSProperties}>
-      <span className="lw-selo-rot" style={{ color: s.cor }}>{s.selo}</span>
+      {s.selo && <span className="lw-selo-rot" style={{ color: s.cor }}>{s.selo}</span>}
       <span className="t" dangerouslySetInnerHTML={html(s.texto_html)} />
     </div>
   );

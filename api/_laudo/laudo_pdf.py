@@ -2307,7 +2307,9 @@ class LinhaSelo(Flowable):
         self.larg_selo = larg_selo
 
     def wrap(self, *_):
-        self.sw = self.larg_selo or (pdfmetrics.stringWidth(self.selo, SANS_X, _f(6.8)) + 0.4 * len(self.selo) + 8 * mm)
+        # sem selo (chaves entregues): o texto começa na margem do quadro
+        self.sw = (self.larg_selo or (pdfmetrics.stringWidth(self.selo, SANS_X, _f(6.8)) + 0.4 * len(self.selo) + 8 * mm)
+                   if self.selo else -4 * mm)
         _, h = self.p.wrap(LARGURA_UTIL - self.sw - 12 * mm, 999)
         self.h = max(h, 5 * mm) + 5 * mm
         return LARGURA_UTIL, self.h
@@ -2317,9 +2319,10 @@ class LinhaSelo(Flowable):
         c.setStrokeColor(LINHA)
         c.setLineWidth(0.6)
         c.roundRect(0, 0, LARGURA_UTIL, h, 1.6 * mm, stroke=1, fill=0)
-        c.setFillColor(self.cor)
-        c.setFont(SANS_X, _f(6.8))
-        c.drawString(4 * mm, h - 5.75 * mm, self.selo, charSpace=0.4)
+        if self.selo:
+            c.setFillColor(self.cor)
+            c.setFont(SANS_X, _f(6.8))
+            c.drawString(4 * mm, h - 5.75 * mm, self.selo, charSpace=0.4)
         _, ph = self.p.wrap(LARGURA_UTIL - self.sw - 12 * mm, 999)
         self.p.drawOn(c, self.sw + 8 * mm, h - 2.5 * mm - max(ph, 5 * mm) + (max(ph, 5 * mm) - ph) / 2)
 
@@ -2345,32 +2348,105 @@ def valor_medidor(v, feminino=False):
     return f'<font name="{SANS}" size="{_f(9)}" color="{_hex(CINZA_CLARO)}">não informad{"a" if feminino else "o"}</font>'
 
 
+# ---- Chaves: quantidade lida da descrição, frase sem repetir "com chaves" (Tiago, 30/10/2026) ----
+# No app a quantidade nasce em 1 e o vistoriador escreve a contagem na descrição ("cinco simples", "uma simples e uma
+# gorja"); o laudo saía "Com chaves: 1 chave (cinco simples)". Agora o número escrito na descrição vale; a quantidade
+# do campo só entra quando a descrição não traz número.
+_NUM_CHAVE = {"um": 1, "uma": 1, "dois": 2, "duas": 2, "tres": 3, "quatro": 4, "cinco": 5, "seis": 6, "sete": 7,
+              "oito": 8, "nove": 9, "dez": 10, "onze": 11, "doze": 12, "treze": 13, "catorze": 14, "quatorze": 14,
+              "quinze": 15, "dezesseis": 16, "dezessete": 17, "dezoito": 18, "dezenove": 19, "vinte": 20}
+# o número antes destes não é chave ("um controle do portão", "um chaveiro com três chaves")
+_NAO_CHAVE = re.compile(r"^(controles?|cart(ao|oes)|tags?|chaveiros?|molhos?|argolas?|cadeados?|crach[aá]s?|"
+                        r"senhas?|pares?|portas?|port[oõ]es?|fechaduras?)$")
+_ADJ_SING = {"tetras": "tetra", "gorjas": "gorja", "yales": "yale", "pantografadas": "pantografada"}
+
+
+def _palavras(desc):
+    return re.findall(r"[0-9]+|[A-Za-zÀ-ÿ-]+", str(desc or ""))
+
+
+def _numeros_chaves(desc):
+    """[(posição, valor, conta_como_chave)] dos números da descrição (algarismo ou por extenso)."""
+    ws = _palavras(desc)
+    out = []
+    for i, w in enumerate(ws):
+        b = _sem_acento(w.lower())
+        v = int(b) if b.isdigit() else _NUM_CHAVE.get(b)
+        if v is None or v > 99:
+            continue
+        prox = _sem_acento(ws[i + 1].lower()) if i + 1 < len(ws) else ""
+        out.append((i, v, not _NAO_CHAVE.match(prox)))
+    return out
+
+
+def contar_chaves(desc):
+    """Quantas chaves a descrição diz ("cinco simples" 5; "duas tetras e sete simples" 9; "uma simples e uma gorja" 2;
+    "duas chaves e um controle do portão" 2). None quando não há número."""
+    nums = [v for _i, v, conta in _numeros_chaves(desc) if conta]
+    return sum(nums) if nums else None
+
+
+def quantidade_chaves(qtd, desc):
+    """Quantidade que vale no laudo: a maior entre o campo e a contagem escrita na descrição. O campo nasce em 1 no app
+    ("1" + "cinco simples" = 5); quando o campo é maior, ele conta também o que a descrição não numera (controle do
+    portão, cópias), e vale ele."""
+    n = contar_chaves(desc)
+    try:
+        q = int(qtd)
+    except (TypeError, ValueError):
+        q = 0
+    m = max(n or 0, q)
+    return m if m > 0 else None
+
+
+def _n_chaves(n):
+    return f"{n} {'chave' if n == 1 else 'chaves'}"
+
+
+def frase_chaves(qtd, desc):
+    """Texto das chaves, sem repetir: "5 chaves simples" / "9 chaves: duas tetras e sete simples" / "Duas chaves simples
+    e um controle do portão" / "2 chaves" (desc já escapada; sem ponto final)."""
+    desc = str(desc or "").strip().rstrip(".").strip()
+    if desc and desc.upper() == desc:
+        desc = desc[:1] + desc[1:].lower()     # TUDO MAIÚSCULO -> frase
+    n = quantidade_chaves(qtd, desc)
+    if not desc:
+        return f"<b>{_n_chaves(n)}</b>" if n else "<b>Chaves entregues</b> (quantidade não informada)"
+    nums = _numeros_chaves(desc)
+    ws = _palavras(desc)
+    if len(nums) == 1 and nums[0][0] == 0 and nums[0][2] and nums[0][1] == n:
+        # "cinco simples" / "3 chaves tetra": número no começo e nada mais contado -> "5 chaves simples"
+        resto = desc[re.search(re.escape(ws[0]), desc).end():].strip(" ,:-")
+        resto = re.sub(r"^(chaves?)\b\s*", "", resto, flags=re.I).strip()
+        resto = " ".join(_ADJ_SING.get(w.lower(), w) for w in resto.split())
+        return f"<b>{_n_chaves(n)}{(' ' + resto) if resto else ''}</b>"
+    if nums and re.search(r"\bchaves?\b", desc, re.I) and contar_chaves(desc) == n:
+        return f"<b>{desc[:1].upper() + desc[1:]}</b>"      # "Duas chaves simples e um controle do portão"
+    if n and not nums and len(ws) <= 2:
+        return f"<b>{_n_chaves(n)} {' '.join(_ADJ_SING.get(w.lower(), w.lower()) for w in desc.split())}</b>"   # "2 chaves tetra"
+    if n:
+        return f"<b>{_n_chaves(n)}</b>: {desc[:1].lower() + desc[1:] if not desc[:2].isupper() else desc}"
+    return f"<b>{desc[:1].upper() + desc[1:]}</b>"
+
+
 def linha_chaves(chaves):
     """(selo, cor, html) da linha CHAVES — a mesma no PDF e na web (textos já escapados). Chaves num lugar só (Tiago,
-    30/10/2026): quantidade e descrição (também o texto de um ambiente "Chaves", chaves["no_ambiente"]), onde estão
-    (chaves["onde"]) e as fotos logo abaixo."""
+    30/10/2026): quantidade e descrição (também o texto de um ambiente "Chaves", chaves["no_ambiente"]) e as fotos
+    logo abaixo. Com chaves não leva selo (o título da seção já diz CHAVES) nem cor; selo só no que pede atenção:
+    SEM CHAVES e NÃO INFORMADO. "Onde estão" (chaves["onde"]) não sai no laudo (Tiago, 30/10/2026)."""
     amb = (chaves or {}).get("no_ambiente") or []
     partes = [str(x.get("texto") or "").strip().rstrip(".") for x in amb]
     partes = [(t[:1] + t[1:].lower() if t.upper() == t else t) for t in partes if t]   # TUDO MAIÚSCULO -> frase
     desc_amb = "; ".join(partes)
-    onde = str((chaves or {}).get("onde") or "").strip().rstrip(".")
-    onde_txt = f" <b>Onde estão:</b> {onde[:1].upper() + onde[1:]}." if onde else ""
     if not chaves or chaves.get("com_chaves") is None:
-        if desc_amb or onde:
-            return "CHAVES", CINZA, (f"<b>{desc_amb}.</b>" if desc_amb else "") + onde_txt
-        return ("NÃO INFORMADO", CINZA, "<b>Chaves não informadas.</b> A informação sobre as chaves é obrigatória em "
-                                        "toda vistoria.")
+        if desc_amb:
+            return "", TEXTO, f"{frase_chaves(None, desc_amb)}."
+        return ("NÃO INFORMADO", CINZA, "A informação sobre as chaves é obrigatória em toda vistoria.")
     if chaves.get("com_chaves"):
-        n = chaves.get("quantidade")
         desc = chaves.get("descricao") or desc_amb
-        if n:
-            qtd = f"{n} {'chave' if n == 1 else 'chaves'}"
-            corpo = f"<b>Com chaves: {qtd}</b>" + (f" ({desc[:1].lower() + desc[1:]})" if desc else "") + "."
-        else:
-            corpo = f"<b>Com chaves:</b> {desc}." if desc else "<b>Com chaves.</b>"
-        return "COM CHAVES", VERDE, corpo + onde_txt
+        return "", TEXTO, f"{frase_chaves(chaves.get('quantidade'), desc)}."
     motivo = str(chaves.get("motivo") or "").strip().rstrip(".")
-    return "SEM CHAVES", LARANJA, f"<b>Sem chaves</b> — motivo: {motivo or 'não informado'}." + onde_txt
+    return "SEM CHAVES", LARANJA, f"Motivo: {motivo or 'não informado'}."
 
 
 def _bloco_chaves(chaves, cartoes, prontas):
