@@ -63,7 +63,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 18   # 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
+VERSAO_CONVERSOR = 19   # 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
 #                         numa página; 14: textos do corpo 7% maiores, "Cuide" com fundo branco
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
@@ -473,7 +473,16 @@ def _estrutura(snapshot, correcoes, fotos_servidor=None):
     ambientes = sorted(s.get("ambientes") or [], key=lambda a: (_int(a.get("ordem")), _txt(a.get("id"))))
     itens = sorted(s.get("itens") or [], key=lambda i: (_int(i.get("ordem")), _txt(i.get("id"))))
     ids = {_txt(i.get("id")) for i in itens}
-    saida = []
+    saida, chaves_amb = [], []
+    # Ambiente "Chaves" criado pelo vistoriador (Tiago, 30/10/2026: chaves num lugar só): sai da lista de ambientes
+    # (numeração sem buraco); o texto e as fotos dos itens vão para a seção CHAVES.
+    for a in [x for x in ambientes if _eh_ambiente_chaves(x.get("nome"))]:
+        for it in [i for i in itens if _txt(i.get("ambiente_id")) == _txt(a.get("id"))]:
+            iid = _txt(it.get("id"))
+            chaves_amb.append({"nome": _txt(it.get("nome")) or "Chaves",
+                               "texto": texto_vigente(_txt(it.get("descricao")), por_item_cor.get(iid)),
+                               "fotos": [_novo_foto(f, "", "Chaves", servidor) for f in fotos_por_item.get(iid, [])]})
+    ambientes = [x for x in ambientes if not _eh_ambiente_chaves(x.get("nome"))]
     for ai, a in enumerate(ambientes):
         aid = _txt(a.get("id"))
         do_amb = [i for i in itens if _txt(i.get("ambiente_id")) == aid]
@@ -503,7 +512,8 @@ def _estrutura(snapshot, correcoes, fotos_servidor=None):
     medidores = {}
     for m in s.get("medidores") or []:
         medidores[_sem_acento(m.get("tipo"))] = m
-    return {"vistoria": v, "id": vid, "ambientes": saida, "medidores": medidores, "fotos_de": fotos_de}
+    return {"vistoria": v, "id": vid, "ambientes": saida, "medidores": medidores, "fotos_de": fotos_de,
+            "chaves_ambiente": chaves_amb}
 
 
 def _texto_revisao(revisao, nomes):
@@ -742,23 +752,33 @@ def _eh_ambiente_chaves(nome):
 
 def _chaves_no_ambiente(e):
     """Itens de um ambiente "Chaves" que o vistoriador criou (ex.: "Quantidade: duas tetras e sete simples"): entram
-    na linha CHAVES, que deixa de contradizer o ambiente ("sem chaves")."""
-    return [{"numero": it["numero"], "nome": it["nome"], "texto": it["texto"]}
-            for a in e.get("ambientes") or [] if _eh_ambiente_chaves(a.get("nome"))
-            for it in a.get("itens") or [] if _txt(it.get("texto"))]
+    na linha CHAVES (o ambiente sai da lista)."""
+    return [{"nome": x["nome"], "texto": x["texto"]} for x in e.get("chaves_ambiente") or [] if _txt(x.get("texto"))]
+
+
+def _fotos_das_chaves(e):
+    """Fotos das chaves: as do app (item chaves:<vistoria>) e as do ambiente "Chaves", se houver."""
+    return e["fotos_de"](f"chaves:{e['id']}", "Chaves") + [f for x in e.get("chaves_ambiente") or [] for f in x["fotos"]]
 
 
 def _chaves_entrada(e):
+    """Chaves num lugar só: quantidade/descrição, onde estão (vistoria.local_chaves) e as fotos. O vistoriador que contou
+    as chaves no ambiente "Chaves" e marcou "sem chaves" com o motivo "ficaram com a imobiliária" registrou, na
+    verdade, onde elas estão: vira COM CHAVES com "Onde estão"."""
     v = e["vistoria"]
     com = _bool(v.get("com_chaves"))
-    fotos = e["fotos_de"](f"chaves:{e['id']}", "Chaves")
+    fotos = _fotos_das_chaves(e)
     amb = _chaves_no_ambiente(e)
+    onde = _txt(v.get("local_chaves"))
+    motivo = _txt(v.get("motivo_sem_chaves"))
+    if com is False and amb and motivo and not onde:
+        com, onde = True, motivo
     if com is None:
-        return {"com_chaves": None, "no_ambiente": amb} if amb else None
+        return {"com_chaves": None, "no_ambiente": amb, "onde": onde, "fotos": fotos} if amb or fotos or onde else None
     if com:
         return {"com_chaves": True, "quantidade": _int(v.get("qtd_chaves")), "descricao": _txt(v.get("desc_chaves")),
-                "fotos": fotos, "no_ambiente": amb}
-    return {"com_chaves": False, "motivo": _txt(v.get("motivo_sem_chaves")), "no_ambiente": amb}
+                "onde": onde, "fotos": fotos, "no_ambiente": amb}
+    return {"com_chaves": False, "motivo": motivo, "onde": onde, "no_ambiente": amb, "fotos": fotos}
 
 
 def _inicial(t):
@@ -895,7 +915,7 @@ def _converter_saida(base, e, tipo, entrada):
         laudo["chaves"] = {"entrada": qtd_ent, "saida": _int(v.get("qtd_chaves")) if com else 0,
                            "descricao_entrada": desc_ent, "descricao": _txt(v.get("desc_chaves")),
                            "com_chaves": com, "motivo": _txt(v.get("motivo_sem_chaves")),
-                           "fotos": e["fotos_de"](f"chaves:{e['id']}", "Chaves")}
+                           "onde": _txt(v.get("local_chaves")), "fotos": _fotos_das_chaves(e)}
     return laudo
 
 
@@ -1008,6 +1028,7 @@ def para_pdf(conv):
     ch = laudo.get("chaves")
     if isinstance(ch, dict):
         laudo["chaves"] = dict(ch, descricao=_esc(ch.get("descricao")), motivo=_esc(ch.get("motivo")),
+                               onde=_esc(ch.get("onde")),
                                no_ambiente=[dict(x, nome=_esc(x.get("nome")), texto=_esc(x.get("texto")))
                                             for x in ch.get("no_ambiente") or []])
     return laudo
@@ -1257,11 +1278,12 @@ def _web_laudo(web, laudo, L, dias, pers):
     ch = laudo.get("chaves")
     # mesmo texto do PDF (L.linha_chaves); aqui os campos ainda vêm crus: escapa antes
     ch_esc = (dict(ch, descricao=escape(ch.get("descricao") or ""), motivo=escape(ch.get("motivo") or ""),
+                   onde=escape(ch.get("onde") or ""),
                    no_ambiente=[dict(x, texto=escape(str(x.get("texto") or ""))) for x in ch.get("no_ambiente") or []])
               if ch else ch)
     selo, cor, html_ch = L.linha_chaves(ch_esc)
     fotos = []
-    if ch and ch.get("com_chaves"):
+    if ch and ch.get("fotos"):   # as fotos das chaves aparecem sempre que existem (também as do ambiente "Chaves")
         fotos, seq = _mini_web(ch.get("fotos") or [], seq, "CHAVES")
     web["chaves"] = {"selo": selo, "cor": _hexcor(cor), "texto_html": html_ch, "fotos": fotos}
     web["glossario"] = [list(x) for x in (laudo.get("glossario") or L.GLOSSARIO)]

@@ -485,7 +485,16 @@ def _qtd_chaves(n):
 
 
 def bloco_chaves(chaves):
-    """Linha com selo: CONFORME (verde) / FALTA N CHAVE(S) (vermelho) / N A MAIS (azul) / SEM CHAVES."""
+    """Linha com selo: CONFORME (verde) / FALTA N CHAVE(S) (vermelho) / N A MAIS (azul) / SEM CHAVES; com "Onde estão"
+    no fim quando o vistoriador informou (chaves num lugar só, 30/10/2026)."""
+    linha = _bloco_chaves_sem_onde(chaves)
+    onde = _txt((chaves or {}).get("onde")).strip().rstrip(".")
+    if onde:
+        linha = LinhaSelo(linha.selo, linha.cor, f"{linha.p.text} <b>Onde estão:</b> {onde[:1].upper() + onde[1:]}.")
+    return linha
+
+
+def _bloco_chaves_sem_onde(chaves):
     if not chaves:
         return LinhaSelo("NÃO INFORMADO", CINZA, "<b>Chaves não informadas.</b> A informação sobre as chaves é "
                                                   "obrigatória em toda vistoria.")

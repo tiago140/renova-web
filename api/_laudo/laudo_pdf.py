@@ -2311,36 +2311,31 @@ def valor_medidor(v, feminino=False):
 
 
 def linha_chaves(chaves):
-    """(selo, cor, html) da linha CHAVES — a mesma no PDF e na web (textos já escapados). Se o vistoriador também
-    descreveu as chaves num ambiente "Chaves" (chaves["no_ambiente"] = [{"numero", "nome", "texto"}]), a linha usa
-    essa descrição: nada de "Quantidade: duas tetras e sete simples" no ambiente e "Sem chaves" logo depois."""
+    """(selo, cor, html) da linha CHAVES — a mesma no PDF e na web (textos já escapados). Chaves num lugar só (Tiago,
+    30/10/2026): quantidade e descrição (também o texto de um ambiente "Chaves", chaves["no_ambiente"]), onde estão
+    (chaves["onde"]) e as fotos logo abaixo."""
     amb = (chaves or {}).get("no_ambiente") or []
-    desc_amb, ref_amb = "", ""
-    if amb:
-        partes = [str(x.get("texto") or "").strip().rstrip(".") for x in amb]
-        partes = [(t[:1] + t[1:].lower() if t.upper() == t else t) for t in partes if t]   # TUDO MAIÚSCULO -> frase
-        if partes:
-            desc_amb = "; ".join(partes)
-            nums = [str(x.get("numero") or "") for x in amb if x.get("numero")]
-            ref_amb = f" (item {', '.join(nums)})" if len(nums) == 1 else (f" (itens {', '.join(nums)})" if nums else "")
+    partes = [str(x.get("texto") or "").strip().rstrip(".") for x in amb]
+    partes = [(t[:1] + t[1:].lower() if t.upper() == t else t) for t in partes if t]   # TUDO MAIÚSCULO -> frase
+    desc_amb = "; ".join(partes)
+    onde = str((chaves or {}).get("onde") or "").strip().rstrip(".")
+    onde_txt = f" <b>Onde estão:</b> {onde[:1].upper() + onde[1:]}." if onde else ""
     if not chaves or chaves.get("com_chaves") is None:
-        if desc_amb:
-            return "CHAVES", CINZA, f"<b>{desc_amb}</b>{ref_amb}."
+        if desc_amb or onde:
+            return "CHAVES", CINZA, (f"<b>{desc_amb}.</b>" if desc_amb else "") + onde_txt
         return ("NÃO INFORMADO", CINZA, "<b>Chaves não informadas.</b> A informação sobre as chaves é obrigatória em "
                                         "toda vistoria.")
     if chaves.get("com_chaves"):
         n = chaves.get("quantidade")
-        qtd = f"{n} {'chave' if n == 1 else 'chaves'}" if n else "chaves entregues"
-        if chaves.get("descricao"):
-            desc = f" ({chaves['descricao']})"
+        desc = chaves.get("descricao") or desc_amb
+        if n:
+            qtd = f"{n} {'chave' if n == 1 else 'chaves'}"
+            corpo = f"<b>Com chaves: {qtd}</b>" + (f" ({desc[:1].lower() + desc[1:]})" if desc else "") + "."
         else:
-            desc = f" ({desc_amb[:1].lower() + desc_amb[1:]}{ref_amb})" if desc_amb else ""
-        return "COM CHAVES", VERDE, f"<b>Com chaves: {qtd}</b>{desc}."
+            corpo = f"<b>Com chaves:</b> {desc}." if desc else "<b>Com chaves.</b>"
+        return "COM CHAVES", VERDE, corpo + onde_txt
     motivo = str(chaves.get("motivo") or "").strip().rstrip(".")
-    if desc_amb:
-        frase = (motivo[:1].upper() + motivo[1:] + ".") if motivo else "Não ficaram com o vistoriador."
-        return "CHAVES", CINZA, f"<b>{desc_amb}</b>{ref_amb}. {frase}"
-    return "SEM CHAVES", LARANJA, f"<b>Sem chaves</b> — motivo: {motivo or 'não informado'}."
+    return "SEM CHAVES", LARANJA, f"<b>Sem chaves</b> — motivo: {motivo or 'não informado'}." + onde_txt
 
 
 def _bloco_chaves(chaves, cartoes, prontas):
@@ -2348,7 +2343,7 @@ def _bloco_chaves(chaves, cartoes, prontas):
     texto em linha_chaves (o mesmo da web)."""
     selo, cor, html = linha_chaves(chaves)
     saida = [LinhaSelo(selo, cor, html)]
-    if cartoes and chaves and chaves.get("com_chaves"):
+    if cartoes:   # fotos das chaves sempre que existem (também as do ambiente "Chaves")
         saida += [Spacer(1, 1 * mm)] + _grade_mini(cartoes, prontas)
     return saida
 
@@ -2459,7 +2454,7 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
     dados_chaves = laudo.get("chaves")
     fotos_med = [[_como_foto(x, m.get("tipo", "")) for x in (m.get("fotos") or [])] for m in medidores]
     fotos_chv = ([_como_foto(x, "Chaves") for x in (dados_chaves.get("fotos") or [])]
-                 if dados_chaves and dados_chaves.get("com_chaves") else [])
+                 if dados_chaves else [])
     minis = [f for fs in fotos_med for f in fs] + fotos_chv if fotos_no_pdf else []
     chaves_mini, prontas_mini = preparar_fotos(minis, lado=LADO_MAX_PX // 2, cache=cache, processos=processos)
 
