@@ -522,8 +522,15 @@ def _medidor_basico(m, rotulo):
         return {"tipo": rotulo, "ligado": None, "numero": "", "leitura": ""}
     if _bool(m.get("nao_possui")):
         return {"tipo": rotulo, "possui": False}
-    return {"tipo": rotulo, "ligado": _bool(m.get("ligado")), "numero": _txt(m.get("numero")),
-            "leitura": _txt(m.get("leitura"))}
+    d = {"tipo": rotulo, "ligado": _bool(m.get("ligado")), "numero": _txt(m.get("numero")),
+         "leitura": _txt(m.get("leitura"))}
+    if _bool(m.get("sem_acesso")):
+        # "Sem acesso ao medidor" (app, 30/10/2026): no lugar de "não informado", o motivo do vistoriador
+        motivo = _txt(m.get("motivo_sem_acesso"))
+        d["numero"] = d["numero"] or "Sem acesso"
+        d["leitura"] = d["leitura"] or (f"Sem acesso: {motivo}" if motivo else "Sem acesso")
+        d["sem_acesso"] = motivo
+    return d
 
 
 # ---------------------------------------------------------------- conversão

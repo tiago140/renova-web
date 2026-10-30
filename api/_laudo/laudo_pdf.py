@@ -2301,6 +2301,8 @@ def resumo_ambiente(n_itens, n_fotos):
 def valor_medidor(v, feminino=False):
     """Nº/leitura do medidor: o valor em mono negrito; vazio = "não informado(a)" discreto (não em caixa alta)."""
     v = str(v or "").strip()
+    if v.lower().startswith("sem acesso"):   # "Sem acesso: caixa trancada" (motivo do vistoriador), texto comum
+        return f'<font name="{SANS}" size="{_f(9)}" color="{_hex(TEXTO)}">{v}</font>'
     if v and not v.upper().startswith("NÃO INFORMAD"):
         return f'<font name="{MONO_B}">{v}</font>'
     return f'<font name="{SANS}" size="{_f(9)}" color="{_hex(CINZA_CLARO)}">não informad{"a" if feminino else "o"}</font>'

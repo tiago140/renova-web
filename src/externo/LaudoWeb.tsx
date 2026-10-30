@@ -608,6 +608,7 @@ const inicial = (t: string) => (t && t[0] !== t[0].toUpperCase() ? t[0].toUpperC
 /** Nº/leitura do medidor; vazio = "não informado" discreto (não em caixa alta e monoespaçado). */
 function ValorMed({ v }: { v?: string | null }) {
   const t = String(v ?? '').trim();
+  if (/^sem acesso/i.test(t)) return <span style={{ fontFamily: 'inherit', fontWeight: 600 }}>{t}</span>; // motivo do vistoriador
   if (t && !/^NÃO INFORMAD/i.test(t)) return <>{t}</>;
   return <span className="lw-ni">{/A$/i.test(t) ? 'não informada' : 'não informado'}</span>;
 }
