@@ -8,7 +8,7 @@
 // White-label (docs/WHITE_LABEL.md): laudo.marca troca as cores de marca (--marca, --azul = destaque) e, com logo, o
 // cabeçalho; a cor do TIPO (laudo.cor) é fixa: título, selo, filete do cartão, nº dos ambientes, legenda das fotos.
 // - default <LaudoWebPublico token />: a página externa /l/:token (link `fotos`, sem login), com "Baixar PDF".
-import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icone } from '../ui/Icone';
 import { Carregando, Visualizador, useAviso, type FotoVer } from '../ui/comum';
 import { mensagemErro } from '../util';
@@ -22,6 +22,9 @@ const html = (h: string) => ({ __html: h });
 const qrUrl = (svg?: string) => (svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : undefined);
 
 type AbrirFotos = (fotos: FotoWeb[], i: number) => void;
+/** Vídeo no JSON (snapshot_para_laudo._video_web): nº do "VÍDEO n" do PDF e duração ("0:42"). */
+type FotoVideoWeb = FotoWeb & { video_n?: number | null; duracao?: string | null };
+const rotuloVideo = (f: FotoVideoWeb) => `VÍDEO${f.video_n ? ` ${f.video_n}` : ''}${f.duracao ? ` · ${f.duracao}` : ''}`;
 
 /** Igual a laudo_pdf.titulo_exibicao: sem "LAUDO DE" ("VISTORIA DE ENTRADA"…) e "REVISTORIA" sozinha. */
 export function tituloExibicao(titulo: string | null | undefined, tipo?: string | null): string {
@@ -43,9 +46,19 @@ export function LaudoWeb({ laudo }: { laudo: LaudoWebDados }) {
     if (comUrl.length) setVer({ fotos: comUrl.map((f) => ({ url: f.url!, legenda: legendaCurta(f), video: !!f.video })), i: idx });
   }, []);
   const saida = laudo.layout === 'saida';
+  // ?m=<início do id>: o vídeo clicado (ou o QR dele) no PDF — abre a galeria no ambiente dele, já no visualizador
+  const [alvo] = useState(() => midiaDoLink(laudo));
   const [modo, setModo] = useState<'laudo' | 'fotos'>(() => {
+    if (alvo) return 'fotos';
     try { return new URLSearchParams(window.location.search).get('v') === 'fotos' ? 'fotos' : 'laudo'; } catch { return 'laudo'; }
   });
+  const abriuAlvo = useRef(false);
+  useEffect(() => {
+    if (!alvo || abriuAlvo.current) return;
+    abriuAlvo.current = true;
+    const g = gruposGaleria(laudo)[alvo.grupo];
+    if (g?.fotos[alvo.i]?.url) abrir(g.fotos, alvo.i);
+  }, [alvo, laudo, abrir]);
   const nMidias = midiasDoLaudo(laudo).length;
   const marca = laudo.marca;
   const comLogo = !!marca?.logo_url;
@@ -72,7 +85,7 @@ export function LaudoWeb({ laudo }: { laudo: LaudoWebDados }) {
           <button role="tab" aria-selected={modo === 'fotos'} className={modo === 'fotos' ? 'on' : ''} onClick={() => setModo('fotos')}>Fotos e vídeos <span>{nMidias}</span></button>
         </div>
       )}
-      {modo === 'fotos' ? <Galeria laudo={laudo} abrir={abrir} /> : (
+      {modo === 'fotos' ? <Galeria laudo={laudo} abrir={abrir} inicial={alvo?.grupo} /> : (
       <div className="lw-corpo">
         {comLogo && (
           <div className="lw-titulo">
@@ -384,11 +397,32 @@ function midiasPorAmbiente(laudo: LaudoWebDados): { amb: AmbienteWeb; fotos: Fot
 function midiasDoLaudo(laudo: LaudoWebDados) {
   return midiasPorAmbiente(laudo).flatMap((x) => x.fotos);
 }
+/** Ambientes da galeria (só os que têm mídia), na ordem do seletor. */
+const gruposGaleria = (laudo: LaudoWebDados) => midiasPorAmbiente(laudo).filter((g) => g.fotos.length);
 
-/** Galeria "Fotos e vídeos": escolhe o ambiente, lê a descrição dos itens e vê as fotos grandes (sem recorte). */
-function Galeria({ laudo, abrir }: { laudo: LaudoWebDados; abrir: AbrirFotos }) {
-  const grupos = midiasPorAmbiente(laudo).filter((g) => g.fotos.length);
-  const [sel, setSel] = useState(0);
+/** Mídia pedida no link (`?m=` = início do id; laudo_pdf.link_video põe os 8 primeiros caracteres): grupo da galeria
+ *  e posição nele. Procura o id exato, depois um VÍDEO que comece assim, depois qualquer mídia. Sem `m` ou sem
+ *  achar: null (a página abre como antes). */
+function midiaDoLink(laudo: LaudoWebDados): { grupo: number; i: number } | null {
+  let m = '';
+  try { m = (new URLSearchParams(window.location.search).get('m') || '').trim(); } catch { return null; }
+  if (!m) return null;
+  const grupos = gruposGaleria(laudo);
+  const testes: ((f: FotoWeb) => boolean)[] = [(f) => f.id === m, (f) => !!f.video && !!f.id?.startsWith(m), (f) => !!f.id?.startsWith(m)];
+  for (const t of testes) {
+    for (let g = 0; g < grupos.length; g++) {
+      const i = grupos[g].fotos.findIndex(t);
+      if (i >= 0) return { grupo: g, i };
+    }
+  }
+  return null;
+}
+
+/** Galeria "Fotos e vídeos": escolhe o ambiente, lê a descrição dos itens e vê as fotos grandes (sem recorte).
+ *  `inicial`: ambiente aberto de início (link de um vídeo do PDF). */
+function Galeria({ laudo, abrir, inicial }: { laudo: LaudoWebDados; abrir: AbrirFotos; inicial?: number }) {
+  const grupos = gruposGaleria(laudo);
+  const [sel, setSel] = useState(inicial ?? 0);
   const g = grupos[Math.min(sel, grupos.length - 1)];
   if (!g) return <div className="lw-corpo"><p className="lw-corrido">Este laudo não tem fotos.</p></div>;
   const tipo = (laudo.tipo_rotulo || laudo.tipo || '').toUpperCase();
@@ -419,7 +453,7 @@ function Galeria({ laudo, abrir }: { laudo: LaudoWebDados; abrir: AbrirFotos }) 
                 <MidiaDaFoto f={f} />
               </div>
             </button>
-            <figcaption><b>{f.item ? `${f.item} - ` : ''}{(f.nome || '').toUpperCase()}</b><span>{f.video ? 'VÍDEO · ' : ''}{(f.rotulo || tipo)}</span></figcaption>
+            <figcaption><b>{f.item ? `${f.item} - ` : ''}{(f.nome || '').toUpperCase()}</b><span>{f.video ? `${rotuloVideo(f)} · ` : ''}{(f.rotulo || tipo)}</span></figcaption>
           </figure>
         ))}
       </div>
@@ -437,7 +471,8 @@ function MidiaDaFoto({ f, pequena }: { f: FotoWeb; pequena?: boolean }) {
   if (f.video) {
     midia = (
       <>
-        {f.url ? <video src={`${f.url}#t=0.5`} preload="metadata" muted playsInline onLoadedMetadata={(e) => medir(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} /> : <span className="indisp">vídeo indisponível</span>}
+        {/* poster: a miniatura `.mini.jpg` do vídeo, se existir (sem ela, o servidor manda mini = url do vídeo) */}
+        {f.url ? <video src={`${f.url}#t=0.5`} poster={f.mini && f.mini !== f.url ? f.mini : undefined} preload="metadata" muted playsInline onLoadedMetadata={(e) => medir(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} /> : <span className="indisp">vídeo indisponível</span>}
         <span className="lw-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 5v14l11-7z" fill="currentColor" /></svg></span>
       </>
     );
@@ -478,7 +513,7 @@ function GradeFotos({ fotos, ambiente, tipo, abrir, inicioAnteriores }: { fotos:
               </div>
             </button>
             <figcaption className="lw-leg">
-              <span className="l">{f.seq ? <span className="lw-seqleg">#{String(f.seq).padStart(4, '0')}</span> : null}{f.video ? <span className="lw-seqleg">VÍDEO</span> : null}<b>{rot}</b> {f.item ? `${f.item} ` : ''}{f.nome || ambiente}</span>
+              <span className="l">{f.seq ? <span className="lw-seqleg">#{String(f.seq).padStart(4, '0')}</span> : null}{f.video ? <span className="lw-seqleg">{rotuloVideo(f)}</span> : null}<b>{rot}</b> {f.item ? `${f.item} ` : ''}{f.nome || ambiente}</span>
             </figcaption>
           </figure>
         );

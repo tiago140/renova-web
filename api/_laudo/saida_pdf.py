@@ -50,6 +50,7 @@ Formato do dicionário (os campos do cabeçalho são os mesmos de laudo_pdf.gera
                 "artigo": None,                      # opcional: substitui o artigo padrão (str ou lista)
                 "analise": None,                     # opcional: substitui o texto da ANÁLISE no parecer
                 "fotos": [Foto, ...],                # fotos da saída (Foto de laudo_pdf)
+                "videos_lista": [Video, ...],        # vídeos da saída: quadro com ▶ + link/QR (laudo_pdf.quadro_video)
                 "fotos_entrada": [Foto, ...],        # fotos do mesmo item na entrada
             }]}],
         "medidores": [{"tipo": "Energia", "ligado": True, "numero": "...", "leitura_entrada": "12345",
@@ -103,6 +104,7 @@ from laudo_pdf import (AZUL, BASE, CINZA, ESCURO, FUNDO_CLARO, LADO_MAX_PX,  # n
                        pagina_assinaturas, valor_medidor, _f)
 
 from laudo_pdf import Foto, NUMERO, cartao_contestacao, cartao_fotos, cartoes_da_vistoria, link_fotos  # noqa: E402,F401  (reexportado: from saida_pdf import Foto)
+from laudo_pdf import Video, _como_video, cartao_video  # noqa: E402,F401  (vídeos dos apontamentos)
 
 VERMELHO = _cor_tipo("saida")      # #B42318
 VERDE_ENTRADA = _cor_tipo("entrada")
@@ -623,6 +625,7 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
     # fotos: só as dos apontamentos entram no PDF (agrupadas como no laudo de entrada)
     blocos = []   # [(ambiente, [(item, [(foto, iguais, "SAÍDA"|"ENTRADA")])])]
     faxinas = []  # [(ambiente, texto)]: faxina sem foto não ganha quadro próprio — vai para um quadro único
+    videos = {}   # id(item) -> vídeos da saída do apontamento (depois das fotos da saída, antes das da entrada)
     for amb in ambientes:
         lista = []
         for it in apontamentos(amb):
@@ -633,11 +636,14 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
             if fotos_entrada:
                 fs += [(f, n, rot_ant) for f, n in _agrupar(it.get("fotos_entrada") or [])]
             lista.append((it, fs if fotos_no_pdf else []))
+            if fotos_no_pdf:
+                videos[id(it)] = [_como_video(x) for x in (it.get("videos_lista") or [])]
         if lista:
             blocos.append((amb, lista))
     reps = [f for _, lista in blocos for _, fs in lista for f, *_ in fs]
+    posters = [x for vs in videos.values() for x in vs if getattr(x, "imagem", None) is not None]
     lado = int(LADO_MAX_PX * 3 / colunas)
-    chaves_f, prontas = preparar_fotos(reps, lado=lado, cache=cache, processos=processos)
+    chaves_f, prontas = preparar_fotos(reps + posters, lado=lado, cache=cache, processos=processos)
 
     medidores = v.get("medidores") or []
     dados_chaves = v.get("chaves")
@@ -651,7 +657,8 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
     n_midias = v.get("total_midias") or (sum(1 + f.repetidas for f in todas)
                                          + sum(len(fs) for fs in fotos_med) + len(fotos_chv))
     estat = {"fotos_pdf": len(reps) + len(minis), "fotos_total": n_midias, "apontamentos": cont["apontamentos"],
-             "itens": cont["itens"], "conformes": cont["conformes"]}
+             "itens": cont["itens"], "conformes": cont["conformes"],
+             "videos_pdf": sum(len(vs) for vs in videos.values())}
     if revistoria:
         estat.update(aprovados=n_aprov, reprovados=n_reprov)
 
@@ -685,6 +692,7 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
     # ambientes: só os apontamentos
     story += [Spacer(1, 5 * mm), CondPageBreak(95 * mm), TituloSecao("Ambientes"), Spacer(1, 3 * mm)]
     seq = 0
+    n_video = 0   # "VÍDEO 1"… na ordem dos apontamentos (a web numera igual: snapshot_para_laudo._web_saida)
     for amb, lista in blocos:
         n_alt = sum(1 for it, _ in lista if not it.get("faxina"))
         n_fotos = sum(len(fs) for _, fs in lista)
@@ -701,13 +709,17 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
         barra = BarraAmbiente(amb["numero"], amb["nome"], " · ".join(p for p in partes if p), cor=cor)
         primeiro = True
         for it, fs in lista:
-            cartoes = []
+            cartoes, anteriores = [], []
             for f, iguais, rot in fs:
                 if rot == tipo:
                     seq += 1
                     cartoes.append((f, iguais, seq, chaves_f[id(f)], rot))
                 else:
-                    cartoes.append((f, iguais, None, chaves_f[id(f)], rot))
+                    anteriores.append((f, iguais, None, chaves_f[id(f)], rot))
+            for vd in videos.get(id(it), []):
+                n_video += 1
+                cartoes.append(cartao_video(vd, n_video, chaves_f, v.get("link_externo"), tipo))
+            cartoes += anteriores
             linhas = [LinhaDeFotos(cartoes[i:i + colunas], tipo, amb["nome"], colunas, prontas)
                       for i in range(0, len(cartoes), colunas)]
             quadro = _quadro_item(it, cor, rot_ant, tipo, mostrar_anterior=not somente_reparo)

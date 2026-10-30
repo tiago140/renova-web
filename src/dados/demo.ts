@@ -244,6 +244,7 @@ function candidatosDemo(a: Agendamento): CandidatoVistoriador[] {
         `${c.noDia} ${c.noDia === 1 ? 'vistoria' : 'vistorias'} no dia`].filter(Boolean).join(' · '),
     }));
 }
+const dicionarioDemo = new Set<string>(['plafon', 'vitrô', 'cooktop']);
 const correcoes: Correcao[] = [{
   id: 'c1', vistoria_id: V1, item_id: `${V1}-amb1-it1`, ambiente: 'Cozinha', item: 'Paredes',
   texto_original: 'Revestimento cerâmico branco até o teto; uma peça trincada atrás do fogão.',
@@ -651,6 +652,29 @@ export const dadosDemo: Dados = {
     return Object.fromEntries(caminhos.map((c) => [c, fotoFicticia(c)]));
   },
   async corrigirTexto(c) { correcoes.push({ ...c, id: uuid(), por: 'revisor@exemplo.com', em: agora(), origem: 'manual', situacao: 'aplicada', tipo: 'escrita' }); },
+  async substituirTextos(vistoriaId, trocas) {
+    const ids: string[] = [];
+    const substituidas: string[] = [];
+    for (const t of trocas) {
+      if (t.texto_novo.trim() === t.texto_antes.trim()) continue;
+      const vig = correcoes.filter((c) => c.vistoria_id === vistoriaId && c.item_id === t.item_id && ['aplicada', 'aceita'].includes(c.situacao ?? '')).sort((a, b) => a.em.localeCompare(b.em)).pop();
+      if (vig && vig.origem === 'ia' && vig.situacao === 'aplicada') { vig.situacao = 'substituida'; substituidas.push(vig.id); }
+      const id = uuid();
+      correcoes.push({ id, vistoria_id: vistoriaId, item_id: t.item_id, ambiente: t.ambiente, item: t.item, texto_original: t.texto_antes, texto_corrigido: t.texto_novo.trim(), por: 'revisor@exemplo.com', em: new Date(Date.now() + ids.length).toISOString(), origem: 'manual', situacao: 'aplicada', tipo: 'escrita', alteracoes: t.alteracoes });
+      ids.push(id);
+    }
+    return { ids, substituidas, itens: ids.length };
+  },
+  async desfazerSubstituicao(_v, r) {
+    let n = 0;
+    for (const c of correcoes) {
+      if (r.ids.includes(c.id) && c.situacao === 'aplicada') { c.situacao = 'desfeita'; n++; }
+      if (r.substituidas.includes(c.id) && c.situacao === 'substituida') c.situacao = 'aplicada';
+    }
+    return n;
+  },
+  async dicionarioRenova() { return [...dicionarioDemo]; },
+  async incluirNoDicionario(p) { dicionarioDemo.add(p.trim().toLowerCase()); },
   async pedirRefazer(r) { refazer.push({ ...r, id: uuid(), situacao: 'pendente', por: 'revisor@exemplo.com', em: agora() }); },
   async cancelarRefazer(id) { const r = refazer.find((x) => x.id === id); if (r) r.situacao = 'cancelado'; },
   async bloqueiosLiberacao(id) {

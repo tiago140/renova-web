@@ -335,7 +335,7 @@ export interface AlteracaoIa {
 }
 
 /** origem: 'manual' (revisor) ou 'ia'. tipo 'fato' = sugestão da IA (de → para) que o revisor aceita ou rejeita. */
-export type SituacaoCorrecao = 'aplicada' | 'sugerida' | 'aceita' | 'rejeitada' | 'desfeita';
+export type SituacaoCorrecao = 'aplicada' | 'sugerida' | 'aceita' | 'rejeitada' | 'desfeita' | 'substituida';
 export interface Correcao {
   id: string;
   vistoria_id: string;
@@ -704,4 +704,21 @@ export interface ResultadoAtribuicao {
   vist_email?: string | null;
   vist_nome?: string | null;
   motivo?: string | null;
+}
+
+/** Uma troca do Localizar e substituir (ou da aba Português) num item. */
+export interface TrocaTexto {
+  item_id: string;
+  ambiente: string;
+  item: string;
+  /** Texto que a tela mostrou (o banco confere que ainda é o atual). */
+  texto_antes: string;
+  texto_novo: string;
+  alteracoes?: AlteracaoIa[];
+}
+export interface ResultadoTroca {
+  ids: string[];
+  /** Correções da IA (para conferir) que ficaram por baixo da troca. */
+  substituidas: string[];
+  itens: number;
 }

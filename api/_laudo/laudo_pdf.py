@@ -12,7 +12,11 @@ Ordem do PDF:
 3. CONSIDERAÇÕES INICIAIS (prazo por extenso em negrito) + "CUIDE COMO SE FOSSE SEU!" + aviso das telas;
 4. AMBIENTES: barra escura "nº + nome" e itens em texto corrido justificado "1.1 - Teto: ..." (nº em mono
    azul; subitens 3.2.1 recuados 8 mm) — ou a tabela ITEM | DESCRIÇÃO com estilo_itens="tabela" —
-   seguidos da grade de fotos (3 por linha, legenda de 1 linha, "#0001" e selo "+N iguais");
+   seguidos da grade de fotos (3 por linha, legenda de 1 linha, "#0001" e selo "+N iguais") e, na mesma grade,
+   os VÍDEOS do ambiente (quadro_video): quadro do tamanho de uma foto com o poster frame (ou fundo escuro), ▶,
+   "VÍDEO n · 0:42" e a data; o quadro inteiro é link e o QR no canto leva ao mesmo lugar — a página web do laudo
+   aberta já no vídeo (link_video: `<link_externo>?v=fotos&m=<8 primeiros caracteres do id>`). Sem link_externo,
+   o quadro sai sem link e sem QR;
 5. SUGESTÃO DE REPAROS: barra escura de "ambiente" (quadro laranja "!") logo após os ambientes — onde estão os
    itens e fotos que ela cita — com tabela Nº | AMBIENTE | ITEM | DEFEITO | REPARO | FOTOS (filete laranja);
    sempre presente: sem reparos mostra "Nenhum defeito constatado." (documenta que foi verificado);
@@ -69,7 +73,10 @@ Uso como biblioteca:
         "ambientes": [{"numero": 1, "nome": "Sala", "videos": 0,
                        "itens": [{"numero": "1.1", "nome": "Teto", "texto": "laje ... (aceita <b>negrito</b>)",
                                   "nivel": 1}],     # nivel opcional: deduzido pelos pontos (3.2.1 = 2)
-                       "fotos": [Foto(imagem, "1.1", "Teto", "25/10/2026 09:10", grupo=None, repetidas=0)]}],
+                       "fotos": [Foto(imagem, "1.1", "Teto", "25/10/2026 09:10", grupo=None, repetidas=0)],
+                       # vídeos (opcional): Video, dict ou o objeto do conversor; imagem = poster frame ou None
+                       "videos_lista": [Video(poster, "1.1", "Teto", "25/10/2026 09:12", id="<uuid>",
+                                              duracao_ms=42000)]}],
         "medidores": [{"tipo": "Energia", "ligado": True, "numero": "...", "leitura": "...",  # vazio = NÃO INFORMADO
                        "fotos": [Foto|imagem, Foto|imagem]},          # 2 obrigatórias
                       {"tipo": "Gás", "possui": False}],              # ou "ligado": "NÃO POSSUI"
@@ -328,6 +335,34 @@ def link_fotos(url):
     return url + ("&" if "?" in url else "?") + "v=fotos" if url and "v=fotos" not in url else url
 
 
+MIDIA_NO_LINK = 8   # caracteres do id (uuid v4) no link do vídeo: curto (QR pequeno legível) e único no laudo
+
+
+def link_video(url, midia_id):
+    """Link que abre a página web do laudo já no vídeo: galeria (?v=fotos) + `m=<início do id>` (LaudoWeb.tsx
+    procura a mídia cujo id começa assim e abre o visualizador nela). Curto de propósito: vai num QR de ~15 mm.
+    Sem link externo: None (o quadro do vídeo sai sem link/QR); sem id: a galeria."""
+    if not url:
+        return None
+    base = link_fotos(url)
+    mid = re.sub(r"[^0-9A-Za-z_-]", "", str(midia_id or ""))[:MIDIA_NO_LINK]
+    return f"{base}&m={mid}" if mid else base
+
+
+def duracao_video(ms):
+    """Duração do vídeo (ms do app) -> "0:42" / "1:02:05"; vazio se não houver."""
+    try:
+        ms = float(ms)
+    except (TypeError, ValueError):
+        return ""
+    if ms <= 0:
+        return ""
+    s = max(1, int(round(ms / 1000)))
+    h, resto = divmod(s, 3600)
+    m, s = divmod(resto, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
+
+
 def _num(n):
     return f"{n:,}".replace(",", ".")
 
@@ -357,6 +392,26 @@ class Foto:
     data_hora: str            # ex. "25/10/2026 09:25"
     grupo: str | None = None  # fotos iguais compartilham o grupo; só a 1ª vai ao PDF
     repetidas: int = 0        # cópias extras que o app não mandou
+
+
+@dataclass
+class Video:
+    """Vídeo do item no PDF (quadro_video). O conversor (snapshot_para_laudo) usa o próprio objeto Foto do vídeo,
+    com .id e .duracao_ms; aqui serve para dicionários montados à mão."""
+    imagem: object = None     # poster frame (caminho, bytes ou PIL); None = quadro escuro
+    item: str = ""
+    nome: str = ""
+    data_hora: str = ""
+    id: str = ""
+    duracao_ms: int | None = None
+
+
+def _como_video(v):
+    """Video, objeto do conversor (Foto + .id/.duracao_ms) ou dict -> objeto com imagem/item/nome/data_hora/id."""
+    if isinstance(v, dict):
+        return Video(v.get("imagem", v.get("poster")), str(v.get("item") or ""), str(v.get("nome") or ""),
+                     str(v.get("data_hora") or ""), str(v.get("id") or ""), v.get("duracao_ms"))
+    return v
 
 
 def _chave(imagem, lado, qualidade):
@@ -485,17 +540,100 @@ def marca_dagua_data(c, ix, iy, w, h, texto, tam=6.4):
     c.restoreState()
 
 
+FUNDO_VIDEO = colors.HexColor("#202227")   # quadro do vídeo sem poster (e as faixas em volta do poster)
+QR_VIDEO = 16 * mm                         # QR do vídeo: pequeno, mas com módulos de ~0,39 mm (link curto)
+MARGEM_VIDEO = 1.4 * mm
+
+
+def _play(c, cx, cy, r):
+    """Botão ▶ desenhado (as fontes do PDF não têm o glifo): círculo escuro translúcido, aro e triângulo brancos —
+    aparece no poster claro, no escuro e impresso em preto e branco."""
+    c.saveState()
+    c.setFillColor(colors.black)
+    c.setFillAlpha(0.5)
+    c.circle(cx, cy, r, stroke=0, fill=1)
+    c.setFillAlpha(1)
+    c.setStrokeColor(colors.white)
+    c.setLineWidth(1.1)
+    c.circle(cx, cy, r, stroke=1, fill=0)
+    t = r * 0.46
+    p = c.beginPath()
+    p.moveTo(cx - t * 0.62, cy - t)
+    p.lineTo(cx - t * 0.62, cy + t)
+    p.lineTo(cx + t * 0.98, cy)
+    p.close()
+    c.setFillColor(colors.white)
+    c.drawPath(p, stroke=0, fill=1)
+    c.restoreState()
+
+
+def _pilula(c, x, y_topo, texto, largura, tam=6.4):
+    """Rótulo branco numa tarja escura translúcida (o mesmo estilo da data sobre a foto), alinhado pelo topo."""
+    pad = 0.9 * mm
+    while tam > 4.6 and c.stringWidth(texto, SANS_X, tam) + 2 * pad > largura:
+        tam -= 0.2
+    if c.stringWidth(texto, SANS_X, tam) + 2 * pad > largura:
+        return
+    tw, alt = c.stringWidth(texto, SANS_X, tam), tam * 1.5
+    c.saveState()
+    c.setFillColor(colors.black)
+    c.setFillAlpha(0.5)
+    c.roundRect(x, y_topo - alt, tw + 2 * pad, alt, 0.7 * mm, stroke=0, fill=1)
+    c.setFillAlpha(1)
+    c.setFillColor(colors.white)
+    c.setFont(SANS_X, tam)
+    c.drawString(x + pad, y_topo - alt + (alt - tam * 0.7) / 2, texto, charSpace=0.3)
+    c.restoreState()
+
+
+def quadro_video(c, fx, fy, fw, fh, numero, data_hora="", duracao="", poster=None, url=None, link_y0=None):
+    """Vídeo na grade de fotos, no mesmo tamanho de uma foto: fundo escuro (como um player) com o poster frame
+    inteiro dentro, se houver (`poster` = (bytes JPEG, w, h)); ▶ no meio, "VÍDEO n · 0:42" no canto superior
+    esquerdo e a data no inferior direito (marca_dagua_data). Com `url`: o quadro inteiro é link (de `link_y0`,
+    padrão fy, até o topo — a legenda embaixo também) e um QR no canto superior direito (fundo branco, zona de
+    silêncio de 2 módulos) leva ao mesmo endereço — funciona no papel."""
+    c.saveState()
+    c.setFillColor(FUNDO_VIDEO)
+    c.roundRect(fx, fy, fw, fh, 1.2 * mm, stroke=0, fill=1)
+    c.restoreState()
+    dados = poster[0] if poster else None
+    if dados:
+        _, iw, ih = poster
+        esc = min(fw / iw, fh / ih)
+        w, h = iw * esc, ih * esc
+        c.drawImage(ImageReader(BytesIO(dados)), fx + (fw - w) / 2, fy + (fh - h) / 2, w, h)
+    m = MARGEM_VIDEO
+    q = min(QR_VIDEO, fh - 2 * m, fw * 0.45) if url else 0
+    xq = fx + fw - m - q
+    r = max(2.6 * mm, min(4.4 * mm, fh * 0.15))
+    cx = fx + fw / 2
+    if url:   # o ▶ não encosta no QR
+        cx = min(cx, xq - 1.8 * mm - r)
+    _play(c, cx, fy + fh / 2, r)
+    rotulo = f"VÍDEO {numero}" if numero else "VÍDEO"
+    larg_rot = (xq - 1.2 * mm if url else fx + fw - m) - (fx + m)
+    if duracao and pdfmetrics.stringWidth(f"{rotulo} · {duracao}", SANS_X, 5.6) + 1.8 * mm <= larg_rot:
+        rotulo = f"{rotulo} · {duracao}"
+    _pilula(c, fx + m, fy + fh - m, rotulo, larg_rot)
+    marca_dagua_data(c, fx, fy, fw, fh, data_hora)
+    if url:
+        _qr(c, url, xq, fy + fh - m - q, q, borda=2, fundo=True)
+        c.linkURL(url, (fx, fy if link_y0 is None else link_y0, fx + fw, fy + fh), relative=1)
+
+
 class LinhaDeFotos(Flowable):
     """Até `colunas` fotos lado a lado, em cartões com legenda de 1 linha. Indivisível."""
 
     def __init__(self, cartoes, tipo, ambiente, colunas, prontas):
         super().__init__()
         # cartoes = [(foto, n_iguais, nº sequencial | None, chave[, tipo do cartão])]; None = espaço vazio,
-        # ("vazio", texto) = quadro tracejado com o texto (ex. "SEM FOTO NA ENTRADA")
+        # ("vazio", texto) = quadro tracejado com o texto (ex. "SEM FOTO NA ENTRADA"),
+        # ("video", vídeo, nº do vídeo, chave do poster | None, url | None[, tipo]) = quadro_video (cartao_video)
         self.cartoes, self.tipo, self.ambiente, self.colunas = cartoes, tipo.upper(), ambiente, colunas
         self.prontas = prontas
         self.larg = (LARGURA_UTIL - ESPACO * (colunas - 1)) / colunas
-        dims = [prontas[c[3]][1:] for c in cartoes if c and c[0] != "vazio"]
+        dims = [prontas[c[3]][1:] for c in cartoes
+                if c and (not isinstance(c[0], str) or (c[0] == "video" and c[3] and prontas.get(c[3], (None,))[0]))]
         verticais = sum(h > w for w, h in dims)
         # caixa 4:3; linha só de fotos verticais fica mais alta
         self.alt_foto = self.larg * (1.25 if dims and verticais == len(dims) else 0.75)
@@ -517,8 +655,11 @@ class LinhaDeFotos(Flowable):
             x = i * (self.larg + ESPACO)
             if not cartao:
                 continue
-            if cartao[0] == "vazio":
-                self._vazio(c, x, y0, cartao[1])
+            if isinstance(cartao[0], str):
+                if cartao[0] == "video":
+                    self._video(c, x, y0, cartao)
+                else:
+                    self._vazio(c, x, y0, cartao[1])
                 continue
             f, iguais, seq, k = cartao[:4]
             explicito = len(cartao) > 4 and cartao[4]
@@ -571,6 +712,29 @@ class LinhaDeFotos(Flowable):
             c.setFillColor(TEXTO)
             c.drawString(xl, yb, _cortar(c, rotulo, max(fim - xl, 4 * mm), SANS_B, _f(6.3)))
 
+    def _video(self, c, x, y0, cartao):
+        """Quadro do vídeo (quadro_video) + legenda "VÍDEO n · [TIPO] · 1.2 Paredes" (link também na legenda)."""
+        _, v, n, k, url = cartao[:5]
+        tipo = cartao[5].upper() if len(cartao) > 5 and cartao[5] else ""
+        poster = self.prontas.get(k) if k else None
+        quadro_video(c, x, y0 + LEGENDA_H, self.larg, self.alt_foto, n, getattr(v, "data_hora", ""),
+                     duracao_video(getattr(v, "duracao_ms", None)), poster, url, link_y0=y0)
+        yb, xl, fim = y0 + 1.7 * mm, x + 0.4 * mm, x + self.larg - 0.4 * mm
+        num = f"VÍDEO {n}" if n else "VÍDEO"
+        c.setFont(MONO_B, _f(6.2))
+        c.setFillColor(NUMERO)
+        c.drawString(xl, yb, num)
+        xl += c.stringWidth(num, MONO_B, _f(6.2)) + 1.3 * mm
+        if tipo:
+            c.setFont(SANS_X, _f(5.8))
+            c.setFillColor(ESCURO)
+            c.drawString(xl, yb, tipo)
+            xl += c.stringWidth(tipo, SANS_X, _f(5.8)) + 1.3 * mm
+        rotulo = " ".join(str(x) for x in [getattr(v, "item", ""), getattr(v, "nome", "")] if x)
+        c.setFont(SANS_B, _f(6.3))
+        c.setFillColor(TEXTO)
+        c.drawString(xl, yb, _cortar(c, rotulo, max(fim - xl, 4 * mm), SANS_B, _f(6.3)))
+
     def _vazio(self, c, x, y0, texto):
         """Quadro tracejado no lugar da foto (ex. item sem foto na entrada)."""
         c.saveState()
@@ -582,6 +746,34 @@ class LinhaDeFotos(Flowable):
         c.setFont(SANS_X, _f(6))
         c.setFillColor(CINZA)
         c.drawCentredString(x + self.larg / 2, y0 + (self.alt_foto + LEGENDA_H) / 2 - 1 * mm, texto.upper())
+
+
+def intercalar_videos(fotos, videos, itens, item_de):
+    """Põe cada vídeo logo depois das fotos do SEU item (item sem foto: depois das fotos dos itens anteriores),
+    sem mexer na ordem das fotos. `itens` = itens do ambiente (ordem pelo "numero"); `item_de(x)` = nº do item da
+    foto/vídeo. Vídeo de item desconhecido vai para o fim. Usado no PDF e na web (mesma ordem)."""
+    ordem = {str(it.get("numero")): i for i, it in enumerate(itens or [])}
+    saida = list(fotos)
+    for vd in videos:
+        oi = ordem.get(str(item_de(vd)))
+        if oi is None:
+            saida.append(vd)
+            continue
+        pos = 0
+        for k, x in enumerate(saida):
+            ox = ordem.get(str(item_de(x)))
+            if ox is not None and ox <= oi:
+                pos = k + 1
+        saida.insert(pos, vd)
+    return saida
+
+
+def cartao_video(v, numero, chaves, link_externo, tipo=None):
+    """Cartão de LinhaDeFotos para um vídeo: poster (se veio em v.imagem e foi preparado em `chaves`) e o link
+    que abre o vídeo na web (link_video; None sem link_externo)."""
+    k = chaves.get(id(v)) if getattr(v, "imagem", None) is not None else None
+    cartao = ("video", v, numero, k, link_video(link_externo, getattr(v, "id", "")))
+    return cartao + (tipo,) if tipo else cartao
 
 
 # ---------------------------------------------------------------- blocos
@@ -678,8 +870,15 @@ class BlocoLink(Flowable):
         c.linkURL(self.url, (0, 0, LARGURA_UTIL - lado - 6 * mm, alt), relative=1)
 
 
-def _qr(c, url, x, y, lado):
-    qr = QrCodeWidget(url)
+def _qr(c, url, x, y, lado, borda=4, fundo=False):
+    """QR de lado `lado` em (x, y). `borda` = zona de silêncio em módulos (padrão 4); fundo=True pinta o quadrado
+    de branco antes (QR sobre o quadro escuro do vídeo)."""
+    if fundo:
+        c.saveState()
+        c.setFillColor(colors.white)
+        c.roundRect(x, y, lado, lado, 0.8 * mm, stroke=0, fill=1)
+        c.restoreState()
+    qr = QrCodeWidget(url, barBorder=borda)
     x0, y0, x1, y1 = qr.getBounds()
     d = Drawing(lado, lado, transform=[lado / (x1 - x0), 0, 0, lado / (y1 - y0), 0, 0])
     d.add(qr)
@@ -2243,11 +2442,13 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
     txt = textos_do(laudo, pers, dias)
     cor_tipo = _cor_tipo(tipo)
 
-    # 1) agrupa repetidas e reduz só as representantes (em paralelo)
+    # 1) agrupa repetidas e reduz só as representantes (em paralelo); vídeos: o poster frame, se houver
     grupos = [_agrupar(a.get("fotos", [])) for a in ambientes]
     reps = [f for g in grupos for f, _ in g] if fotos_no_pdf else []
+    videos = [[_como_video(v) for v in (a.get("videos_lista") or [])] if fotos_no_pdf else [] for a in ambientes]
+    posters = [v for vs in videos for v in vs if getattr(v, "imagem", None) is not None]
     lado = int(LADO_MAX_PX * 3 / colunas)
-    chaves, prontas = preparar_fotos(reps, lado=lado, cache=cache, processos=processos)
+    chaves, prontas = preparar_fotos(reps + posters, lado=lado, cache=cache, processos=processos)
 
     # fotos de medidores (2 por medidor) e de chaves: grade pequena, reduzidas pela metade
     medidores = laudo.get("medidores") or []
@@ -2258,7 +2459,8 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
     minis = [f for fs in fotos_med for f in fs] + fotos_chv if fotos_no_pdf else []
     chaves_mini, prontas_mini = preparar_fotos(minis, lado=LADO_MAX_PX // 2, cache=cache, processos=processos)
 
-    estat = {"fotos_pdf": len(reps) + len(minis), "fotos_total": n_total + len(minis)}
+    estat = {"fotos_pdf": len(reps) + len(minis), "fotos_total": n_total + len(minis),
+             "videos_pdf": sum(len(vs) for vs in videos)}
     primeira, demais = _topo(laudo)
     doc = BaseDocTemplate(saida, pagesize=A4, leftMargin=MARGEM, rightMargin=MARGEM,
                           title=f"{titulo_exibicao(laudo.get('titulo'), tipo).capitalize()} {laudo.get('codigo', '')}",
@@ -2290,7 +2492,8 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
     story += [Spacer(1, 5 * mm), CondPageBreak(60 * mm), TituloSecao("Ambientes"), Spacer(1, 3 * mm)]
     seq = 0
     seq_por_id = {}   # id(Foto) -> nº "#0001" no PDF (fotos agrupadas apontam para a representante)
-    for amb, grupo in zip(ambientes, grupos):
+    n_video = 0       # "VÍDEO 1", "VÍDEO 2"… no laudo todo (a web numera igual: snapshot_para_laudo._web_laudo)
+    for amb, grupo, vids in zip(ambientes, grupos, videos):
         itens = amb.get("itens", [])
         n_fotos_amb = sum(1 + f.repetidas for f in amb.get("fotos", [])) + int(amb.get("videos", 0))
         barra = BarraAmbiente(amb["numero"], amb["nome"], resumo_ambiente(len(itens), n_fotos_amb),
@@ -2307,6 +2510,12 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
         for f in amb.get("fotos", []):
             if id(f) not in seq_por_id and f.grupo in seq_grupo:
                 seq_por_id[id(f)] = seq_grupo[f.grupo]
+        cart_vid = []   # vídeos na mesma grade, logo depois das fotos do seu item (vazio sem fotos_no_pdf)
+        for v in vids:
+            n_video += 1
+            cart_vid.append(cartao_video(v, n_video, chaves, laudo.get("link_externo")))
+        cartoes = intercalar_videos(cartoes, cart_vid, itens,
+                                    lambda c: getattr(c[1] if c[0] == "video" else c[0], "item", ""))
         if fotos_no_pdf:
             linhas = [LinhaDeFotos(cartoes[i:i + colunas], tipo, amb["nome"], colunas, prontas)
                       for i in range(0, len(cartoes), colunas)]

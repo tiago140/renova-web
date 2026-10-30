@@ -4,7 +4,7 @@ import type {
   AcessoImob, Agendamento, Ajustes, BloqueiosLiberacao, Rescisao, ResultadoBusca, Vaga, AgendamentoForm, Assinatura, ContestacaoCompleta, ContestacaoResumo, EventoLinha,
   Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Papel, Parte, PartesVistoria, PedidoImob, Perfil, Pessoa, RespostaSituacao,
   RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia,
-  AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador, ModoAtribuicao, ResultadoAtribuicao, EquipeRegioes, LimiteRegiao } from './tipos';
+  AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador, ModoAtribuicao, ResultadoAtribuicao, EquipeRegioes, LimiteRegiao, ResultadoTroca, TrocaTexto } from './tipos';
 
 /** O que a resposta precisa além do texto: o texto corrigido e, para o caminho antigo, o item contestado. */
 export interface RespostaExtra {
@@ -129,6 +129,13 @@ export interface Dados {
   /** Só ADM master: inclui foto (vira JPG) ou vídeo MP4 de até 15 s num item; mesmos limites do app. */
   incluirMidia(vistoriaId: string, itemId: string, arquivo: File, motivo?: string): Promise<void>;
   corrigirTexto(c: { vistoria_id: string; item_id: string; ambiente: string; item: string; texto_original: string; texto_corrigido: string }): Promise<void>;
+  /** Localizar e substituir: troca o texto de vários itens de uma vez (tudo ou nada; confere o texto atual). */
+  substituirTextos(vistoriaId: string, trocas: TrocaTexto[]): Promise<ResultadoTroca>;
+  /** Desfaz uma troca em lote (as correções da IA que estavam para conferir voltam). */
+  desfazerSubstituicao(vistoriaId: string, r: ResultadoTroca): Promise<number>;
+  /** Dicionário da Renova: palavras que a aba Português aceita além do dicionário pt-BR. */
+  dicionarioRenova(): Promise<string[]>;
+  incluirNoDicionario(palavra: string): Promise<void>;
   pedirRefazer(r: { vistoria_id: string; ambiente_id: string; item_id: string | null; motivo: string }): Promise<void>;
   cancelarRefazer(id: string): Promise<void>;
   /** O que ainda impede liberar (rv_bloqueios_liberacao — a mesma regra de rv_liberar). */

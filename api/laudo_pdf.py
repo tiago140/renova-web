@@ -219,8 +219,17 @@ def baixar_fotos(cli, conv, urls, paralelos=DOWNLOADS_PARALELOS):
             f.imagem = None
             falhas.append(f"{f.caminho}: {str(e)[:80]}")
 
+    def poster(v):   # poster frame do vídeo (opcional): sem arquivo/URL ou com erro = quadro escuro, não é falha
+        try:
+            v.imagem = _reduzir(cli.baixar(urls[v.caminho_poster]), LADO_GRADE)
+        except Exception:   # noqa: BLE001
+            v.imagem = None
+
+    # painel-laudo-dados só assina `<vídeo>.mini.jpg` que existe: sem URL, nem tenta
+    posters = [v for v in conversor.posters_do_laudo(conv) if urls.get(v.caminho_poster)]
     with ThreadPoolExecutor(max_workers=paralelos) as ex:
         list(ex.map(um, fotos))
+        list(ex.map(poster, posters))
     return len(fotos), falhas
 
 

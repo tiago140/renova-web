@@ -10,13 +10,19 @@ Funções puras (sem rede, sem banco): quem chama baixa as fotos (painel/api/lau
                      agendamento=None, partes=None)
     # -> {"gerador": "laudo"|"saida", "tipo": "entrada"|"saida"|"constatacao"|"revistoria", "laudo": {...}}
     for f in fotos_do_laudo(conv): f.imagem = baixar(f.caminho)      # Foto de laudo_pdf (+ .id, .caminho)
+    for v in posters_do_laudo(conv): v.imagem = baixar_se_houver(v.caminho_poster)   # opcional (None = escuro)
     estat = gerar_pdf(conv, "laudo.pdf", processos=0)                 # escapa os textos e chama o gerador certo
     web = para_web(conv)                                              # JSON da página web (mesmo conteúdo)
 
 Entradas:
 - snapshot: formato de app/lib/dados/snapshot_vistoria.dart (exportarVistoria): {versao, vistoria, ambientes,
-  itens, medidores, fotos}; fotos com id, item_id, midia, oculta, grupo_id, marcacao, capturada_em, storage_path.
-  Fotos de medidor têm item_id "medidor:<vistoria>:<energia|agua|gas>"; das chaves, "chaves:<vistoria>".
+  itens, medidores, fotos}; fotos com id, item_id, midia, oculta, grupo_id, marcacao, capturada_em, storage_path
+  (vídeo: midia "video", duracao_ms). Fotos de medidor têm item_id "medidor:<vistoria>:<energia|agua|gas>"; das
+  chaves, "chaves:<vistoria>".
+- Vídeos (videos_lista do ambiente/item): objetos Foto com .id, .caminho (.mp4), .duracao_ms e .caminho_poster
+  (poster_do_video: `<mesmo caminho>.mini.jpg`, a regra da miniatura das fotos). No PDF viram um quadro com ▶, link e
+  QR que abrem o vídeo na web (laudo_pdf.quadro_video); com o poster baixado em .imagem, o quadro mostra a "cara"
+  do vídeo. Na web, o visualizador toca (para_web: video=True, video_n = o nº "VÍDEO n" do PDF).
 - correcoes: linhas de rv_correcoes. Texto vigente do item = a mais recente (`em`) com situacao 'aplicada' ou
   'aceita' (o mesmo critério do painel: painel/src/dados/snapshot.ts textoEfetivo); sem ela, o texto do app.
 - revisao: {situacao, revisor_email, revisor_nome?, liberada_em}. Só 'liberada' ou posterior gera laudo
@@ -56,7 +62,8 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 15   # 15: glossário inteiro numa página; 14: textos do corpo 7% maiores, "Cuide" com fundo branco
+VERSAO_CONVERSOR = 16   # 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
+#                         numa página; 14: textos do corpo 7% maiores, "Cuide" com fundo branco
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
 ROTULOS = {"entrada": "Entrada", "saida": "Saída", "constatacao": "Constatação", "revistoria": "Revistoria"}
@@ -327,6 +334,24 @@ def _novo_foto(linha, numero, nome_item, servidor):
     return f
 
 
+def poster_do_video(caminho):
+    """Poster frame ("a cara") do vídeo no Storage, ao lado dele: `{vistoria}/{id}.mp4` -> `{vistoria}/{id}.mini.jpg`
+    (a regra da miniatura das fotos: app miniaturaNoServidor, painel-laudo-dados `mini`). Quem gerar o poster grava
+    aqui; sem ele o PDF mostra o quadro escuro."""
+    c = _txt(caminho)
+    if not c:
+        return ""
+    return re.sub(r"\.[^./]*$", "", c) + ".mini.jpg"
+
+
+def _novo_video(linha, numero, nome_item, servidor):
+    """Vídeo do item: o mesmo objeto Foto (imagem = poster, baixado à parte: posters_do_laudo) + duração e poster."""
+    f = _novo_foto(linha, numero, nome_item, servidor)
+    f.duracao_ms = _int(linha.get("duracao_ms")) or None
+    f.caminho_poster = poster_do_video(f.caminho)
+    return f
+
+
 def _estrutura(snapshot, correcoes, fotos_servidor=None):
     """Ambientes -> itens numerados (texto vigente) -> fotos. Devolve dict com vistoria, ambientes, extras."""
     s = snapshot or {}
@@ -338,7 +363,7 @@ def _estrutura(snapshot, correcoes, fotos_servidor=None):
         por_item_cor.setdefault(_txt(c.get("item_id")), []).append(c)
 
     fotos_por_item, videos_por_item, outras = {}, {}, {}
-    videos_lista = {}   # vídeos de cada item (só para a versão web: o PDF mostra a contagem e o link/QR)
+    videos_lista = {}   # vídeos de cada item: no PDF, quadro com ▶ + link/QR para a web; na web, o visualizador toca
     for linha in s.get("fotos") or []:
         if _int(linha.get("oculta")) == 1 or linha.get("oculta") is True:
             continue
@@ -376,7 +401,7 @@ def _estrutura(snapshot, correcoes, fotos_servidor=None):
             fotos = [_novo_foto(f, numero, nome, servidor) for f in fotos_por_item.get(iid, [])]
             itens_amb.append({"id": iid, "numero": numero, "nome": nome, "texto": texto_vigente(original, por_item_cor.get(iid)),
                               "linha": it, "fotos": fotos, "videos": videos_por_item.get(iid, 0),
-                              "videos_lista": [_novo_foto(x, numero, nome, servidor) for x in
+                              "videos_lista": [_novo_video(x, numero, nome, servidor) for x in
                                                sorted(videos_lista.get(iid, []), key=lambda x: str(x.get("capturada_em") or ""))]})
         saida.append({"id": aid, "numero": ai + 1, "nome": nome_amb, "linha": a, "itens": itens_amb})
 
@@ -805,6 +830,18 @@ def fotos_do_laudo(conv):
     return saida
 
 
+def posters_do_laudo(conv):
+    """Vídeos do laudo (sem repetir) para baixar o poster frame em `imagem` (de .caminho_poster). OPCIONAL: poster
+    que não existe ou não baixou fica None e o PDF mostra o quadro escuro — não é falha de foto."""
+    vistos, saida = set(), []
+    for a in conv["laudo"].get("ambientes", []):
+        for v in [*(a.get("videos_lista") or []), *(x for it in a.get("itens", []) for x in it.get("videos_lista") or [])]:
+            if id(v) not in vistos and getattr(v, "caminho_poster", ""):
+                vistos.add(id(v))
+                saida.append(v)
+    return saida
+
+
 def _esc(t):
     return escape(t) if isinstance(t, str) else t
 
@@ -902,9 +939,12 @@ def _foto_web(f, seq=None, iguais=0, rotulo=""):
             "data_hora": f.data_hora, "seq": seq, "iguais": iguais, "rotulo": rotulo}
 
 
-def _video_web(v, rotulo=""):
-    """Vídeo do item na versão web: mesmo formato da foto, com video=True (o visualizador toca)."""
-    return dict(_foto_web(v, None, 0, rotulo), video=True)
+def _video_web(v, rotulo="", numero=None):
+    """Vídeo do item na versão web: mesmo formato da foto, com video=True (o visualizador toca), video_n = o nº do
+    "VÍDEO n" do PDF e a duração ("0:42"). O link do PDF abre a página nele (?v=fotos&m=<início do id>)."""
+    import laudo_pdf as L
+    return dict(_foto_web(v, None, 0, rotulo), video=True, video_n=numero,
+                duracao=L.duracao_video(getattr(v, "duracao_ms", None)))
 
 
 def para_web(conv):
@@ -1008,6 +1048,7 @@ def _web_laudo(web, laudo, L, dias, pers):
     web["aviso_telas"] = (laudo.get("aviso_telas") or L.TELAS_PADRAO) if any(
         r.lower().startswith("tela") for r, _ in web["cuidados"]) else ""
     seq, seq_por_id, amb_web = 0, {}, []
+    n_video = 0   # mesma numeração "VÍDEO n" do PDF (laudo_pdf._gerar_laudo)
     for a in ambientes:
         grupo = L._agrupar(a.get("fotos", []))
         seq_grupo, fotos = {}, []
@@ -1020,9 +1061,13 @@ def _web_laudo(web, laudo, L, dias, pers):
         for f in a.get("fotos", []):
             if id(f) not in seq_por_id and f.grupo in seq_grupo:
                 seq_por_id[id(f)] = seq_grupo[f.grupo]
-        fotos += [_video_web(v, laudo["tipo"].upper()) for v in a.get("videos_lista", [])]
-        n_fotos_amb = sum(1 + f.repetidas for f in a.get("fotos", [])) + int(a.get("videos", 0))
+        vids = []
+        for v in a.get("videos_lista", []):
+            n_video += 1
+            vids.append(_video_web(v, laudo["tipo"].upper(), n_video))
         itens = a.get("itens", [])
+        fotos = L.intercalar_videos(fotos, vids, itens, lambda x: x.get("item"))   # como no PDF
+        n_fotos_amb = sum(1 + f.repetidas for f in a.get("fotos", [])) + int(a.get("videos", 0))
         amb_web.append({"numero": a["numero"], "nome": a["nome"], "id": a.get("id"),
                         "resumo": L.resumo_ambiente(len(itens), n_fotos_amb),
                         "itens": [{"numero": str(i["numero"]), "nome": i["nome"], "texto": i.get("texto") or "—",
@@ -1113,6 +1158,7 @@ def _web_saida(web, laudo, L, dias, pers):
     web["rotulo_anterior"] = rot_ant
     _textos_web(web, laudo, L, dias, pers, laudo.get("prazo_obs") or "")
     seq, amb_web = 0, []
+    n_video = 0   # mesma numeração "VÍDEO n" do PDF (saida_pdf._gerar_saida)
     for amb in ambientes:
         lista = S.apontamentos(amb)
         if not lista:
@@ -1123,7 +1169,9 @@ def _web_saida(web, laudo, L, dias, pers):
             for f, n in L._agrupar(it.get("fotos") or []):
                 seq += 1
                 fotos.append(_foto_web(f, seq, n, tipo.upper()))
-            fotos += [_video_web(v, tipo.upper()) for v in it.get("videos_lista") or []]
+            for v in it.get("videos_lista") or []:
+                n_video += 1
+                fotos.append(_video_web(v, tipo.upper(), n_video))
             fotos_ent = [_foto_web(f, None, n, rot_ant.upper()) for f, n in L._agrupar(it.get("fotos_entrada") or [])]
             n_fotos += len(fotos) + len(fotos_ent)
             n_fotos_apont += len(fotos)

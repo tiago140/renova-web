@@ -17,6 +17,7 @@ import { corTipo, dataBr, dataHoraBr, liberadaOuDepois, mensagemErro, rotuloTipo
 import { useRevisaoIa, type ProgressoIa } from './revisaoIa';
 import { PainelContestacoes, PainelLinks } from './RevisaoLinks';
 import { EquipeDaVistoria } from './EquipeVistoria';
+import { BuscaCtx, PainelBusca, TextoDestacado, type AbaBusca } from './LocalizarSubstituir';
 
 type Aba = 'revisao' | 'links' | 'contestacoes';
 type Urls = Record<string, string>;
@@ -34,6 +35,24 @@ export default function Revisao() {
   const autoIniciada = useRef(false);
   const [liberar, setLiberar] = useState(false);
   const [ver, setVer] = useState<{ fotos: FotoVer[]; i: number } | null>(null);
+  // Localizar e substituir (Ctrl+F): painel ao lado; a busca destaca as ocorrências no texto dos itens
+  const [painelBusca, setBuscaPainel] = useState<{ aba: AbaBusca; foco: number } | null>(null);
+  const [reBusca, setReBusca] = useState<RegExp | null>(null);
+  const abaRef = useRef(aba);
+  abaRef.current = aba;
+  useEffect(() => {
+    if (!conta.gestor) return;
+    const tecla = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || !['f', 'h'].includes(e.key.toLowerCase()) || abaRef.current !== 'revisao') return;
+      if (document.querySelector('.fundo-modal, .lightbox')) return; // janela aberta: o atalho é dela
+      // segundo Ctrl+F com o campo da busca já em foco: deixa a busca do navegador
+      if (e.key.toLowerCase() === 'f' && (document.activeElement as HTMLElement | null)?.closest?.('.busca-painel')) return;
+      e.preventDefault();
+      setBuscaPainel((b) => ({ aba: 'localizar', foco: (b?.foco ?? 0) + 1 }));
+    };
+    window.addEventListener('keydown', tecla);
+    return () => window.removeEventListener('keydown', tecla);
+  }, [conta.gestor]);
 
   useOuvirRecarga(r.recarregar);
   // O que falta a IA revisar vem do banco (rv_ia_pendentes); sem ele (modo demonstração), das execuções lidas.
@@ -78,6 +97,10 @@ export default function Revisao() {
         ) : (
           <button className="btn" disabled title="O laudo só pode ser impresso depois de liberado"><Icone nome="cadeado" />Laudo para imprimir</button>
         )}
+        {conta.gestor && aba === 'revisao' && (
+          <button className="btn" onClick={() => setBuscaPainel((b) => (b ? null : { aba: 'localizar', foco: 1 }))} aria-pressed={!!painelBusca}
+            title="Procurar e trocar palavras em todos os itens, e revisar o português (Ctrl+F)"><Icone nome="busca" />Localizar e corrigir</button>
+        )}
         {conta.gestor && revisao.situacao === 'em_revisao' && (
           <button className="btn btn-ok" disabled={ia.progresso.rodando} title={ia.progresso.rodando ? 'A IA ainda está revisando: espere terminar (ou pause) para liberar' : undefined}
             onClick={() => setLiberar(true)}><Icone nome="ok" />{ia.progresso.rodando ? 'IA revisando…' : 'Liberar'}</button>
@@ -119,6 +142,7 @@ export default function Revisao() {
       ) : aba === 'contestacoes' ? (
         <PainelContestacoes rc={rc} />
       ) : (
+        <BuscaCtx.Provider value={painelBusca ? reBusca : null}>
         <div className="revisao">
           <Indice ambientes={laudo.ambientes} achados={rc.achados} />
           <div className="pilha" style={{ gap: 14, minWidth: 0 }}>
@@ -137,6 +161,11 @@ export default function Revisao() {
             {!laudo.ambientes.length && <div className="card suave">Esta vistoria ainda não tem ambientes.</div>}
           </div>
         </div>
+        </BuscaCtx.Provider>
+      )}
+      {painelBusca && conta.gestor && aba === 'revisao' && (
+        <PainelBusca rc={rc} aba={painelBusca.aba} setAba={(a) => setBuscaPainel((b) => ({ aba: a, foco: b?.foco ?? 1 }))} foco={painelBusca.foco}
+          aoFechar={() => setBuscaPainel(null)} recarregar={r.recarregar} setBusca={setReBusca} />
       )}
 
       {liberar && <ModalLiberar rc={rc} aoFechar={() => setLiberar(false)} aoLiberar={() => { setLiberar(false); r.recarregar(); }} />}
@@ -632,7 +661,7 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
 
   const texto = (
     <>
-      <p className={`item-texto${i.texto ? '' : ' vazio-texto'}`}>{i.texto || 'Sem texto.'}</p>
+      <p className={`item-texto${i.texto ? '' : ' vazio-texto'}`}>{i.texto ? <TextoDestacado texto={i.texto} /> : 'Sem texto.'}</p>
       {(i.classificacao || i.reparo) && (
         <div className="linha" style={{ gap: 8, marginTop: 6 }}>
           {i.classificacao && <span className="selo selo-vermelho">{i.classificacao}</span>}

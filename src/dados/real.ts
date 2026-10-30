@@ -9,7 +9,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config';
 import type {
   AcessoImob, AchadoIa, Agendamento, AgendamentoForm, Apontamento, Assinatura, AtribuicaoCfg, AtribuicaoInfo, Bloqueio, BloqueiosLiberacao, CandidatoVistoriador,
   ContestacaoResumo, Correcao, EventoLinha, ExecucaoIa, ResultadoAtribuicao, IaPendentes, Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, SituacaoRevisao, Vaga, VistoriaResumo,
-  EquipeRegioes, LimiteRegiao,
+  EquipeRegioes, LimiteRegiao, ResultadoTroca,
 } from './tipos';
 import { dataBr, enderecoLinha, linkDaRescisao, rotuloSituacao, rotuloTipo, soDigitos } from '../util';
 
@@ -602,6 +602,24 @@ export const real: Dados = {
   },
   async corrigirTexto(c) {
     ok(await sb().from('rv_correcoes').insert({ ...c, origem: 'manual', situacao: 'aplicada', tipo: 'escrita' }), 'gravar a correção');
+  },
+  async substituirTextos(vistoriaId, trocas) {
+    const r = ok(await sb().rpc('rv_substituir_textos', { p_vistoria: vistoriaId, p_trocas: trocas }), 'trocar os textos') as ResultadoTroca | null;
+    return { ids: r?.ids ?? [], substituidas: r?.substituidas ?? [], itens: r?.itens ?? 0 };
+  },
+  async desfazerSubstituicao(vistoriaId, r) {
+    const n = ok(await sb().rpc('rv_desfazer_substituicao', { p_vistoria: vistoriaId, p_ids: r.ids, p_restaurar: r.substituidas }), 'desfazer a troca');
+    return Number(n) || 0;
+  },
+  async dicionarioRenova() {
+    const r = await sb().from('rv_dicionario').select('palavra').limit(5000);
+    return lista(r as R<{ palavra: string }[]>, 'ler o dicionário').map((x) => x.palavra);
+  },
+  async incluirNoDicionario(palavra) {
+    const p = palavra.normalize('NFC').trim().toLowerCase();
+    if (!p) return;
+    const r = await sb().from('rv_dicionario').upsert({ palavra: p }, { onConflict: 'palavra', ignoreDuplicates: true });
+    ok(r, 'incluir no dicionário');
   },
   async pedirRefazer(r) {
     ok(await sb().from('rv_refazer').insert({ ...r, situacao: 'pendente' }), 'pedir para refazer');
