@@ -840,3 +840,34 @@ nav.side .sel-imob option { color: #000; }
 .datas-tabela .sem-quebra { white-space: nowrap; }
 .datas-tabela tr.datas-futura td { background: var(--pendente-claro); }
 .datas-tabela tr.datas-futura td:first-child { box-shadow: inset 4px 0 0 var(--pendente); }
+
+/* Revisão › Texto corrido: o laudo inteiro numa folha, só texto (como no Word), com o Ctrl+F */
+.doc-texto { display: flex; flex-direction: column; gap: 10px; }
+.doc-barra { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.doc-folha { background: var(--card); border: 1px solid var(--borda); border-radius: 10px; box-shadow: 0 1px 3px rgba(24, 47, 80, .06);
+  padding: 32px clamp(16px, 5vw, 56px) 40px; max-width: 880px; width: 100%; margin: 0 auto; font-size: 15px; line-height: 1.6; }
+.doc-cab { border-bottom: 2px solid var(--line); padding-bottom: 12px; margin-bottom: 18px; }
+.doc-cab h2 { margin: 2px 0 4px; font-size: 20px; text-wrap: balance; }
+.doc-tipo { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.doc-amb { margin-top: 22px; }
+.doc-amb h3 { font-size: 16px; margin: 0 0 8px; padding-bottom: 4px; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: baseline; }
+.doc-obs { margin: 0 0 8px; font-style: italic; }
+.doc-num { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; color: var(--muted); min-width: 2.6em; }
+.doc-item { display: grid; grid-template-columns: minmax(120px, 190px) 1fr; gap: 4px 14px; padding: 6px 0; border-bottom: 1px dashed var(--line); }
+.doc-item:last-child { border-bottom: 0; }
+.doc-sub .doc-rot { padding-left: 14px; }
+.doc-rot { font-weight: 600; display: flex; gap: 6px; align-items: baseline; min-width: 0; }
+.doc-txt { white-space: pre-wrap; min-width: 0; border-radius: 6px; padding: 2px 6px; margin: -2px -6px; }
+.doc-editavel { cursor: text; }
+.doc-editavel:hover { background: var(--soft); }
+.doc-editavel:focus-visible { outline: 2px solid var(--azul); }
+.doc-editor { min-width: 0; }
+.doc-editor textarea { width: 100%; font: inherit; line-height: 1.6; padding: 6px 8px; border: 1px solid var(--azul); border-radius: 6px;
+  background: var(--card); color: inherit; resize: none; overflow: hidden; box-sizing: border-box; }
+.doc-tela { position: fixed; inset: 0; z-index: 50; background: var(--bg); overflow: auto;
+  padding: 12px max(16px, env(safe-area-inset-right, 0px)) 24px max(16px, env(safe-area-inset-left, 0px)); }
+.doc-tela .doc-barra { max-width: 880px; width: 100%; margin: 0 auto; }
+@media (max-width: 640px) {
+  .doc-item { grid-template-columns: 1fr; }
+  .doc-folha { padding-top: 20px; }
+}

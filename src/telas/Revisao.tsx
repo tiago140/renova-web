@@ -19,9 +19,13 @@ import { PainelContestacoes, PainelLinks } from './RevisaoLinks';
 import { EquipeDaVistoria } from './EquipeVistoria';
 import { BuscaCtx, PainelBusca, TextoDestacado, type AbaBusca } from './LocalizarSubstituir';
 import { BotaoDataLaudo } from './DataLaudo';
+import { DocumentoTexto } from './DocumentoTexto';
 
-type Aba = 'revisao' | 'links' | 'contestacoes';
+type Aba = 'revisao' | 'texto' | 'links' | 'contestacoes';
 type Urls = Record<string, string>;
+
+/** Abas com o Localizar e corrigir (Ctrl+F). */
+const comBusca = (a: Aba) => a === 'revisao' || a === 'texto';
 
 export default function Revisao() {
   const { id = '' } = useParams();
@@ -44,7 +48,7 @@ export default function Revisao() {
   useEffect(() => {
     if (!conta.gestor) return;
     const tecla = (e: KeyboardEvent) => {
-      if (!(e.ctrlKey || e.metaKey) || e.altKey || !['f', 'h'].includes(e.key.toLowerCase()) || abaRef.current !== 'revisao') return;
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || !['f', 'h'].includes(e.key.toLowerCase()) || !comBusca(abaRef.current)) return;
       if (document.querySelector('.fundo-modal, .lightbox')) return; // janela aberta: o atalho é dela
       // segundo Ctrl+F com o campo da busca já em foco: deixa a busca do navegador
       if (e.key.toLowerCase() === 'f' && (document.activeElement as HTMLElement | null)?.closest?.('.busca-painel')) return;
@@ -76,7 +80,7 @@ export default function Revisao() {
   const liberada = liberadaOuDepois(revisao.situacao);
   const trocarAba = (a: Aba) => setBusca(a === 'revisao' ? {} : { aba: a }, { replace: true });
   const abas: [Aba, string][] = conta.gestor
-    ? [['revisao', 'Revisão'], ['links', `Links${rc.links.length ? ` (${rc.links.length})` : ''}`], ['contestacoes', `Contestações${rc.contestacoes.length ? ` (${rc.contestacoes.length})` : ''}`]]
+    ? [['revisao', 'Revisão'], ['texto', 'Texto corrido'], ['links', `Links${rc.links.length ? ` (${rc.links.length})` : ''}`], ['contestacoes', `Contestações${rc.contestacoes.length ? ` (${rc.contestacoes.length})` : ''}`]]
     : [['revisao', 'Laudo'], ['links', 'Links e contestações']];
 
   return (
@@ -98,7 +102,7 @@ export default function Revisao() {
         ) : (
           <button className="btn" disabled title="O laudo só pode ser impresso depois de liberado"><Icone nome="cadeado" />Laudo para imprimir</button>
         )}
-        {conta.gestor && aba === 'revisao' && (
+        {conta.gestor && comBusca(aba) && (
           <button className="btn" onClick={() => setBuscaPainel((b) => (b ? null : { aba: 'localizar', foco: 1 }))} aria-pressed={!!painelBusca}
             title="Procurar e trocar palavras em todos os itens, e revisar o português (Ctrl+F)"><Icone nome="busca" />Localizar e corrigir</button>
         )}
@@ -145,6 +149,10 @@ export default function Revisao() {
         </>
       ) : aba === 'contestacoes' ? (
         <PainelContestacoes rc={rc} />
+      ) : aba === 'texto' && conta.gestor ? (
+        <BuscaCtx.Provider value={painelBusca ? reBusca : null}>
+          <DocumentoTexto rc={rc} recarregar={r.recarregar} />
+        </BuscaCtx.Provider>
       ) : (
         <BuscaCtx.Provider value={painelBusca ? reBusca : null}>
         <div className="revisao">
@@ -167,7 +175,7 @@ export default function Revisao() {
         </div>
         </BuscaCtx.Provider>
       )}
-      {painelBusca && conta.gestor && aba === 'revisao' && (
+      {painelBusca && conta.gestor && comBusca(aba) && (
         <PainelBusca rc={rc} aba={painelBusca.aba} setAba={(a) => setBuscaPainel((b) => ({ aba: a, foco: b?.foco ?? 1 }))} foco={painelBusca.foco}
           aoFechar={() => setBuscaPainel(null)} recarregar={r.recarregar} setBusca={setReBusca} />
       )}
