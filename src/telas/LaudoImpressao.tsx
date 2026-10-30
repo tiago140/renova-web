@@ -6,7 +6,7 @@ import { useParams } from 'react-router-dom';
 import { useConta } from '../conta';
 import { dados } from '../dados';
 import type { Parte, PartesVistoria } from '../dados/tipos';
-import { BarraLaudo, LaudoWeb, type PrepararLaudo } from '../externo/LaudoWeb';
+import { BarraLaudo, LaudoWeb, nomeDoArquivoLaudo, type PrepararLaudo } from '../externo/LaudoWeb';
 import { carregarLaudoWeb } from '../externo/laudoWebApi';
 import type { RespostaLaudoWeb } from '../externo/laudoWebTipos';
 import { Icone } from '../ui/Icone';
@@ -41,11 +41,13 @@ export default function LaudoImpressao() {
   const laudoWeb = webNovo ?? web.dados;
 
   useEffect(() => {
-    if (rc) document.title = `Laudo ${rotuloTipo(rc.tipo)} · ${rc.codigo_rv ?? rc.endereco}`;
+    // "Salvar como PDF" sugere o título: o mesmo nome do PDF baixado ("<Imobiliária> - <endereço> - Laudo <código>")
+    if (laudoWeb?.laudo) document.title = nomeDoArquivoLaudo(laudoWeb.laudo);
+    else if (rc) document.title = `Laudo ${rotuloTipo(rc.tipo)} · ${rc.codigo_rv ?? rc.endereco}`;
     return () => {
       document.title = 'Renova Vistoria';
     };
-  }, [rc]);
+  }, [rc, laudoWeb]);
 
   if (r.erro) return <div style={{ padding: 16 }}><Erro erro={r.erro} tentar={r.recarregar} /></div>;
   if (!rc) return <Carregando texto="Montando o laudo…" />;

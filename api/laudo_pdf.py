@@ -235,24 +235,26 @@ def baixar_fotos(cli, conv, urls, paralelos=DOWNLOADS_PARALELOS):
 
 # ---------------------------------------------------------------- ações
 
-def _com_download(url, codigo):
+def _com_download(url, nome):
+    """URL assinada que baixa com o nome do arquivo: "<Imobiliária> - <endereço> - Laudo <código>.pdf"
+    (conversor.nome_do_arquivo)."""
     if not url:
         return url
-    return url + ("&" if "?" in url else "?") + "download=" + urllib.parse.quote(f"Laudo {codigo}.pdf")
+    return url + ("&" if "?" in url else "?") + "download=" + urllib.parse.quote(nome)
 
 
-def _resposta_pdf(reg, url, codigo, reaproveitado, **extra):
-    return dict({"url": _com_download(url, codigo),
+def _resposta_pdf(reg, url, nome, reaproveitado, **extra):
+    return dict({"url": _com_download(url, nome),
                  "versao": reg.get("versao"), "caminho": reg["caminho"], "bytes": reg.get("bytes"),
                  "gerado_em": reg.get("gerado_em"), "personalizacao_versao": reg.get("personalizacao_versao"),
                  "reaproveitado": reaproveitado}, **extra)
 
 
-def _pdf_existente(cli, alvo, jwt, ult, codigo):
+def _pdf_existente(cli, alvo, jwt, ult, nome):
     url = ult.get("url") or cli.chamar("baixar", alvo, jwt).get("url")
     if not url:
         raise Erro(502, "Não foi possível obter o link do PDF agora. Tente de novo.")
-    return _resposta_pdf(ult, url, codigo, True)
+    return _resposta_pdf(ult, url, nome, True)
 
 
 def acao_pdf(cli, alvo, jwt, base_links="", gerar=None):
@@ -260,10 +262,10 @@ def acao_pdf(cli, alvo, jwt, base_links="", gerar=None):
     h = hash_de(d)
     ult = d.get("ultimo_pdf")
     if ult and ult.get("hash") == h:
-        return _pdf_existente(cli, alvo, jwt, ult, converter(d)["laudo"]["codigo"])
+        return _pdf_existente(cli, alvo, jwt, ult, conversor.nome_do_arquivo(converter(d)["laudo"]))
     logo_ok = baixar_logo(cli, d)
     conv = converter(d)
-    codigo = conv["laudo"]["codigo"]
+    nome = conversor.nome_do_arquivo(conv["laudo"])
     t0 = time.time()
     n_fotos, falhas = baixar_fotos(cli, conv, d.get("urls_fotos") or {})
     t1 = time.time()
@@ -298,7 +300,7 @@ def acao_pdf(cli, alvo, jwt, base_links="", gerar=None):
             extra["aviso_url"] = e.mensagem[:200]
         if not url:
             raise Erro(502, "O PDF foi gerado, mas não foi possível obter o link para baixar. Tente de novo.")
-        return _resposta_pdf(reg, url, codigo, False, **extra)
+        return _resposta_pdf(reg, url, nome, False, **extra)
     try:
         r = cli.chamar("registrar", alvo, jwt, versao=versao, caminho=caminho, bytes=len(dados), hash=h,
                        personalizacao_versao=pv)
@@ -319,7 +321,7 @@ def acao_pdf(cli, alvo, jwt, base_links="", gerar=None):
             extra["aviso_url"] = e.mensagem[:200]
     if not url:
         raise Erro(502, "O PDF foi gerado, mas não foi possível obter o link para baixar. Tente de novo.")
-    return _resposta_pdf(reg, url, codigo, False, **extra)
+    return _resposta_pdf(reg, url, nome, False, **extra)
 
 
 VARIANTES = {   # versões extras do laudo (o PDF oficial continua o completo com fotos; estas não ficam registradas)
@@ -340,7 +342,6 @@ def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinatur
     conv = converter(d)
     if op["somente_reparo"] and conv["gerador"] != "saida":
         raise Erro(400, "A versão só com os reparos existe para a vistoria de saída e a revistoria.")
-    codigo = conv["laudo"]["codigo"]
     if not assinaturas:   # sem a folha final ASSINATURAS
         conv["laudo"].pop("assinaturas", None)
     falhas = []
@@ -363,8 +364,7 @@ def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinatur
     url = cli.chamar("baixar", alvo, jwt, versao=versao).get("url")
     if not url:
         raise Erro(502, "O PDF foi gerado, mas não foi possível obter o link para baixar. Tente de novo.")
-    url = url + ("&" if "?" in url else "?") + "download=" + urllib.parse.quote(
-        f"Laudo {codigo} - {op['nome']}{'' if assinaturas else ' sem assinaturas'}{'' if reparos else ' sem sugestão de reparos'}.pdf")
+    url = _com_download(url, conversor.nome_do_arquivo(conv["laudo"], f" - {op['nome']}{'' if assinaturas else ' sem assinaturas'}{'' if reparos else ' sem sugestão de reparos'}"))
     return {"url": url, "versao": versao, "caminho": up["caminho"], "bytes": len(dados), "variante": variante,
             "registrado": False, "paginas": estat.get("paginas"), "fotos_falharam": len(falhas)}
 
@@ -392,7 +392,7 @@ def acao_web(cli, alvo, jwt, base_links=""):
     ult = d.get("ultimo_pdf")
     pdf = None
     if ult and ult.get("hash") == hash_de(d):
-        pdf = _resposta_pdf(ult, ult.get("url"), web["codigo"], True)
+        pdf = _resposta_pdf(ult, ult.get("url"), conversor.nome_do_arquivo(conv["laudo"]), True)
     return {"laudo": web, "pdf": pdf}
 
 

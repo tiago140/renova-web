@@ -384,6 +384,26 @@ function QuadroSaida({ i, a, laudo, abrir }: { i: ItemSaidaWeb; a: AmbienteWeb; 
   );
 }
 
+/** Nome do laudo em arquivo, igual ao do PDF baixado (snapshot_para_laudo.nome_do_arquivo, pedido do Tiago em
+ *  30/10/2026): "<Imobiliária> - <endereço completo> - Laudo <código>". Vira o título da página, que o "Salvar como PDF"
+ *  da impressão sugere como nome. */
+export function nomeDoArquivoLaudo(l: LaudoWebDados): string {
+  const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const vistas = new Set<string>();
+  const partes: string[] = [];
+  for (const p0 of (l.cabecalho?.imovel || '').replace(/^\s*\d{3,}\s*-\s*/, '').split(/\s*,\s*/)) {
+    const p = p0.replace(/\s+/g, ' ').replace(/^[\s-]+|[\s-]+$/g, '');
+    if (p && !vistas.has(semAcento(p))) { vistas.add(semAcento(p)); partes.push(p); }
+  }
+  let end = partes.join(', ');
+  if (end && end === end.toUpperCase()) {
+    end = end.toLowerCase().replace(/(^|[\s.\-/(])(\p{L})/gu, (_m, a: string, b: string) => a + b.toUpperCase())
+      .replace(/(?<=\s)(De|Da|Do|Das|Dos|E|Em|Na|No|Nas|Nos|A|O)(?=\s)/g, (x) => x.toLowerCase());
+  }
+  const limpa = (t: string) => t.replace(/[\\/:*?"<>|\r\n\t]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.-]+|[\s.-]+$/g, '');
+  return [limpa(l.cabecalho?.imobiliaria || ''), limpa(end), limpa(`Laudo ${l.codigo || ''}`)].filter(Boolean).join(' - ');
+}
+
 /** Todas as fotos e vídeos do laudo, por ambiente (galeria "Fotos e vídeos"). Os medidores entram no fim, como mais
  *  um "ambiente" (pedido do Tiago, 30/10/2026), com a situação, o número e a leitura de cada um. */
 function midiasPorAmbiente(laudo: LaudoWebDados): { amb: AmbienteWeb; fotos: FotoWeb[] }[] {
@@ -662,7 +682,7 @@ export default function LaudoWebPublico({ token, alternativa }: { token: string;
     };
   }, [token]);
   useEffect(() => {
-    if (estado.laudo) document.title = `${tituloExibicao(estado.laudo.titulo, estado.laudo.tipo_rotulo)} ${estado.laudo.codigo} · ${estado.laudo.marca?.logo_url ? estado.laudo.marca.nome_exibicao : 'Renova'}`;
+    if (estado.laudo) document.title = nomeDoArquivoLaudo(estado.laudo);
   }, [estado.laudo]);
   if (estado.erro) return alternativa ? <>{alternativa}</> : <div style={{ padding: 16 }}><div className="aviso aviso-erro"><Icone nome="alerta" /><span>{mensagemErro(estado.erro)}</span></div></div>;
   if (!estado.laudo) return <Carregando texto="Abrindo o laudo…" />;

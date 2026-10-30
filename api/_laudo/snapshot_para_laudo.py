@@ -50,6 +50,7 @@ Entradas:
 Numeração dos itens igual ao painel/app: ambiente.item, subitem logo abaixo do item principal (3.2.1).
 """
 import hashlib
+import html
 import json
 import re
 import sys
@@ -943,6 +944,49 @@ def posters_do_laudo(conv):
 
 def _esc(t):
     return escape(t) if isinstance(t, str) else t
+
+
+# ---------------------------------------------------------------- nome do arquivo
+
+_MINUSCULAS = {"de", "da", "do", "das", "dos", "e", "em", "na", "no", "nas", "nos", "a", "o"}
+
+
+def _iniciais_maiusculas(t):
+    """"RUA MARCONI,209, VILA INDEPENDENCIA" → "Rua Marconi,209, Vila Independencia" (só para texto todo em caixa alta)."""
+    if not t or any(c.islower() for c in t):
+        return t
+    t = re.sub(r"(^|[\s.\-/(])(\w)", lambda m: m.group(1) + m.group(2).upper(), t.lower())
+    return re.sub(r"(?<=\s)(De|Da|Do|Das|Dos|E|Em|Na|No|Nas|Nos|A|O)(?=\s)", lambda m: m.group(1).lower(), t)
+
+
+def endereco_para_nome(endereco):
+    """Endereço do imóvel limpo para o nome do arquivo: sem o código do imóvel da agenda ("00846 - "), sem trechos
+    repetidos, vírgula com espaço e iniciais maiúsculas."""
+    e = html.unescape(_txt(endereco))
+    e = re.sub(r"^\s*\d{3,}\s*-\s*", "", e)
+    partes, vistas = [], set()
+    for p in re.split(r"\s*,\s*", e):
+        p = re.sub(r"\s+", " ", p).strip(" -")
+        k = _sem_acento(p).lower()
+        if p and k not in vistas:
+            vistas.add(k)
+            partes.append(p)
+    return _iniciais_maiusculas(", ".join(partes))
+
+
+def nome_do_arquivo(laudo, sufixo=""):
+    """Nome do PDF baixado (pedido do Tiago, 30/10/2026): "<Imobiliária> - <endereço completo> - Laudo <código>.pdf".
+    Sem caracteres proibidos em nome de arquivo; endereço cortado se passar de ~180 caracteres."""
+    # o mesmo nome do cartão do laudo: o de exibição da imobiliária (personalização) ou o cadastrado
+    imob = html.unescape(_txt((laudo.get("personalizacao") or {}).get("nome_exibicao")) or _txt(laudo.get("solicitante")))
+    end = endereco_para_nome(laudo.get("imovel"))
+    fim = f"Laudo {html.unescape(_txt(laudo.get('codigo')))}{sufixo}".strip()
+    limpa = lambda t: re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|\r\n\t]+', " ", t)).strip(" .-")  # noqa: E731
+    imob, end, fim = limpa(imob), limpa(end), limpa(fim)
+    sobra = 180 - len(imob) - len(fim) - 6
+    if len(end) > sobra:
+        end = end[:max(sobra, 20)].rsplit(" ", 1)[0].rstrip(" ,-")
+    return " - ".join(x for x in (imob, end, fim) if x) + ".pdf"
 
 
 def para_pdf(conv):
