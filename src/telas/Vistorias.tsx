@@ -120,7 +120,11 @@ export default function Vistorias() {
               <select className="entrada" value={filtros.imob ?? ''} onChange={(e) => mudar({ imob: e.target.value || null })} aria-label="Imobiliária">
                 <option value="">Todas as imobiliárias</option>
                 {(p?.grupos.imob ?? []).filter((g) => g.chave !== '-').map((g) => <option key={g.chave} value={g.chave}>{nomeImob(g.nome)} ({g.total})</option>)}
-                {filtros.imob && !(p?.grupos.imob ?? []).some((g) => g.chave === filtros.imob) && <option value={filtros.imob}>{nomeImobSel(filtros.imob)}</option>}
+                {/* as demais imobiliárias cadastradas, sem vistoria no período: sempre dá para escolher qualquer uma */}
+                {(imobs.dados ?? []).filter((i) => !(p?.grupos.imob ?? []).some((g) => g.chave === i.id))
+                  .sort((a, b) => nomeImob(a.nome).localeCompare(nomeImob(b.nome)))
+                  .map((i) => <option key={i.id} value={i.id}>{nomeImob(i.nome)}</option>)}
+                {filtros.imob && filtros.imob !== '-' && !(p?.grupos.imob ?? []).some((g) => g.chave === filtros.imob) && !(imobs.dados ?? []).some((i) => i.id === filtros.imob) && <option value={filtros.imob}>{nomeImobSel(filtros.imob)}</option>}
                 <option value="-">Sem imobiliária</option>
               </select>
             </>

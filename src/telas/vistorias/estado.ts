@@ -14,10 +14,12 @@ const LEGADO: Record<string, EtapaV> = { em_revisao: 'revisao', liberada: 'liber
 export function intervalo(p: Periodo, de?: string | null, ate?: string | null): { de: string; ate: string } {
   const h = hojeIso();
   if (p === 'hoje') return { de: h, ate: h };
-  if (p === '7d') return { de: somarDias(h, -6), ate: h };
+  // 7 e 30 dias: os últimos N dias E os agendamentos dos próximos N dias (a tela vai do agendamento ao laudo; o que já
+  // está agendado para frente tem de aparecer, ex. a imobiliária que só tem vistoria amanhã). 29/10/2026.
+  if (p === '7d') return { de: somarDias(h, -6), ate: somarDias(h, 7) };
   if (p === 'mes') { const ini = `${h.slice(0, 8)}01`; return { de: ini, ate: somarDias(somarDias(ini, 32).slice(0, 8) + '01', -1) }; }
   if (p === 'pers' && de && ate && de <= ate) return { de, ate };
-  return { de: somarDias(h, -29), ate: h };
+  return { de: somarDias(h, -29), ate: somarDias(h, 30) };
 }
 
 export function useEstadoVistorias() {
