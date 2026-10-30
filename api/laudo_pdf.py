@@ -364,7 +364,8 @@ def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinatur
     url = cli.chamar("baixar", alvo, jwt, versao=versao).get("url")
     if not url:
         raise Erro(502, "O PDF foi gerado, mas não foi possível obter o link para baixar. Tente de novo.")
-    url = _com_download(url, conversor.nome_do_arquivo(conv["laudo"], f" - {op['nome']}{'' if assinaturas else ' sem assinaturas'}{'' if reparos else ' sem sugestão de reparos'}"))
+    # o mesmo nome do PDF oficial, sem dizer a versão (Tiago, 30/10/2026: nada de "sem fotos", "sem assinaturas"…)
+    url = _com_download(url, conversor.nome_do_arquivo(conv["laudo"]))
     return {"url": url, "versao": versao, "caminho": up["caminho"], "bytes": len(dados), "variante": variante,
             "registrado": False, "paginas": estat.get("paginas"), "fotos_falharam": len(falhas)}
 
