@@ -690,7 +690,7 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
         story += [Paragraph(h, estilo_corrido) for h in pars]
 
     # ambientes: só os apontamentos
-    story += [Spacer(1, 5 * mm), CondPageBreak(95 * mm), TituloSecao("Ambientes"), Spacer(1, 3 * mm)]
+    story += [Spacer(1, 5 * mm), CondPageBreak(95 * mm), TituloSecao("Ambientes", filete=False), Spacer(1, 3 * mm)]
     seq = 0
     n_video = 0   # "VÍDEO 1"… na ordem dos apontamentos (a web numera igual: snapshot_para_laudo._web_saida)
     for amb, lista in blocos:

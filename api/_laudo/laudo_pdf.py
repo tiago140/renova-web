@@ -1889,11 +1889,12 @@ def _data_extenso(d):
 
 
 class TituloSecao(Flowable):
-    """Título de seção: caixa alta em Lato Black, traço azul curto e linha fina."""
+    """Título de seção: caixa alta em Lato Black e linha fina (sem a linha: `filete=False`, como em AMBIENTES)."""
 
-    def __init__(self, texto):
+    def __init__(self, texto, filete=True):
         super().__init__()
         self.texto = texto.upper()
+        self.filete = filete
 
     def wrap(self, *_):
         return LARGURA_UTIL, 10 * mm
@@ -1903,9 +1904,10 @@ class TituloSecao(Flowable):
         c.setFillColor(ESCURO)
         c.setFont(SANS_X, _f(10.5))
         c.drawString(0, 4 * mm, self.texto, charSpace=1)
-        c.setStrokeColor(LINHA)
-        c.setLineWidth(0.5)
-        c.line(0, 2 * mm, LARGURA_UTIL, 2 * mm)
+        if self.filete:
+            c.setStrokeColor(LINHA)
+            c.setLineWidth(0.5)
+            c.line(0, 2 * mm, LARGURA_UTIL, 2 * mm)
 
 
 # ---------------------------------------------------------------- folha final: ASSINATURAS
@@ -2491,7 +2493,8 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
     story += _consideracoes_iniciais(laudo, dias, txt)
 
     # ambientes (descritivo + fotos)
-    story += [Spacer(1, 5 * mm), CondPageBreak(60 * mm), TituloSecao("Ambientes"), Spacer(1, 3 * mm)]
+    # sem a linha antes do 1º ambiente (Tiago, 30/10/2026): a barra do ambiente já separa
+    story += [Spacer(1, 5 * mm), CondPageBreak(60 * mm), TituloSecao("Ambientes", filete=False), Spacer(1, 3 * mm)]
     seq = 0
     seq_por_id = {}   # id(Foto) -> nº "#0001" no PDF (fotos agrupadas apontam para a representante)
     n_video = 0       # "VÍDEO 1", "VÍDEO 2"… no laudo todo (a web numera igual: snapshot_para_laudo._web_laudo)

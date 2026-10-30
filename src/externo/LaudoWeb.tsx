@@ -111,7 +111,8 @@ export function LaudoWeb({ laudo }: { laudo: LaudoWebDados }) {
           </>
         )}
 
-        <TituloSecao>Ambientes</TituloSecao>
+        {/* sem a linha antes do 1º ambiente (Tiago, 30/10/2026) */}
+        <TituloSecao semFilete>Ambientes</TituloSecao>
         {laudo.ambientes.map((a) => (saida ? <AmbienteSaida key={a.id ?? a.numero} a={a} laudo={laudo} abrir={abrir} /> : <AmbienteLaudo key={a.id ?? a.numero} a={a} laudo={laudo} abrir={abrir} />))}
         {saida && <QuadroFaxinas laudo={laudo} />}
         {saida && laudo.conclusao && <div style={{ marginTop: 12 }}><LinhaSelo s={laudo.conclusao} /></div>}
@@ -177,8 +178,8 @@ function CabecalhoMarca({ marca, titulo }: { marca: MarcaWeb; titulo: string }) 
   );
 }
 
-function TituloSecao({ children }: { children: ReactNode }) {
-  return <h2 className="lw-secao">{children}</h2>;
+function TituloSecao({ children, semFilete }: { children: ReactNode; semFilete?: boolean }) {
+  return <h2 className={`lw-secao${semFilete ? ' sem-filete' : ''}`}>{children}</h2>;
 }
 
 function Rot({ children }: { children: ReactNode }) {
