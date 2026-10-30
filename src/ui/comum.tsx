@@ -254,6 +254,8 @@ export function Visualizador({ fotos, inicio, aoFechar }: { fotos: FotoVer[]; in
 
   const onDown = (e: EventoPonteiro) => {
     if (f.video) return;
+    // seta (anterior/próxima) é botão dentro do palco: sem isso o palco capturava o ponteiro e o clique não chegava nela
+    if ((e.target as HTMLElement).closest?.('button')) return;
     (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
     toques.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     const pts = [...toques.current.values()];

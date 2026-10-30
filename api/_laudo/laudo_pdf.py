@@ -2377,8 +2377,9 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
                            + _bloco_chaves(dados_chaves, cartoes_chv, prontas_mini)), Spacer(1, 6 * mm)]
 
     # considerações finais
-    story += [CondPageBreak(55 * mm), TituloSecao("Considerações finais"), Spacer(1, 1.5 * mm),
-              Paragraph("GLOSSÁRIO", estilo_subtitulo), _glossario(laudo), Spacer(1, 4 * mm)]
+    # título + glossário num bloco só: o glossário nunca quebra entre páginas (pedido do Tiago, 29/10/2026)
+    story += [KeepTogether([TituloSecao("Considerações finais"), Spacer(1, 1.5 * mm),
+                            Paragraph("GLOSSÁRIO", estilo_subtitulo), _glossario(laudo)]), Spacer(1, 4 * mm)]
     if laudo.get("texto_legal"):   # legado: texto legal explícito
         story.append(Paragraph(laudo["texto_legal"], estilo_corrido))
     else:   # texto editável da imobiliária + parágrafo legal fixo (Lei 8.245/91)
