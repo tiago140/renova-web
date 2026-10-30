@@ -831,3 +831,12 @@ nav.side .sel-imob option { color: #000; }
   .busca-painel { top: auto; bottom: 0; left: 0; right: 0; width: 100%; max-height: 78vh; border-radius: 14px 14px 0 0; padding-bottom: env(safe-area-inset-bottom, 0px); }
 }
 .txt-ok { color: var(--ok); display: inline-flex; align-items: center; gap: 5px; }
+
+/* Data do laudo (administrador da imobiliária) e relatório do ADM master */
+.dl-datas { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; }
+.dl-datas dt { color: var(--muted); }
+.dl-datas dd { margin: 0; }
+.datas-tabela td { vertical-align: top; }
+.datas-tabela .sem-quebra { white-space: nowrap; }
+.datas-tabela tr.datas-futura td { background: var(--pendente-claro); }
+.datas-tabela tr.datas-futura td:first-child { box-shadow: inset 4px 0 0 var(--pendente); }

@@ -9,9 +9,12 @@ import type { AtribuicaoCfg, EquipeRegioes, ModoAtribuicao } from '../dados/tipo
 import AjustesApiNova from './AjustesApiNova';
 import AjustesCustoIa from './AjustesCustoIa';
 import AjustesLicoesNova from './AjustesLicoesNova';
+import { RelatorioDatasLaudo } from './DataLaudo';
+import { useConta } from '../conta';
 
 export default function Ajustes() {
   const aviso = useAviso();
+  const conta = useConta();
   const cfgPortal = usePodeNoPortal('config');
   const cadPortal = usePodeNoPortal('cadastros');
   const a = useCarregar(() => dados.ajustes(), []);
@@ -68,6 +71,13 @@ export default function Ajustes() {
             </div>
           </section>
         )
+      )}
+      {conta.master && (
+        <>
+          <div style={{ height: 16 }} />
+          {/* âncora para /ajustes?secao=datas-laudo */}
+          <div id="datas-laudo" style={{ scrollMarginTop: 12 }}><RelatorioDatasLaudo /></div>
+        </>
       )}
       <div style={{ height: 16 }} />
       {/* âncora do menu "Relatórios › Custo da IA" (/ajustes?secao=custo-ia) */}

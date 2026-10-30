@@ -424,6 +424,7 @@ export interface Revisao {
   ia_em?: string | null; // quando a IA passou pela vistoria inteira
   codigo_rv?: string | null;
   imob_id?: string | null;
+  data_laudo?: string | null; // data do laudo mudada pelo administrador da imobiliária (null = automática)
 }
 
 /** rv_ia_pendentes / painel-ia {acao:"pendentes"}. rodando: item_id ('' = revisão geral). */
@@ -721,4 +722,32 @@ export interface ResultadoTroca {
   /** Correções da IA (para conferir) que ficaram por baixo da troca. */
   substituidas: string[];
   itens: number;
+}
+
+/** Data do laudo alterada pelo administrador da imobiliária (rv_data_laudo_situacao). Datas "AAAA-MM-DD". */
+export interface SituacaoDataLaudo {
+  pode: boolean;
+  motivo: string | null; // por que não pode (sem permissão, laudo assinado)
+  data_laudo: string | null; // definida pelo administrador (null = automática)
+  data_automatica: string | null; // a da liberação
+  data_vistoria: string | null; // quando a vistoria foi feita (mínimo)
+  maxima: string; // até um ano para a frente
+}
+
+/** Registro de alterações da data do laudo (rv_log_datas_laudo, só ADM master). */
+export interface AlteracaoDataLaudo {
+  id: string;
+  vistoria_id: string;
+  em: string;
+  por: string;
+  por_nome: string | null;
+  data_anterior: string | null;
+  data_nova: string | null;
+  data_automatica: string | null;
+  data_vistoria: string | null;
+  futura: boolean;
+  motivo: string;
+  codigo_rv: string | null;
+  endereco: string | null;
+  imobiliaria: string | null;
 }

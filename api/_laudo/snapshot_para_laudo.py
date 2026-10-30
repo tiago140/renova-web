@@ -125,6 +125,12 @@ def _data(v):
     return d.astimezone(FUSO)
 
 
+def _dia(v):
+    """Data sem hora ("2026-11-15", rv_revisoes.data_laudo) -> datetime ao meio-dia de Brasília (sem virar o dia)."""
+    m = re.match(r"^\s*(\d{4})-(\d{2})-(\d{2})\s*$", str(v or ""))
+    return datetime(int(m[1]), int(m[2]), int(m[3]), 12, tzinfo=FUSO) if m else _data(v)
+
+
 def _dmy(d):
     return d.strftime("%d/%m/%Y") if d else ""
 
@@ -581,7 +587,9 @@ def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_r
         "imovel": _txt(v.get("endereco")),
         "tipo_imovel": _txt(v.get("tipo_imovel")).capitalize(),
         "data_hora": data_hora,
-        "data_laudo": _dmy(liberada or fim or ini),
+        # data definida pelo administrador da imobiliária (rv_revisoes.data_laudo, registrada em rv_laudo_datas);
+        # sem ela, a da liberação. A data e a hora da vistoria e a de cada foto continuam as reais.
+        "data_laudo": _dmy(_dia(rev.get("data_laudo")) or liberada or fim or ini),
         "impresso_em": agora.strftime("%d/%m/%Y %H:%M"),
         "vistoriador": vistoriador,
         "solicitante": _txt(imob.get("nome")) or _txt(v.get("solicitante")),
@@ -1081,7 +1089,7 @@ def hash_versao(snapshot, correcoes=None, revisao=None, codigo_rv=None, extra=No
         "snapshot": hashlib.sha256(json.dumps(snapshot, sort_keys=True, ensure_ascii=False, default=str)
                                    .encode()).hexdigest(),
         "correcoes": cor,
-        "revisao": [_txt(rev.get("revisor_email")), _txt(rev.get("liberada_em"))],
+        "revisao": [_txt(rev.get("revisor_email")), _txt(rev.get("liberada_em")), _txt(rev.get("data_laudo"))],
         "codigo": _txt(codigo_rv),
         "extra": extra,
     }

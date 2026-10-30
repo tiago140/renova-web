@@ -5,7 +5,7 @@ import type { Publico } from './publico';
 import { ErroPublico } from './publico';
 import { bloqueiosLocais, pendentesIa } from './liberacao';
 import { montarLaudo } from './snapshot';
-import type { Ajustes,
+import type { Ajustes, AlteracaoDataLaudo, SituacaoDataLaudo,
   AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador,
   AcessoImob, AchadoIa, Agendamento, Apontamento, Assinatura, ContestacaoResumo, Correcao, DadosPublicos, EventoLinha,
   ExecucaoIa, Imobiliaria, Imovel, SituacaoRevisao, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, Vaga, VistoriaResumo,
@@ -374,6 +374,17 @@ function perfilDemo(): Perfil {
 }
 
 // ---------- Dados (painel interno) ----------
+/** Data do laudo alterada (demonstração, em memória). */
+const datasLaudoDemo = new Map<string, string>();
+const logDatasDemo: AlteracaoDataLaudo[] = [
+  { id: 'dl2', vistoria_id: vid(6), em: new Date(Date.now() - 2 * 86400000).toISOString(), por: 'admin@imobiliaria-exemplo.com', por_nome: 'Admin Exemplo',
+    data_anterior: null, data_nova: somarDias(hojeIso(), 15), data_automatica: somarDias(hojeIso(), -390), data_vistoria: somarDias(hojeIso(), -400), futura: true,
+    motivo: 'Contrato novo começa no mês que vem', codigo_rv: 'RV-00098-251021', endereco: 'Rua das Acácias, 300', imobiliaria: 'Imobiliária Exemplo' },
+  { id: 'dl1', vistoria_id: vid(7), em: new Date(Date.now() - 5 * 86400000).toISOString(), por: 'admin@imobiliaria-exemplo.com', por_nome: 'Admin Exemplo',
+    data_anterior: null, data_nova: somarDias(hojeIso(), -6), data_automatica: somarDias(hojeIso(), -8), data_vistoria: somarDias(hojeIso(), -9), futura: false,
+    motivo: 'Assinatura do contrato foi depois da liberação', codigo_rv: 'RV-00123-261020', endereco: 'Rua das Acácias, 214 - Ap 32', imobiliaria: 'Imobiliária Exemplo' },
+];
+
 export const dadosDemo: Dados = {
   async sessao() { return { email: perfilDemo().email }; },
   aoMudarSessao() { return () => {}; },
@@ -501,6 +512,28 @@ export const dadosDemo: Dados = {
     if (m) m.regiao = regioesDemo[email][0] ?? null;
   },
   async limitesHorario() { await espera(60); return limitesDemo(); },
+  async situacaoDataLaudo(vistoriaId): Promise<SituacaoDataLaudo> {
+    await espera(60);
+    const hoje = new Date().toISOString().slice(0, 10);
+    const max = new Date(Date.now() + 365 * 864e5).toISOString().slice(0, 10);
+    return { pode: true, motivo: null, data_laudo: datasLaudoDemo.get(vistoriaId) ?? null, data_automatica: hoje, data_vistoria: '2026-10-20', maxima: max };
+  },
+  async alterarDataLaudo(vistoriaId, data, motivo) {
+    await espera(120);
+    if ((motivo ?? '').trim().length < 5) throw new Error('Escreva o motivo da alteração.');
+    const antes = datasLaudoDemo.get(vistoriaId) ?? null;
+    if (antes === data) return { mudou: false };
+    const hoje = new Date().toISOString().slice(0, 10);
+    const futura = !!data && data > hoje;
+    if (data) datasLaudoDemo.set(vistoriaId, data); else datasLaudoDemo.delete(vistoriaId);
+    const rv = revisoes.get(vistoriaId);
+    if (rv) rv.data_laudo = data;
+    logDatasDemo.unshift({ id: uuid(), vistoria_id: vistoriaId, em: agora(), por: 'admin@imobiliaria-exemplo.com', por_nome: 'Admin Exemplo',
+      data_anterior: antes, data_nova: data, data_automatica: hoje, data_vistoria: '2026-10-20', futura, motivo: motivo.trim(),
+      codigo_rv: 'RV-00123-261020', endereco: 'Rua das Acácias, 214 - Ap 32', imobiliaria: 'Imobiliária Exemplo' });
+    return { mudou: true, futura };
+  },
+  async logDatasLaudo() { await espera(60); return logDatasDemo; },
   async rescisoes(escopo) {
     await espera();
     return rescisoes

@@ -18,6 +18,7 @@ import { useRevisaoIa, type ProgressoIa } from './revisaoIa';
 import { PainelContestacoes, PainelLinks } from './RevisaoLinks';
 import { EquipeDaVistoria } from './EquipeVistoria';
 import { BuscaCtx, PainelBusca, TextoDestacado, type AbaBusca } from './LocalizarSubstituir';
+import { BotaoDataLaudo } from './DataLaudo';
 
 type Aba = 'revisao' | 'links' | 'contestacoes';
 type Urls = Record<string, string>;
@@ -106,6 +107,8 @@ export default function Revisao() {
             onClick={() => setLiberar(true)}><Icone nome="ok" />{ia.progresso.rodando ? 'IA revisando…' : 'Liberar'}</button>
         )}
         {conta.gestor && liberada && <AcoesSituacao id={id} situacao={revisao.situacao} recarregar={r.recarregar} />}
+        {/* só o administrador da imobiliária muda a data do laudo (registrado; o master vê em Ajustes) */}
+        {!conta.gestor && conta.imob?.admin && liberada && <BotaoDataLaudo vistoriaId={id} aoMudar={r.recarregar} />}
       </Topo>
       <FalhaAtualizar erro={r.erro} dados={rc} tentar={r.recarregar} />
       <AvisoFotos f={fotosUrls} />
@@ -117,6 +120,7 @@ export default function Revisao() {
             {revisao.revisor_email === 'IA'
               ? <>Liberada pela IA em {dataHoraBr(revisao.liberada_em)}: a revisão automática terminou sem nenhuma pendência.</>
               : <>Liberada em {dataHoraBr(revisao.liberada_em)}{revisao.revisor_email && conta.gestor ? ` por ${revisao.revisor_email}` : ''}.</>}
+            {revisao.data_laudo && <> <b>Data do laudo: {dataBr(revisao.data_laudo)}</b> (alterada pela imobiliária).</>}
           </span>
         </div>
       )}

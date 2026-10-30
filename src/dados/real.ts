@@ -9,7 +9,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config';
 import type {
   AcessoImob, AchadoIa, Agendamento, AgendamentoForm, Apontamento, Assinatura, AtribuicaoCfg, AtribuicaoInfo, Bloqueio, BloqueiosLiberacao, CandidatoVistoriador,
   ContestacaoResumo, Correcao, EventoLinha, ExecucaoIa, ResultadoAtribuicao, IaPendentes, Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, SituacaoRevisao, Vaga, VistoriaResumo,
-  EquipeRegioes, LimiteRegiao, ResultadoTroca,
+  EquipeRegioes, LimiteRegiao, ResultadoTroca, SituacaoDataLaudo, AlteracaoDataLaudo,
 } from './tipos';
 import { dataBr, enderecoLinha, linkDaRescisao, rotuloSituacao, rotuloTipo, soDigitos } from '../util';
 
@@ -322,6 +322,15 @@ export const real: Dados = {
   async limitesHorario() {
     return lista(await sb().rpc('rv_limites_horario') as R<LimiteRegiao[]>, 'ler a lotação por região');
   },
+  async situacaoDataLaudo(vistoriaId) {
+    return ok(await sb().rpc('rv_data_laudo_situacao', { p_vistoria: vistoriaId }) as R<SituacaoDataLaudo>, 'ler a data do laudo');
+  },
+  async alterarDataLaudo(vistoriaId, data, motivo) {
+    return ok(await sb().rpc('rv_alterar_data_laudo', { p_vistoria: vistoriaId, p_data: data, p_motivo: motivo }) as R<{ mudou: boolean; futura?: boolean }>, 'alterar a data do laudo');
+  },
+  async logDatasLaudo() {
+    return lista(await sb().rpc('rv_log_datas_laudo', { p_limite: 500 }) as R<AlteracaoDataLaudo[]>, 'ler o registro de datas do laudo');
+  },
   async rescisoes() {
     // A imobiliária só recebe as dela (filtro no banco).
     const [linhas, imobs] = await Promise.all([
@@ -491,7 +500,7 @@ export const real: Dados = {
     const [v, fotos, rev, cor, ref, links, assin, achados, execs, conts, pend] = await Promise.all([
       sb().from('app_vistorias').select('id,tipo,status,endereco,vistoriador_email,agenda_id,entrada_id,total_fotos,fotos_confirmadas,atualizado_em,criado_em,snapshot').eq('id', id).maybeSingle(),
       sb().from('app_fotos').select('id,storage_path,confirmada,item_id').eq('vistoria_id', id),
-      sb().from('rv_revisoes').select('vistoria_id,situacao,revisor_email,liberada_em,obs,ia_em,codigo_rv,imob_id').eq('vistoria_id', id).maybeSingle(),
+      sb().from('rv_revisoes').select('vistoria_id,situacao,revisor_email,liberada_em,obs,ia_em,codigo_rv,imob_id,data_laudo').eq('vistoria_id', id).maybeSingle(),
       sb().from('rv_correcoes').select('*').eq('vistoria_id', id).order('em'),
       gestor ? sb().from('rv_refazer').select('*').eq('vistoria_id', id).order('em') : vazio<Refazer>(),
       gestor

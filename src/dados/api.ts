@@ -4,7 +4,8 @@ import type {
   AcessoImob, Agendamento, Ajustes, BloqueiosLiberacao, Rescisao, ResultadoBusca, Vaga, AgendamentoForm, Assinatura, ContestacaoCompleta, ContestacaoResumo, EventoLinha,
   Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Papel, Parte, PartesVistoria, PedidoImob, Perfil, Pessoa, RespostaSituacao,
   RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia,
-  AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador, ModoAtribuicao, ResultadoAtribuicao, EquipeRegioes, LimiteRegiao, ResultadoTroca, TrocaTexto } from './tipos';
+  AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador, ModoAtribuicao, ResultadoAtribuicao, EquipeRegioes, LimiteRegiao, ResultadoTroca, TrocaTexto,
+  SituacaoDataLaudo, AlteracaoDataLaudo } from './tipos';
 
 /** O que a resposta precisa além do texto: o texto corrigido e, para o caminho antigo, o item contestado. */
 export interface RespostaExtra {
@@ -92,6 +93,12 @@ export interface Dados {
   definirRegioesVistoriador(email: string, regioes: string[]): Promise<void>;
   /** Limite de vistorias acompanhadas por horário em cada região da agenda (rv_limites_horario). */
   limitesHorario(): Promise<LimiteRegiao[]>;
+  /** Data do laudo: o administrador da imobiliária pode mudar? (rv_data_laudo_situacao) */
+  situacaoDataLaudo(vistoriaId: string): Promise<SituacaoDataLaudo>;
+  /** Muda a data do laudo (null = volta à automática), com o motivo; fica no registro do ADM master. */
+  alterarDataLaudo(vistoriaId: string, data: string | null, motivo: string): Promise<{ mudou: boolean; futura?: boolean }>;
+  /** Registro das alterações da data do laudo (só ADM master). */
+  logDatasLaudo(): Promise<AlteracaoDataLaudo[]>;
 
   // Rescisões (portal) → vistoria de saída
   rescisoes(escopo?: Escopo): Promise<Rescisao[]>;
