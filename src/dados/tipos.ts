@@ -11,6 +11,22 @@ export type RespostaSituacao = 'mantido' | 'corrigido' | 'revistoria';
 export type Periodo = 'manha' | 'tarde';
 
 /** Ocupação de um horário fixo ou período do dia na região (rv_vagas). limite/livre null = sem limite. */
+/** Lotação de um horário por região da agenda (rv_limites_horario): vistoriadores da região − folga. */
+export interface LimiteRegiao {
+  grupo: string; // PIRACICABA | SOROCABA | LIMEIRAPAULINIA | CERQUILHO E TIETÊ
+  rotulo: string;
+  vistoriadores: number;
+  limite: number;
+}
+/** Painel › Ajustes › Vistoriadores por região (rv_equipe_regioes). */
+export interface EquipeRegioes {
+  pode_editar: boolean;
+  folga: number;
+  vistoriadores: { email: string; nome: string; regioes: string[]; tem_login: boolean }[];
+  opcoes: string[];
+  regioes: LimiteRegiao[];
+}
+
 export interface Vaga {
   slot: string; // "09:00" … "16:00" | "Manhã" | "Tarde"
   tipo: 'horario' | 'periodo';

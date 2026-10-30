@@ -62,7 +62,13 @@ export function EscolhaHorario({ tipo, dia, regiao, valor, aoMudar, atual }: {
               );
             })}
           </div>
-          <span className="ajuda">{limiteHorario != null ? `Até ${limiteHorario} vistorias por horário na mesma região, somando todas as imobiliárias.` : 'Ocupação do horário na mesma região, somando todas as imobiliárias.'}</span>
+          {limiteHorario === 0 ? (
+            <div className="aviso aviso-erro pequeno"><Icone nome="alerta" /><span><b>Não há vistoriador cadastrado nesta região</b> para vistoria acompanhada. Fale com o administrador da Renova.</span></div>
+          ) : HORARIOS.every((h) => ocupacao(h).lotado) && !valor.hora ? (
+            <div className="aviso aviso-erro pequeno"><Icone nome="alerta" /><span><b>Todos os horários deste dia estão lotados</b> nesta região. Escolha outro dia ou fale com o administrador da Renova.</span></div>
+          ) : (
+            <span className="ajuda">{limiteHorario != null ? `Até ${limiteHorario} ${limiteHorario === 1 ? 'vistoria' : 'vistorias'} por horário nesta região (vistoriadores da região menos 1 de folga), somando todas as imobiliárias. Lotou: fale com o administrador da Renova.` : 'Ocupação do horário na mesma região, somando todas as imobiliárias.'}</span>
+          )}
           {vagas.erro ? <span className="ajuda" style={{ color: 'var(--pendente)' }}><Icone nome="alerta" tam={14} /> Não foi possível ler a ocupação agora.</span> : null}
         </div>
       ) : (

@@ -9,6 +9,7 @@ import type { Ajustes,
   AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador,
   AcessoImob, AchadoIa, Agendamento, Apontamento, Assinatura, ContestacaoResumo, Correcao, DadosPublicos, EventoLinha,
   ExecucaoIa, Imobiliaria, Imovel, SituacaoRevisao, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, Vaga, VistoriaResumo,
+  EquipeRegioes, LimiteRegiao,
 } from './tipos';
 import { HORA_PERIODO, HORARIOS, LIMITE_HORARIO, dataBr, enderecoLinha, faixaDe, gerarToken, hojeIso, inicioSemana, periodoDe, rotuloTipo, somarDias, soDigitos, semAcento, uuid, linkDaRescisao } from '../util';
 
@@ -39,6 +40,21 @@ const membros: Membro[] = [
   { email: 'ana.souza@exemplo.com', nome: 'Ana Souza', regiao: 'PIRACICABA' },
   { email: 'carlos.pereira@exemplo.com', nome: 'Carlos Pereira', regiao: 'PAULÍNIA / CAMPINAS' },
 ];
+// Demonstração: regiões de cada vistoriador (principal + extras) e lotação = vistoriadores da região − 1 de folga
+const regioesDemo: Record<string, string[]> = Object.fromEntries(membros.map((m) => [m.email, m.regiao ? [m.regiao] : []]));
+const GRUPOS_DEMO: [string, string, RegExp][] = [
+  ['PIRACICABA', 'Piracicaba', /PIRACICABA/], ['SOROCABA', 'Sorocaba / Capivari', /SOROCABA|CAPIVARI/],
+  ['LIMEIRAPAULINIA', 'Limeira / Paulínia / Campinas', /LIMEIRA|PAUL[IÍ]NIA|CAMPINAS/], ['CERQUILHO E TIETÊ', 'Cerquilho e Tietê', /CERQUILHO|TIET/],
+];
+const grupoDemo = (r: string | null | undefined) => GRUPOS_DEMO.find(([, , re]) => re.test((r ?? '').toUpperCase()))?.[0] ?? null;
+function limitesDemo(): LimiteRegiao[] {
+  return GRUPOS_DEMO.map(([grupo, rotulo]) => {
+    const n = membros.filter((m) => (regioesDemo[m.email] ?? []).some((r) => grupoDemo(r) === grupo)).length;
+    return { grupo, rotulo, vistoriadores: n, limite: n <= 0 ? 0 : Math.max(n - 1, 1) };
+  });
+}
+const limiteDemo = (regiao: string | null) => { const g = grupoDemo(regiao); return g ? limitesDemo().find((l) => l.grupo === g)!.limite : LIMITE_HORARIO; };
+
 const imobs: Imobiliaria[] = [
   { id: 'imob-exemplo', nome: 'Imobiliária Exemplo', cidade: 'Piracicaba', regiao: 'PIRACICABA' },
   { id: 'imob-lar', nome: 'Lar Ideal Imóveis', cidade: 'Campinas', regiao: 'PAULÍNIA / CAMPINAS' },
@@ -302,7 +318,9 @@ function ocupacao(dia: string, faixa: string, regiao: string | null, ignorar?: s
 /** Igual à mensagem de rv_conferir_capacidade (só horários fixos têm limite; períodos sem limite). */
 function conferirVaga(dia: string, hora: string, regiao: string | null, ignorar?: string | null) {
   if (periodoDe(hora)) return;
-  if (ocupacao(dia, hora, regiao, ignorar) >= LIMITE_HORARIO) throw new Error(`Horário ${hora} de ${dataBr(dia).slice(0, 5)} já tem ${LIMITE_HORARIO} vistorias na região ${regiao ?? ''}. Escolha outro horário.`);
+  const lim = limiteDemo(regiao ?? null);
+  if (lim === 0) throw new Error(`Não há vistoriador cadastrado na região ${regiao ?? ''} para vistoria acompanhada. Fale com o administrador da Renova.`);
+  if (ocupacao(dia, hora, regiao, ignorar) >= lim) throw new Error(`Horário ${hora} de ${dataBr(dia).slice(0, 5)} lotado na região ${regiao ?? ''} (limite de ${lim} por horário). Escolha outro horário ou fale com o administrador da Renova.`);
 }
 /** "hora" do banco → portal_agenda.inicio. */
 const inicioDe = (dia: string, hora: string) => (periodoDe(hora) ? HORA_PERIODO[periodoDe(hora)!] : `${dia}T${hora}`);
@@ -411,7 +429,8 @@ export const dadosDemo: Dados = {
   },
   async vagas(dia, regiao) {
     await espera(80);
-    const h = HORARIOS.map((x): Vaga => { const o = ocupacao(dia, x, regiao); return { slot: x, tipo: 'horario', ocupadas: o, limite: LIMITE_HORARIO, livre: Math.max(0, LIMITE_HORARIO - o) }; });
+    const lim = limiteDemo(regiao);
+    const h = HORARIOS.map((x): Vaga => { const o = ocupacao(dia, x, regiao); return { slot: x, tipo: 'horario', ocupadas: o, limite: lim, livre: Math.max(0, lim - o) }; });
     return [...h, ...(['manha', 'tarde'] as const).map((p): Vaga => ({ slot: HORA_PERIODO[p], tipo: 'periodo', ocupadas: ocupacao(dia, p, regiao), limite: null, livre: null }))];
   },
   async vistoriaDoAgendamento(a, escopo) {
@@ -463,6 +482,21 @@ export const dadosDemo: Dados = {
   },
   async atribuicaoConfig() { await espera(); return { ...atribuicaoCfg, fila_email_ok: false }; },
   async salvarAtribuicao(c) { await espera(); Object.assign(atribuicaoCfg, c); return { ...atribuicaoCfg }; },
+  async equipeRegioes(): Promise<EquipeRegioes> {
+    await espera();
+    const opcoes = [...new Set([...imobs.map((i) => i.regiao), ...Object.values(regioesDemo).flat(), 'CERQUILHO / TIETÊ'].filter(Boolean) as string[])].sort();
+    return {
+      pode_editar: true, folga: 1, opcoes, regioes: limitesDemo(),
+      vistoriadores: membros.map((m) => ({ email: m.email, nome: m.nome, regioes: [...(regioesDemo[m.email] ?? [])], tem_login: true })),
+    };
+  },
+  async definirRegioesVistoriador(email, regioes) {
+    await espera();
+    regioesDemo[email] = [...new Set(regioes.map((r) => r.trim()).filter(Boolean))];
+    const m = membros.find((x) => x.email === email);
+    if (m) m.regiao = regioesDemo[email][0] ?? null;
+  },
+  async limitesHorario() { await espera(60); return limitesDemo(); },
   async rescisoes(escopo) {
     await espera();
     return rescisoes

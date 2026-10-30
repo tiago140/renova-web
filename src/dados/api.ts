@@ -4,7 +4,7 @@ import type {
   AcessoImob, Agendamento, Ajustes, BloqueiosLiberacao, Rescisao, ResultadoBusca, Vaga, AgendamentoForm, Assinatura, ContestacaoCompleta, ContestacaoResumo, EventoLinha,
   Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Papel, Parte, PartesVistoria, PedidoImob, Perfil, Pessoa, RespostaSituacao,
   RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia,
-  AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador, ModoAtribuicao, ResultadoAtribuicao } from './tipos';
+  AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador, ModoAtribuicao, ResultadoAtribuicao, EquipeRegioes, LimiteRegiao } from './tipos';
 
 /** O que a resposta precisa além do texto: o texto corrigido e, para o caminho antigo, o item contestado. */
 export interface RespostaExtra {
@@ -87,6 +87,11 @@ export interface Dados {
   /** Ajuste da atribuição automática (rv_atribuicao_config / rv_salvar_atribuicao; só gestor). */
   atribuicaoConfig(): Promise<AtribuicaoCfg>;
   salvarAtribuicao(c: Partial<AtribuicaoCfg>): Promise<AtribuicaoCfg>;
+  /** Vistoriadores por região e lotação da agenda (rv_equipe_regioes; só gestor, edita master/administrativo). */
+  equipeRegioes(): Promise<EquipeRegioes>;
+  definirRegioesVistoriador(email: string, regioes: string[]): Promise<void>;
+  /** Limite de vistorias acompanhadas por horário em cada região da agenda (rv_limites_horario). */
+  limitesHorario(): Promise<LimiteRegiao[]>;
 
   // Rescisões (portal) → vistoria de saída
   rescisoes(escopo?: Escopo): Promise<Rescisao[]>;

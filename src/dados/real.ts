@@ -9,6 +9,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config';
 import type {
   AcessoImob, AchadoIa, Agendamento, AgendamentoForm, Apontamento, Assinatura, AtribuicaoCfg, AtribuicaoInfo, Bloqueio, BloqueiosLiberacao, CandidatoVistoriador,
   ContestacaoResumo, Correcao, EventoLinha, ExecucaoIa, ResultadoAtribuicao, IaPendentes, Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, SituacaoRevisao, Vaga, VistoriaResumo,
+  EquipeRegioes, LimiteRegiao,
 } from './tipos';
 import { dataBr, enderecoLinha, linkDaRescisao, rotuloSituacao, rotuloTipo, soDigitos } from '../util';
 
@@ -310,6 +311,16 @@ export const real: Dados = {
   },
   async salvarAtribuicao(c) {
     return ok(await sb().rpc('rv_salvar_atribuicao', { p: c }) as R<AtribuicaoCfg>, 'salvar o ajuste da atribuição');
+  },
+  async equipeRegioes() {
+    return ok(await sb().rpc('rv_equipe_regioes') as R<EquipeRegioes>, 'ler os vistoriadores por região');
+  },
+  async definirRegioesVistoriador(email, regioes) {
+    ok(await sb().rpc('rv_definir_regioes_vistoriador', { p_email: email, p_regioes: regioes }), 'salvar as regiões do vistoriador');
+    cacheMembros = null;   // a lista de vistoriadores (com a região) é lida de novo
+  },
+  async limitesHorario() {
+    return lista(await sb().rpc('rv_limites_horario') as R<LimiteRegiao[]>, 'ler a lotação por região');
   },
   async rescisoes() {
     // A imobiliária só recebe as dela (filtro no banco).

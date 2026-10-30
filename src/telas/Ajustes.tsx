@@ -5,7 +5,7 @@ import { irNoPortal, noPortal, usePodeNoPortal } from '../ui/portal';
 import { Icone } from '../ui/Icone';
 import { Carregando, Erro, FalhaAtualizar, useAviso, useCarregar } from '../ui/comum';
 import { mensagemErro, semAcento } from '../util';
-import type { AtribuicaoCfg, ModoAtribuicao } from '../dados/tipos';
+import type { AtribuicaoCfg, EquipeRegioes, ModoAtribuicao } from '../dados/tipos';
 import AjustesApiNova from './AjustesApiNova';
 import AjustesCustoIa from './AjustesCustoIa';
 import AjustesLicoesNova from './AjustesLicoesNova';
@@ -74,6 +74,8 @@ export default function Ajustes() {
       <div id="custo-ia" style={{ scrollMarginTop: 12 }}><AjustesCustoIa /></div>
       <div style={{ height: 16 }} />
       <div id="licoes-nova" style={{ scrollMarginTop: 12 }}><AjustesLicoesNova /></div>
+      <div style={{ height: 16 }} />
+      <div id="regioes" style={{ scrollMarginTop: 12 }}><AjustesRegioes /></div>
       <div style={{ height: 16 }} />
       <AjustesAtribuicao />
       <div style={{ height: 16 }} />
@@ -303,6 +305,106 @@ function AjustesAtribuicao() {
             o pedido pela própria Agenda do painel; nenhum e-mail é gerado.</span>
         </div>
       )}
+    </section>
+  );
+}
+
+/**
+ * Vistoriadores por região (rv_equipe_regioes / rv_definir_regioes_vistoriador). O vistoriador pode atender mais de uma
+ * região. A lotação de cada horário de vistoria acompanhada, por região da agenda, é vistoriadores − folga (padrão 1);
+ * região sem vistoriador trava a agenda e pede para falar com o administrador da Renova.
+ */
+function AjustesRegioes() {
+  const aviso = useAviso();
+  const e = useCarregar(() => dados.equipeRegioes(), []);
+  const [salvando, setSalvando] = useState<string | null>(null);
+  const [local, setLocal] = useState<Record<string, string[]>>({});
+
+  async function trocar(email: string, atuais: string[], r: string, liga: boolean) {
+    const novas = liga ? [...atuais, r] : atuais.filter((x) => x !== r);
+    setLocal((l) => ({ ...l, [email]: novas }));
+    setSalvando(email);
+    try {
+      await dados.definirRegioesVistoriador(email, novas);
+      e.recarregar();
+    } catch (err) {
+      setLocal((l) => { const n = { ...l }; delete n[email]; return n; });
+      aviso(mensagemErro(err), true);
+    } finally {
+      setSalvando(null);
+    }
+  }
+
+  if (e.erro && !e.dados) return <Erro erro={e.erro} tentar={e.recarregar} />;
+  if (!e.dados) return <Carregando />;
+  const d: EquipeRegioes = e.dados;
+  const regioesDe = (v: EquipeRegioes['vistoriadores'][number]) => local[v.email] ?? v.regioes;
+  const semRegiao = d.vistoriadores.filter((v) => !regioesDe(v).length);
+  return (
+    <section className="card pilha" style={{ maxWidth: 920 }}>
+      <FalhaAtualizar erro={e.erro} dados={e.dados} tentar={e.recarregar} />
+      <div className="linha" style={{ alignItems: 'flex-start', flexWrap: 'nowrap', gap: 14 }}>
+        <span className="icone-ia"><Icone nome="mapa" /></span>
+        <div className="cresce">
+          <h2>Vistoriadores por região</h2>
+          <p className="suave" style={{ margin: '6px 0 0' }}>
+            Marque as regiões que cada vistoriador atende (pode ser mais de uma). A agenda aceita, em cada horário de vistoria
+            acompanhada, o número de vistoriadores da região menos {d.folga} de folga: com 6 em Piracicaba, até 5 no mesmo horário.
+            Quem atende duas regiões conta nas duas. Região sem vistoriador trava a agenda com o aviso para falar com o
+            administrador da Renova. A atribuição automática usa as mesmas regiões.
+          </p>
+        </div>
+      </div>
+
+      <div className="reg-lotacao" role="list" aria-label="Lotação por região">
+        {d.regioes.map((r) => (
+          <div key={r.grupo} role="listitem" className={`reg-lot${r.limite === 0 ? ' trava' : ''}`}>
+            <span className="reg-lot-nome">{r.rotulo}</span>
+            <b>{r.limite === 0 ? 'Agenda travada' : `até ${r.limite} por horário`}</b>
+            <span className="suave pequeno">{r.vistoriadores === 1 ? '1 vistoriador' : `${r.vistoriadores} vistoriadores`}{r.vistoriadores === 1 ? ' (sem folga)' : ''}</span>
+          </div>
+        ))}
+      </div>
+
+      {semRegiao.length > 0 && (
+        <div className="aviso pequeno">
+          <Icone nome="alerta" />
+          <span><b>{semRegiao.length === 1 ? '1 vistoriador sem região' : `${semRegiao.length} vistoriadores sem região`}</b>: não contam na lotação da agenda. Marque a região de cada um abaixo.</span>
+        </div>
+      )}
+      {!d.pode_editar && <div className="aviso aviso-info pequeno"><Icone nome="info" /><span>Só o administrador da Renova muda as regiões. Você vê como está.</span></div>}
+
+      <div className="rolagem-x">
+        <table className="tabela reg-tabela">
+          <thead><tr><th>Vistoriador</th><th>Regiões que atende</th></tr></thead>
+          <tbody>
+            {d.vistoriadores.map((v) => {
+              const atuais = regioesDe(v);
+              return (
+                <tr key={v.email} className={atuais.length ? '' : 'reg-sem'}>
+                  <td>
+                    <b>{v.nome}</b>
+                    {!v.tem_login && <span className="selo selo-laranja" style={{ marginLeft: 6 }}>sem acesso ao app</span>}
+                  </td>
+                  <td>
+                    <div className="reg-chips" role="group" aria-label={`Regiões de ${v.nome}`}>
+                      {d.opcoes.map((r) => {
+                        const on = atuais.includes(r);
+                        return (
+                          <button key={r} type="button" className="reg-chip" aria-pressed={on} disabled={!d.pode_editar || salvando === v.email}
+                            onClick={() => trocar(v.email, atuais, r, !on)}>
+                            {on && <Icone nome="ok" tam={13} />}{r}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </section>
   );
 }

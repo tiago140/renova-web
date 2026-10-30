@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useConta } from '../conta';
 import { dados } from '../dados';
@@ -42,6 +42,9 @@ export default function Agenda() {
   const { dados: lista, erro, carregando, recarregar } = useCarregar(() => dados.agenda(de, ate, conta.escopo), [de, ate, conta.escopo.imobId]);
   const membros = useCarregar(() => (conta.gestor ? dados.membros() : Promise.resolve([])), [conta.gestor]);
   const imobs = useCarregar(() => (conta.gestor ? dados.imobiliarias() : Promise.resolve([])), [conta.gestor]);
+  // limite de acompanhadas por horário em cada região = vistoriadores da região − folga (rv_limites_horario)
+  const limites = useCarregar(() => dados.limitesHorario().catch(() => []), []);
+  const mapaLimites = useMemo(() => new Map((limites.dados ?? []).map((l) => [l.grupo, l.limite])), [limites.dados]);
 
   const regiaoDe = (a: Agendamento) => a.grupo ?? '';
   const regioes = useMemo(() => [...new Set([...(lista ?? []).map(regiaoDe), ...(imobs.dados ?? []).map((i) => i.regiao ?? '')].filter(Boolean))].sort(), [lista, imobs.dados]);
@@ -101,6 +104,7 @@ export default function Agenda() {
   const abrir = conta.gestor ? undefined : setAberto;
 
   return (
+    <LimitesCtx.Provider value={mapaLimites}>
     <>
       <Topo titulo="Agenda" sub={conta.gestor ? 'Vistorias por horário, com a ocupação de cada região' : `Vistorias da ${conta.imob?.nome ?? 'imobiliária'}`}>
         <Link className="btn btn-primario" to="/agenda/novo"><Icone nome="mais_" />{conta.gestor ? 'Novo agendamento' : 'Pedir vistoria'}</Link>
@@ -184,19 +188,28 @@ export default function Agenda() {
       {aberto && <Detalhe a={aberto} aoFechar={() => setAberto(null)} />}
       {atribuir && <Atribuir itens={semVist} membros={membros.dados ?? []} infos={infoPorId} aoFechar={() => setAtribuir(false)} aoMudar={(msg) => { aviso(msg ?? 'Vistoriador atribuído. Já aparece no app.'); recarregar(); infos.recarregar(); }} />}
     </>
+    </LimitesCtx.Provider>
   );
 }
 
+/** Limite por região da agenda (grupo → vistorias acompanhadas por horário); sem a região no mapa vale o limite fixo antigo. */
+const LimitesCtx = createContext<Map<string, number>>(new Map());
+
 function Ocupacao({ m }: { m?: Map<string, number> }) {
+  const limites = useContext(LimitesCtx);
   if (!m?.size) return null;
   return (
     <div className="ocupacoes">
-      {[...m.entries()].map(([r, n]) => (
-        <div key={r} className={`ocup${n >= LIMITE_HORARIO ? ' cheio' : ''}`} title={`${r}: ${n} de ${LIMITE_HORARIO}`}>
-          <span className="cortar">{r}</span><b>{n >= LIMITE_HORARIO ? 'Lotado' : `${n}/${LIMITE_HORARIO}`}</b>
-          <i className="barra-ocup"><i style={{ width: `${Math.min(100, (n / LIMITE_HORARIO) * 100)}%` }} /></i>
-        </div>
-      ))}
+      {[...m.entries()].map(([r, n]) => {
+        const lim = limites.get(r) ?? LIMITE_HORARIO;
+        const cheio = n >= lim;
+        return (
+          <div key={r} className={`ocup${cheio ? ' cheio' : ''}`} title={lim === 0 ? `${r}: sem vistoriador na região — fale com o administrador da Renova` : `${r}: ${n} de ${lim} (vistoriadores da região menos 1 de folga)`}>
+            <span className="cortar">{r}</span><b>{lim === 0 ? 'Sem vistoriador' : cheio ? `Lotado ${n}/${lim}` : `${n}/${lim}`}</b>
+            <i className="barra-ocup"><i style={{ width: `${lim ? Math.min(100, (n / lim) * 100) : 100}%` }} /></i>
+          </div>
+        );
+      })}
     </div>
   );
 }
