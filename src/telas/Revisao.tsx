@@ -783,6 +783,8 @@ function Diferencas({ c }: { c: Correcao }) {
           {x.de ? <span className="de">{x.de}</span> : <span className="suave mini">acrescentou</span>}
           <Icone nome="avancar" tam={14} /><span className="para">{x.para}</span>
           {x.motivo && <span className="suave mini">({x.motivo}{x.tipo === 'fato' ? ' · informação' : ''})</span>}
+          {/* defeito que a IA viu só na foto e escreveu no texto: é o que o revisor precisa conferir (trava a liberação) */}
+          {x.motivo === 'defeito na foto' && <span className="selo selo-laranja">conferir na foto</span>}
         </div>
       )) : null}
       <div className="rotulo-sec" style={{ margin: '4px 0 0' }}>Texto antes da IA</div>
