@@ -1335,6 +1335,9 @@ def _destaques(laudo, n_amb, n_itens, n_midias, pers=None):
                    ("Metragem", metragem, estilo_metragem)]]
         if com_garantia:
             linhas.append([("Garantia", garantia, estilo_destaque)])
+    # partes do contrato na 1ª faixa (Locador, Locatário, Fiador…), como no padrão antigo do Tiago (30/10/2026)
+    partes = [(r, v, estilo_destaque) for r, v in laudo.get("partes_cabecalho") or []]
+    linhas = [partes[i:i + 3] for i in range(0, len(partes), 3)] + linhas
     return {
         "codigo": laudo.get("codigo", ""),
         "imovel": imovel,

@@ -63,7 +63,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 21   # 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
+VERSAO_CONVERSOR = 22   # 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
 #                         numa página; 14: textos do corpo 7% maiores, "Cuide" com fundo branco
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
@@ -615,6 +615,7 @@ def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_r
     ass["fotos"] = _n_fotos_proprias(lau)
     ass["prazo"] = lau["prazo_contestacao"]
     lau["assinaturas"] = ass
+    lau["partes_cabecalho"] = partes_cabecalho(partes)
     return conv
 
 
@@ -679,6 +680,24 @@ def _assinado(v):
 
 def _pessoa(nome, linha, assinado_em=None):
     return {"tipo": "pessoa", "nome": nome, "linha": linha, "assinado": _assinado(assinado_em)}
+
+
+def partes_cabecalho(partes):
+    """Partes no começo do laudo (Tiago, 30/10/2026 — como no padrão antigo dele): [(rótulo, nomes)] para a 1ª faixa do
+    cartão do cabeçalho: Locador(es), Locatário(s), Fiador(es) e Outras partes (com o papel). Só os nomes; os
+    documentos ficam na folha de assinaturas."""
+    grupos = {"locador": [], "locatario": [], "fiador": [], "outras": []}
+    for p in partes or []:
+        if not isinstance(p, dict) or not _txt(p.get("nome")):
+            continue
+        papel = _sem_acento(p.get("papel"))
+        if papel in ("locador", "locatario", "fiador"):
+            grupos[papel].append(_txt(p.get("nome")))
+        else:
+            grupos["outras"].append(f"{_txt(p.get('nome'))} ({_papel_rotulo(p)})")
+    rot = {"locador": ("Locador", "Locadores"), "locatario": ("Locatário", "Locatários"),
+           "fiador": ("Fiador", "Fiadores"), "outras": ("Outra parte", "Outras partes")}
+    return [(rot[k][len(v) > 1], ", ".join(v)) for k, v in grupos.items() if v]
 
 
 def assinaturas_do_laudo(partes):
@@ -1015,6 +1034,7 @@ def para_pdf(conv):
     laudo = dict(conv["laudo"])
     for k in ("imovel", "tipo_imovel", "vistoriador", "solicitante", "metragem", "garantia", "data_hora", "codigo"):
         laudo[k] = _esc(laudo.get(k))
+    laudo["partes_cabecalho"] = [(r, _esc(v)) for r, v in laudo.get("partes_cabecalho") or []]
     laudo["info"] = [(_esc(r), _esc(t)) for r, t in laudo.get("info") or []]
     if conv["gerador"] == "saida":
         return laudo
