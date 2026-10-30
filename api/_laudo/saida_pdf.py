@@ -681,7 +681,7 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
                                 ("Reprovados", _num(n_reprov)), ("Fotos/vídeos", _num(n_midias))]
     else:
         destaques["numeros"] = [("Ambientes", _num(len(ambientes))), ("Apontamentos", _num(cont["apontamentos"])),
-                                ("Fotos/vídeos", _num(n_midias)), ("Duração", v.get("duracao") or "—")]
+                                ("Fotos/vídeos", _num(n_midias))]   # duração: só interna (não vai ao laudo)
     dias = _dias_prazo(v.get("prazo_contestacao"))
     txt = textos_do(v, pers, dias, v.get("prazo_obs") or "")
     story = [TituloLaudo(v["titulo"], tipo, centralizado=True), CartaoDestaque(destaques), Spacer(1, 4 * mm)]

@@ -1344,8 +1344,8 @@ def _destaques(laudo, n_amb, n_itens, n_midias, pers=None):
         "linhas": linhas,
         "prazo": f"{dias} {'dia' if dias == 1 else 'dias'}" if dias else "",
         "prazo_obs": laudo.get("prazo_obs", "corridos, a contar da posse do imóvel"),
-        "numeros": [("Ambientes", _num(n_amb)), ("Itens", _num(n_itens)), ("Fotos/vídeos", _num(n_midias)),
-                    ("Duração", laudo.get("duracao") or "—")],
+        # a duração da vistoria é só interna (Tiago, 30/10/2026): fica no painel, não vai ao laudo
+        "numeros": [("Ambientes", _num(n_amb)), ("Itens", _num(n_itens)), ("Fotos/vídeos", _num(n_midias))],
         "faxinado": laudo.get("faxinado"),
         "extras": extras,
         "fora_local": _texto_fora_local(laudo.get("concluida_fora_do_local")),

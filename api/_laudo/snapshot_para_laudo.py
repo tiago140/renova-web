@@ -63,7 +63,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 19   # 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
+VERSAO_CONVERSOR = 20   # 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
 #                         numa página; 14: textos do corpo 7% maiores, "Cuide" com fundo branco
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
@@ -1317,7 +1317,7 @@ def _web_saida(web, laudo, L, dias, pers):
                            ("Reprovados", L._num(n_reprov)), ("Fotos/vídeos", L._num(n_midias))]
     else:
         dest["numeros"] = [("Ambientes", L._num(len(ambientes))), ("Apontamentos", L._num(cont["apontamentos"])),
-                           ("Fotos/vídeos", L._num(n_midias)), ("Duração", v.get("duracao") or "—")]
+                           ("Fotos/vídeos", L._num(n_midias))]   # duração: só interna (não vai ao laudo)
     web["cabecalho"] = _cab_web(dest)
     n_fotos_apont = 0
     web["rotulo_anterior"] = rot_ant
