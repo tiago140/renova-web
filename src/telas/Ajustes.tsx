@@ -72,6 +72,14 @@ export default function Ajustes() {
           </section>
         )
       )}
+      {a.dados && (
+        <>
+          <div style={{ height: 16 }} />
+          <div id="medidores" style={{ scrollMarginTop: 12 }}>
+            <MedidoresNoInicio ligado={a.dados.medidores_no_inicio !== false} aoSalvar={a.recarregar} />
+          </div>
+        </>
+      )}
       {conta.master && (
         <>
           <div style={{ height: 16 }} />
@@ -91,6 +99,48 @@ export default function Ajustes() {
       <div style={{ height: 16 }} />
       <AjustesApiNova />
     </>
+  );
+}
+
+/** App: medidores antes dos ambientes (opção; padrão ligado). O app lê em rv_app_perfil quando abre a agenda. */
+function MedidoresNoInicio({ ligado, aoSalvar }: { ligado: boolean; aoSalvar: () => void }) {
+  const aviso = useAviso();
+  const [salvando, setSalvando] = useState(false);
+  async function trocar(v: boolean) {
+    setSalvando(true);
+    try {
+      await dados.salvarAjustes({ medidores_no_inicio: v });
+      aviso(v ? 'Medidores no início: ligado.' : 'Medidores no início: desligado. Os ambientes abrem logo.');
+      aoSalvar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return (
+    <section className="card pilha" style={{ maxWidth: 720 }}>
+      <div className="linha" style={{ alignItems: 'flex-start', flexWrap: 'nowrap', gap: 14 }}>
+        <span className="icone-ia"><Icone nome="camera" /></span>
+        <div className="cresce">
+          <h2>Medidores no início da vistoria</h2>
+          <p className="suave" style={{ margin: '6px 0 0' }}>
+            No app, o vistoriador começa pelos medidores (2 fotos, o nº e a leitura de cada, ou “Não possui” / “Sem
+            acesso” com o motivo) e só depois os ambientes abrem. Desligado, os ambientes abrem logo; os medidores
+            continuam obrigatórios para enviar a vistoria.
+          </p>
+        </div>
+        <label className="chave-liga" aria-label="Medidores no início da vistoria">
+          <input type="checkbox" checked={ligado} disabled={salvando} onChange={(e) => trocar(e.target.checked)} />
+          <span />
+        </label>
+      </div>
+      <div className={`aviso ${ligado ? 'aviso-ok' : ''}`}>
+        <Icone nome={ligado ? 'ok' : 'info'} />
+        <span>{ligado ? 'Ligado: os ambientes abrem depois dos medidores.' : 'Desligado: os medidores ficam para o fim (antes de enviar).'}
+          {' '}Vale no celular na próxima vez que o vistoriador abrir a agenda com internet.</span>
+      </div>
+    </section>
   );
 }
 

@@ -385,6 +385,9 @@ export interface Ajustes {
   /** Imobiliárias com a liberação pela IA ligada (rv_liberacao_auto_imobs). null = servidor ainda sem a escolha por
    *  imobiliária: vale só o interruptor geral. */
   liberacao_imobs?: { id: string; nome: string }[] | null;
+  /** App: medidores antes dos ambientes (rv_ajustes.medidores_no_inicio; padrão ligado). Desligado, os medidores só
+   *  travam o envio da vistoria. */
+  medidores_no_inicio?: boolean;
 }
 
 export interface Refazer {

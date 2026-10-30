@@ -762,16 +762,16 @@ export const real: Dados = {
   async ajustes() {
     // Liberação pela IA por imobiliária (rv_liberacao_auto_imobs → {todas, imobs:[{id,nome}]}, padrão desligada).
     // Servidor sem a função (PGRST202/42883): volta ao interruptor geral de rv_ajustes (padrão antigo: ligada).
-    const n = await sb().rpc('rv_liberacao_auto_imobs');
+    const [n, r] = await Promise.all([sb().rpc('rv_liberacao_auto_imobs'), sb().from('rv_ajustes').select('chave,valor')]);
+    const linhas = lista(r as R<{ chave: string; valor: unknown }[]>, 'ler os ajustes');
+    const medidores_no_inicio = linhas.find((l) => l.chave === 'medidores_no_inicio')?.valor !== false;
     if (!n.error) {
       const d = (n.data ?? {}) as { todas?: boolean; imobs?: { id: string; nome: string }[] };
-      return { liberacao_automatica: d.todas === true, liberacao_imobs: Array.isArray(d.imobs) ? d.imobs : [] };
+      return { liberacao_automatica: d.todas === true, liberacao_imobs: Array.isArray(d.imobs) ? d.imobs : [], medidores_no_inicio };
     }
     if (n.error.code !== 'PGRST202' && n.error.code !== '42883') ok(n, 'ler a liberação automática');
-    const r = await sb().from('rv_ajustes').select('chave,valor');
-    const linhas = lista(r as R<{ chave: string; valor: unknown }[]>, 'ler os ajustes');
     const v = linhas.find((l) => l.chave === 'liberacao_automatica')?.valor;
-    return { liberacao_automatica: v !== false, liberacao_imobs: null };
+    return { liberacao_automatica: v !== false, liberacao_imobs: null, medidores_no_inicio };
   },
   async definirLiberacaoImobs(ids) {
     ok(await sb().rpc('rv_liberacao_auto_imobs_definir', { p_imobs: ids }), 'salvar as imobiliárias da liberação automática');

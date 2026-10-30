@@ -213,7 +213,7 @@ const partesRevisao = new Map<string, Parte[]>([[vid(3), [
   { papel: 'outro', papel_livre: 'Corretor', tipo: 'pf', nome: 'Luana Prado' },
 ]]]);
 const copia = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
-const ajustes: Ajustes = { liberacao_automatica: false, liberacao_imobs: [] };
+const ajustes: Ajustes = { liberacao_automatica: false, liberacao_imobs: [], medidores_no_inicio: true };
 
 // Atribuição automática (demo): ajuste e andamento por agendamento.
 const atribuicaoCfg: AtribuicaoCfg = {

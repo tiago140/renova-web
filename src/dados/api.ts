@@ -183,7 +183,7 @@ export interface Dados {
 
   // Ajustes (rv_ajustes; só gestor)
   ajustes(): Promise<Ajustes>;
-  salvarAjustes(a: Pick<Partial<Ajustes>, 'liberacao_automatica'>): Promise<void>;
+  salvarAjustes(a: Pick<Partial<Ajustes>, 'liberacao_automatica' | 'medidores_no_inicio'>): Promise<void>;
   /** Imobiliárias com a liberação automática pela IA ligada (rv_liberacao_auto_imobs_definir; só gestor). */
   definirLiberacaoImobs(ids: string[]): Promise<void>;
 
