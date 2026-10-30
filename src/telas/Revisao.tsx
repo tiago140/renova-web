@@ -497,7 +497,7 @@ function CartaoIa({ rc, progresso, pendentes, aoRodar, aoPausar, aoRevisarDeNovo
       {gerais.length > 0 || rc.achados.some((a) => !a.item_id && !ehDeMedidor(a)) ? (
         <div id="achados-gerais" className="pilha-p" style={{ marginTop: 12 }}>
           <div className="rotulo-sec" style={{ margin: '4px 0' }}>Vistoria inteira (regras e leitura geral)</div>
-          {rc.achados.filter((a) => !a.item_id && !ehDeMedidor(a)).map((a) => <Achado key={a.id} a={a} />)}
+          <ListaAchados achados={rc.achados.filter((a) => !a.item_id && !ehDeMedidor(a))} />
         </div>
       ) : null}
     </section>
@@ -565,7 +565,7 @@ function Medidores({ ms, numero, rc, urls, abrir }: { ms: MedidorLaudo[]; numero
           <div className="suave pequeno">{ms.length ? `${ms.length} ${ms.length === 1 ? 'medidor' : 'medidores'} · ${fotos} fotos` : 'Nenhum medidor registrado no app'}</div>
         </div>
       </div>
-      {gerais.map((x) => <Achado key={x.id} a={x} />)}
+      <ListaAchados achados={gerais} />
       {ms.map((m) => {
         const doMedidor = achados.filter((x) => x.item_id === m.itemId);
         const destaque = new Set(doMedidor.filter((x) => x.situacao === 'aberto' && x.foto_indice != null).map((x) => x.foto_indice!));
@@ -584,7 +584,7 @@ function Medidores({ ms, numero, rc, urls, abrir }: { ms: MedidorLaudo[]; numero
               </div>
             )}
             {!m.naoPossui && <Fotos fotos={m.fotos} urls={urls} destaque={destaque} rotulo={`Medidor de ${m.rotulo.toLowerCase()}`} abrir={abrir} />}
-            {doMedidor.map((x) => <Achado key={x.id} a={x} fotos={m.fotos} urls={urls} rotulo={`Medidor de ${m.rotulo.toLowerCase()}`} abrir={abrir} itemNome={`Medidor de ${m.rotulo.toLowerCase()}`} />)}
+            <ListaAchados achados={doMedidor} fotos={m.fotos} urls={urls} rotulo={`Medidor de ${m.rotulo.toLowerCase()}`} abrir={abrir} itemNome={`Medidor de ${m.rotulo.toLowerCase()}`} />
           </div>
         );
       })}
@@ -717,7 +717,7 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
         </div>
       ))}
 
-      {achados.map((x) => <Achado key={x.id} a={x} fotos={i.fotos} urls={urls} rotulo={rotulo} abrir={abrir} itemNome={i.nome} trecho={i.texto} />)}
+      <ListaAchados achados={achados} fotos={i.fotos} urls={urls} rotulo={rotulo} abrir={abrir} itemNome={i.nome} trecho={i.texto} />
       {refs.map((x) => <AvisoRefazer key={x.id} r={x} recarregar={recarregar} />)}
 
       {!conta.gestor && conta.imob?.admin && rc.revisao.situacao !== 'em_revisao' && (
@@ -758,7 +758,78 @@ function Diferencas({ c }: { c: Correcao }) {
   );
 }
 
-function Achado({ a, fotos, urls, rotulo, abrir, itemNome, trecho }: { a: AchadoIa; fotos?: FotoLaudo[]; urls?: Urls; rotulo?: string; abrir?: (f: FotoVer[], i: number) => void; itemNome?: string; trecho?: string }) {
+/** Rótulo curto do tipo de achado (a lista é para bater o olho; o rótulo longo fica no "title"). */
+const ACHADO_CURTO: Record<string, string> = {
+  foto_sem_texto: 'Foto mostra', texto_sem_foto: 'Sem foto', divergencia: 'Não bate', faltou_descrever: 'Falta descrever',
+  estado: 'Estado', quantidade: 'Quantidade', padrao: 'Padrão Renova', mudanca_nao_descrita: 'Mudou desde a entrada',
+  reparo_ausente: 'Sem reparo', item_faltando: 'Item faltando', ambiente_vazio: 'Ambiente vazio', nao_verificado: 'Não verificado',
+  sem_texto: 'Sem texto', sem_foto: 'Sem foto', fotos_em_x: 'Fotos em X', medidor: 'Medidor', chaves: 'Chaves',
+  contradicao: 'Contradição', outro: 'Outro',
+};
+const normAch = (t: string) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+/** Texto do achado sem o "Foto 2:" do começo e sem o "— o texto não cita." do fim (a etiqueta já diz isso). */
+function textoAchado(a: AchadoIa) {
+  const d = (a.descricao || '').replace(/^\s*foto\s*\d+\s*[:.\-–—]\s*/i, '').replace(/\s*[—–-]\s*o texto n[ãa]o (cita|menciona)[^.]*\.?\s*$/i, '').trim();
+  const ev = (a.evidencia || '').trim();
+  // evidência só aparece quando acrescenta algo (a IA costuma repetir a descrição)
+  const extra = ev && !normAch(d).includes(normAch(ev)) && !normAch(ev).includes(normAch(d)) ? ev : '';
+  const cap = (t: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
+  return { d: cap(d || a.descricao), extra: extra ? `“${extra.replace(/^["“”']+|["“”']+$/g, '')}”` : '' };
+}
+
+/**
+ * Pontos da IA (e das regras) de um item, em lista compacta: uma linha por ponto, com a foto pequena, uma etiqueta curta
+ * (foto · tipo · gravidade) e o texto limpo; ✓ resolve, ✕ abre o "Não é problema" (com motivo). Os já conferidos ficam
+ * recolhidos. "Resolver todos" fecha os abertos do item de uma vez (dá para reabrir).
+ */
+function ListaAchados({ achados, fotos, urls, rotulo, abrir, itemNome, trecho }: { achados: AchadoIa[]; fotos?: FotoLaudo[]; urls?: Urls; rotulo?: string; abrir?: (f: FotoVer[], i: number) => void; itemNome?: string; trecho?: string }) {
+  const aviso = useAviso();
+  const recarregar = useRecarregarRevisao();
+  const [verFechados, setVerFechados] = useState(false);
+  const [todos, setTodos] = useState(false);
+  if (!achados.length) return null;
+  const ordem = { alta: 0, media: 1, baixa: 2 } as Record<string, number>;
+  const abertos = achados.filter((x) => x.situacao === 'aberto').sort((x, y) => (ordem[x.gravidade] ?? 3) - (ordem[y.gravidade] ?? 3));
+  const fechados = achados.filter((x) => x.situacao !== 'aberto');
+  async function resolverTodos() {
+    setTodos(true);
+    try {
+      for (const x of abertos) await dados.decidirAchado(x.id, 'resolvido');
+      aviso(`${abertos.length} pontos marcados como resolvidos.`);
+      recarregar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+      recarregar();
+    } finally {
+      setTodos(false);
+    }
+  }
+  const props = { fotos, urls, rotulo, abrir, itemNome, trecho };
+  return (
+    <div className="achados">
+      {abertos.length > 0 && (
+        <div className="achados-cab">
+          <span className="forte pequeno"><Icone nome="ia" tam={14} /> {abertos.length === 1 ? '1 ponto para conferir' : `${abertos.length} pontos para conferir`}</span>
+          {abertos.length > 1 && (
+            <button className="btn btn-fantasma btn-p" disabled={todos} onClick={resolverTodos} title="Marca todos os pontos abertos deste item como resolvidos (dá para reabrir)">
+              <Icone nome="ok" tam={14} />{todos ? 'Resolvendo…' : 'Resolver todos'}
+            </button>
+          )}
+        </div>
+      )}
+      {abertos.map((x) => <LinhaAchado key={x.id} a={x} {...props} />)}
+      {fechados.length > 0 && (
+        <button type="button" className="achados-fechados" onClick={() => setVerFechados(!verFechados)} aria-expanded={verFechados}>
+          <Icone nome={verFechados ? 'baixo' : 'avancar'} tam={13} />
+          {fechados.length === 1 ? '1 ponto já conferido' : `${fechados.length} pontos já conferidos`}
+        </button>
+      )}
+      {verFechados && fechados.map((x) => <LinhaAchado key={x.id} a={x} {...props} />)}
+    </div>
+  );
+}
+
+function LinhaAchado({ a, fotos, urls, rotulo, abrir, itemNome, trecho }: { a: AchadoIa; fotos?: FotoLaudo[]; urls?: Urls; rotulo?: string; abrir?: (f: FotoVer[], i: number) => void; itemNome?: string; trecho?: string }) {
   const aviso = useAviso();
   const [ignorar, setIgnorar] = useState(false);
   const [ocupado, setOcupado] = useState(false);
@@ -770,7 +841,7 @@ function Achado({ a, fotos, urls, rotulo, abrir, itemNome, trecho }: { a: Achado
     setOcupado(true);
     try {
       await dados.decidirAchado(a.id, s);
-      aviso(s === 'resolvido' ? 'Achado marcado como resolvido.' : 'Achado reaberto.');
+      aviso(s === 'resolvido' ? 'Marcado como resolvido.' : 'Ponto reaberto.');
       recarregar();
     } catch (e) {
       aviso(mensagemErro(e), true);
@@ -779,35 +850,35 @@ function Achado({ a, fotos, urls, rotulo, abrir, itemNome, trecho }: { a: Achado
     }
   }
   const fechado = a.situacao !== 'aberto';
+  const { d, extra } = textoAchado(a);
   return (
-    <div className={`achado g-${a.gravidade}${fechado ? ' fechado' : ''}`}>
-      {mini && fotos && urls && abrir && (
-        <button className="achado-foto" onClick={() => abrir(fotos.map((f, k) => ({ url: urlFoto(urls, f) ?? '', legenda: `${rotulo} · foto ${k + 1}` })), a.foto_indice!)} aria-label="Ver a foto apontada">
+    <div className={`achado-l g-${a.gravidade}${fechado ? ' fechado' : ''}`}>
+      {mini && fotos && urls && abrir ? (
+        <button className="achado-l-foto" onClick={() => abrir(fotos.map((f, k) => ({ url: urlFoto(urls, f) ?? '', legenda: `${rotulo} · foto ${k + 1}` })), a.foto_indice!)} aria-label={`Ver a foto ${a.foto_indice! + 1}`}>
           <img src={mini} alt="" onError={(e) => { const u = urlFoto(urls, foto!); if (u && e.currentTarget.src !== u) e.currentTarget.src = u; else falhou(); }} />
-          <span className="marca-foto">foto {a.foto_indice! + 1}</span>
         </button>
-      )}
-      <div className="cresce">
-        <div className="linha" style={{ gap: 6 }}>
-          <span className={`selo ${corGravidade(a.gravidade)}`}>{ROTULO_GRAVIDADE[a.gravidade] ?? a.gravidade}</span>
-          <span className="pequeno forte">{ROTULO_ACHADO[a.tipo] ?? a.tipo.replace(/_/g, ' ')}</span>
-          <span className="suave mini">{a.origem === 'regra' ? 'regra' : 'IA'}</span>
+      ) : <span className="achado-l-foto vazio" aria-hidden="true"><Icone nome={a.origem === 'regra' ? 'alerta' : 'ia'} tam={16} /></span>}
+      <div className="achado-l-corpo">
+        <div className="achado-l-tag" title={`${ROTULO_ACHADO[a.tipo] ?? a.tipo} · gravidade ${ROTULO_GRAVIDADE[a.gravidade] ?? a.gravidade}${a.origem === 'regra' ? ' · regra' : ' · IA'}`}>
+          {a.foto_indice != null && <b>Foto {a.foto_indice + 1}</b>}
+          <span>{ACHADO_CURTO[a.tipo] ?? ROTULO_ACHADO[a.tipo] ?? a.tipo.replace(/_/g, ' ')}</span>
+          <span className="g">{ROTULO_GRAVIDADE[a.gravidade] ?? a.gravidade}</span>
           {a.situacao === 'resolvido' && <span className="selo selo-verde">Resolvido</span>}
           {a.situacao === 'ignorado' && <span className="selo">Não é problema</span>}
         </div>
-        <div style={{ marginTop: 4 }}>{a.descricao}</div>
-        {a.evidencia && <div className="suave pequeno" style={{ marginTop: 2 }}>Evidência: {a.evidencia}</div>}
-        {a.situacao === 'ignorado' && <div className="pequeno" style={{ marginTop: 4 }}><b>Motivo:</b> {a.justificativa || <span style={{ color: 'var(--pendente)' }}>falta justificar</span>}</div>}
-        <div className="linha" style={{ gap: 6, marginTop: 8 }}>
-          {fechado ? (
-            <button className="btn btn-fantasma btn-p" disabled={ocupado} onClick={() => decidir('aberto')}>Reabrir</button>
-          ) : (
-            <>
-              <button className="btn btn-ok btn-p" disabled={ocupado} onClick={() => decidir('resolvido')}><Icone nome="ok" tam={16} />Resolvido</button>
-              <button className="btn btn-p" disabled={ocupado} onClick={() => setIgnorar(true)}>Não é problema</button>
-            </>
-          )}
-        </div>
+        <div className="achado-l-texto">{d}</div>
+        {extra && <div className="suave mini">{extra}</div>}
+        {a.situacao === 'ignorado' && <div className="mini"><b>Motivo:</b> {a.justificativa || <span style={{ color: 'var(--pendente)' }}>falta justificar</span>}</div>}
+      </div>
+      <div className="achado-l-acoes">
+        {fechado ? (
+          <button className="btn btn-fantasma btn-p" disabled={ocupado} onClick={() => decidir('aberto')}>Reabrir</button>
+        ) : (
+          <>
+            <button className="achado-bt ok" disabled={ocupado} onClick={() => decidir('resolvido')} title="Resolvido" aria-label="Resolvido"><Icone nome="ok" tam={16} /></button>
+            <button className="achado-bt nao" disabled={ocupado} onClick={() => setIgnorar(true)} title="Não é problema" aria-label="Não é problema"><Icone nome="fechar" tam={16} /></button>
+          </>
+        )}
       </div>
       {ignorar && <ModalIgnorar a={a} itemNome={itemNome} trecho={trecho} aoFechar={() => setIgnorar(false)} aoSalvar={() => { setIgnorar(false); recarregar(); }} />}
     </div>

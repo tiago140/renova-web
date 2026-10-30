@@ -749,3 +749,37 @@ nav.side .sel-imob option { color: #000; }
 .reg-tabela td { vertical-align: middle; }
 .rolagem-x { overflow-x: auto; max-width: 100%; }
 .reg-sem td:first-child b { color: var(--aviso); }
+
+/* Revisão › pontos da IA em lista compacta (uma linha por ponto) */
+.achados { margin-top: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden; }
+.achados-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; background: var(--soft); border-bottom: 1px solid var(--line); }
+.achado-l { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 10px; border-left: 4px solid var(--aviso); }
+.achado-l + .achado-l, .achados-fechados + .achado-l { border-top: 1px solid var(--line); }
+.achado-l.g-alta { border-left-color: var(--pendente); }
+.achado-l.g-media { border-left-color: var(--laranja); }
+.achado-l.g-baixa { border-left-color: #c3c7d6; }
+.achado-l.fechado { opacity: .7; border-left-color: #d6d9e2; background: #fafbfc; }
+.achado-l-foto { width: 52px; height: 40px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); padding: 0; background: #eef0f4; cursor: zoom-in; display: grid; place-items: center; color: var(--muted); }
+.achado-l-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.achado-l-foto.vazio { cursor: default; background: var(--soft); }
+.achado-l-corpo { min-width: 0; }
+.achado-l-tag { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.achado-l-tag b { color: var(--ink); }
+.achado-l-tag .g { color: var(--aviso); }
+.g-alta .achado-l-tag .g { color: var(--pendente); }
+.g-media .achado-l-tag .g { color: var(--laranja); }
+.achado-l-texto { font-size: 13.5px; line-height: 1.4; color: var(--ink); margin-top: 1px; }
+.achado-l-acoes { display: flex; gap: 6px; }
+.achado-bt { width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--line); background: #fff; display: grid; place-items: center; cursor: pointer; color: var(--muted); }
+.achado-bt.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 40%, #fff); }
+.achado-bt.ok:hover:not(:disabled) { background: var(--ok); color: #fff; }
+.achado-bt.nao:hover:not(:disabled) { background: var(--soft); color: var(--ink); }
+.achado-bt:disabled { opacity: .5; cursor: default; }
+.achados-fechados { all: unset; display: flex; align-items: center; gap: 4px; padding: 6px 10px; font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; border-top: 1px solid var(--line); width: 100%; box-sizing: border-box; }
+.achados-fechados:first-child { border-top: 0; }
+.achados-fechados:hover { color: var(--ink); background: var(--soft); }
+@media (max-width: 560px) {
+  .achado-l { grid-template-columns: 44px minmax(0, 1fr); }
+  .achado-l-foto { width: 44px; height: 36px; }
+  .achado-l-acoes { grid-column: 2; }
+}
