@@ -3,16 +3,21 @@
 // no texto de um item abre a edição ali mesmo; ao sair do campo (ou Ctrl+Enter) grava como correção manual do revisor
 // (rv_substituir_textos — o banco confere que o texto não mudou desde que a tela abriu). Esc cancela. O Ctrl+F
 // (Localizar e corrigir) funciona aqui como na aba Revisão e destaca as ocorrências no texto.
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useConta } from '../conta';
 import { dados } from '../dados';
 import type { ItemLaudo, ResultadoTroca, RevisaoCompleta } from '../dados/tipos';
 import { Icone } from '../ui/Icone';
 import { useAviso } from '../ui/comum';
 import { mensagemErro, rotuloTipo } from '../util';
-import { TextoDestacado } from './LocalizarSubstituir';
+import { TextoDestacado, type AbaBusca } from './LocalizarSubstituir';
 
-export function DocumentoTexto({ rc, recarregar }: { rc: RevisaoCompleta; recarregar: () => void }) {
+export function DocumentoTexto({ rc, recarregar, rodapeItem, abrirBusca }: {
+  rc: RevisaoCompleta; recarregar: () => void;
+  /** o que vai embaixo do texto de cada item (a IA: correção, apontamentos) */
+  rodapeItem?: (i: ItemLaudo) => ReactNode;
+  abrirBusca?: (aba: AbaBusca) => void;
+}) {
   const conta = useConta();
   const aviso = useAviso();
   const assinado = rc.assinaturas.length > 0 && rc.revisao.situacao !== 'em_revisao';
@@ -77,6 +82,12 @@ export function DocumentoTexto({ rc, recarregar }: { rc: RevisaoCompleta; recarr
           {travado ? 'Laudo assinado: só leitura (para corrigir, reabra a revisão).' : 'Clique no texto de um item para corrigir. Ctrl+F procura e troca em tudo.'}
         </span>
         <span className="cresce" />
+        {abrirBusca && (
+          <>
+            <button className="btn" onClick={() => abrirBusca('localizar')} title="Procurar e trocar em todos os itens (Ctrl+F)"><Icone nome="busca" />Localizar</button>
+            <button className="btn" onClick={() => abrirBusca('portugues')} title="Erros de ortografia e concordância em todos os itens"><Icone nome="lapis" />Português</button>
+          </>
+        )}
         {desfazer.length > 0 && (
           <button className="btn" disabled={gravando} onClick={desfazerUltima} title={`Desfazer: ${desfazer[desfazer.length - 1].item}`}>
             <Icone nome="desfazer" />Desfazer
@@ -108,6 +119,7 @@ export function DocumentoTexto({ rc, recarregar }: { rc: RevisaoCompleta; recarr
                     {it.texto.trim() ? <TextoDestacado texto={it.texto} /> : <span className="suave">(sem texto — clique para escrever)</span>}
                   </div>
                 )}
+                {rodapeItem && <div className="doc-rodape">{rodapeItem(it)}</div>}
               </div>
             ))}
           </section>

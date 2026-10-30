@@ -871,3 +871,13 @@ nav.side .sel-imob option { color: #000; }
   .doc-item { grid-template-columns: 1fr; }
   .doc-folha { padding-top: 20px; }
 }
+.doc-rodape { grid-column: 2; min-width: 0; }
+.doc-rodape:empty { display: none; }
+.doc-ia { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+.doc-ia-linha { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12.5px; color: var(--muted); }
+.doc-ia-fato { color: var(--warn); }
+.doc-achado { display: inline; margin-right: 8px; color: var(--ink); }
+.doc-achado .selo { font-size: 10px; }
+@media (max-width: 640px) { .doc-rodape { grid-column: 1; } }
+.doc-ia-linha .cresce { flex: 1 1 260px; }
+.doc-ia-linha > .icone, .doc-ia-linha > svg { flex: none; align-self: flex-start; margin-top: 3px; }

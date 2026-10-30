@@ -151,7 +151,14 @@ export default function Revisao() {
         <PainelContestacoes rc={rc} />
       ) : aba === 'texto' && conta.gestor ? (
         <BuscaCtx.Provider value={painelBusca ? reBusca : null}>
-          <DocumentoTexto rc={rc} recarregar={r.recarregar} />
+          <div className="pilha" style={{ gap: 14 }}>
+            <CartaoIa rc={rc} progresso={ia.progresso} pendentes={pendentes} aoRodar={() => ia.rodar(pendentes)} aoPausar={ia.pausar}
+              aoRevisarDeNovo={() => ia.rodar(itensDoLaudo(rc.laudo).map((i) => i.id), true)} recarregar={r.recarregar} />
+            <DocumentoTexto rc={rc} recarregar={r.recarregar}
+              abrirBusca={(b) => setBuscaPainel((x) => ({ aba: b, foco: (x?.foco ?? 0) + 1 }))}
+              rodapeItem={(i) => <IaNoTexto rc={rc} i={i} recarregar={r.recarregar}
+                verNaRevisao={() => { trocarAba('revisao'); setTimeout(() => irPara(i.id), 350); }} />} />
+          </div>
         </BuscaCtx.Provider>
       ) : (
         <BuscaCtx.Provider value={painelBusca ? reBusca : null}>
@@ -387,6 +394,65 @@ function Indice({ ambientes, achados }: { ambientes: AmbienteLaudo[]; achados: A
         </a>
       )}
     </nav>
+  );
+}
+
+/** Aba Texto corrido: o que a IA fez no item, compacto — correção (Aceitar/Desfazer/o que mudou), sugestões e apontamentos
+ *  abertos (com "Ver na Revisão", onde estão as fotos e as decisões completas). */
+function IaNoTexto({ rc, i, recarregar, verNaRevisao }: { rc: RevisaoCompleta; i: ItemLaudo; recarregar: () => void; verNaRevisao: () => void }) {
+  const aviso = useAviso();
+  const [verDif, setVerDif] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const corrIa = i.correcaoIa;
+  const abertos = rc.achados.filter((x) => x.item_id === i.id && x.situacao === 'aberto');
+  const refs = rc.refazer.filter((x) => x.item_id === i.id && x.situacao === 'pendente');
+  if (!corrIa && !abertos.length && !i.sugestoes.length && !refs.length) return null;
+  async function acao(f: () => Promise<void>, ok: string) {
+    setOcupado(true);
+    try {
+      await f();
+      aviso(ok);
+      recarregar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setOcupado(false);
+    }
+  }
+  const conferir = corrIa?.situacao === 'aplicada' && corrIa.tipo === 'fato';
+  return (
+    <div className="doc-ia">
+      {corrIa && (
+        <div className={`doc-ia-linha${conferir ? ' doc-ia-fato' : ''}`}>
+          <Icone nome="ia" tam={14} />
+          <span className="cresce">
+            {corrIa.situacao === 'aplicada'
+              ? conferir ? <b>IA mudou informação: confira.</b> : 'IA corrigiu este texto.'
+              : 'Correção da IA conferida.'}
+          </span>
+          <button className="btn btn-fantasma btn-p" onClick={() => setVerDif(!verDif)}>{verDif !== conferir ? 'Esconder' : 'O que mudou'}</button>
+          {corrIa.situacao === 'aplicada' && (
+            <button className="btn btn-ok btn-p" disabled={ocupado} onClick={() => acao(() => dados.decidirCorrecao(corrIa.id, 'aceita'), 'Correção aceita.')}><Icone nome="ok" tam={14} />Aceitar</button>
+          )}
+          <button className="btn btn-p" disabled={ocupado} onClick={() => acao(() => dados.decidirCorrecao(corrIa.id, 'desfeita'), 'Correção desfeita. Voltou o texto anterior.')}><Icone nome="desfazer" tam={14} />Desfazer</button>
+        </div>
+      )}
+      {corrIa && (verDif !== conferir) && <Diferencas c={corrIa} />}
+      {(abertos.length > 0 || i.sugestoes.length > 0 || refs.length > 0) && (
+        <div className="doc-ia-linha">
+          <Icone nome="alerta" tam={14} />
+          <span className="cresce">
+            {abertos.slice(0, 3).map((x) => (
+              <span key={x.id} className="doc-achado"><span className={`selo ${corGravidade(x.gravidade)}`}>{ROTULO_GRAVIDADE[x.gravidade] ?? x.gravidade}</span> {x.descricao}</span>
+            ))}
+            {abertos.length > 3 && <span className="suave"> e mais {abertos.length - 3}.</span>}
+            {i.sugestoes.length > 0 && <span className="doc-achado">{i.sugestoes.length === 1 ? '1 sugestão de fato da IA' : `${i.sugestoes.length} sugestões de fato da IA`} para decidir.</span>}
+            {refs.length > 0 && <span className="doc-achado">Pedido para refazer em aberto.</span>}
+          </span>
+          <button className="btn btn-p" onClick={verNaRevisao}>Ver na Revisão</button>
+        </div>
+      )}
+    </div>
   );
 }
 
