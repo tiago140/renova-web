@@ -223,6 +223,20 @@ estilo_fecho = ParagraphStyle("fecho", fontName=SANS_B, fontSize=11.5, leading=1
                               alignment=TA_RIGHT)
 
 
+# Textos do laudo um pouco maiores (pedido do Tiago, 29/10/2026). NÃO entram o cartão do cabeçalho (imobiliária,
+# imóvel, data, vistoriador… = estilo_endereco/destaque/metragem/extra), a capa e o rodapé.
+ESCALA_FONTE = 1.07
+
+
+def _f(tam):
+    return round(tam * ESCALA_FONTE, 2)
+
+
+for _e in (estilo_cab, estilo_item, estilo_desc, estilo_rep, estilo_rep_local, estilo_texto, estilo_corrido,
+           estilo_subitem, estilo_cuidado, estilo_subtitulo, estilo_termo, estilo_def, estilo_fecho):
+    _e.fontSize, _e.leading = _f(_e.fontSize), _f(_e.leading)
+
+
 CORES_TIPO = {   # FIXAS (não personalizáveis): título, selo, filete do cartão, nº do ambiente e legenda das fotos
     k: colors.HexColor(v) for k, v in PL.CORES_TIPO.items()}
 
@@ -492,9 +506,9 @@ class LinhaDeFotos(Flowable):
     def _resto(self, c, nome, largura):
         """" · ambiente · item" no espaço da legenda; se não couber, o item tem prioridade (o ambiente está na barra)."""
         texto = f" · {self.ambiente} · {nome}"
-        if c.stringWidth(texto, SANS, 6.5) > largura:
+        if c.stringWidth(texto, SANS, _f(6.5)) > largura:
             texto = f" · {nome}"
-        return _cortar(c, texto, largura, SANS, 6.5)
+        return _cortar(c, texto, largura, SANS, _f(6.5))
 
     def draw(self):
         c = self.canv
@@ -523,18 +537,18 @@ class LinhaDeFotos(Flowable):
                 c.drawImage(ImageReader(BytesIO(dados)), ix, iy, w, h)
                 marca_dagua_data(c, ix, iy, w, h, f.data_hora)
             else:
-                c.setFont(SANS_I, 6.5)
+                c.setFont(SANS_I, _f(6.5))
                 c.setFillColor(CINZA)
                 c.drawCentredString(fx + fw / 2, fy + fh / 2, "foto indisponível")
             # selo de repetidas (pequeno, no canto)
             if iguais:
                 selo = f"+{_num(iguais)} {'igual' if iguais == 1 else 'iguais'}"
-                sw = c.stringWidth(selo, SANS_X, 5.6) + 2.4 * mm
+                sw = c.stringWidth(selo, SANS_X, _f(5.6)) + 2.4 * mm
                 c.setFillColor(colors.white)
                 c.setStrokeColor(LINHA)
                 c.setLineWidth(0.4)
                 c.roundRect(ix + w - sw - 1 * mm, iy + h - 4 * mm, sw, 3 * mm, 1.5 * mm, stroke=1, fill=1)
-                c.setFont(SANS_X, 5.6)
+                c.setFont(SANS_X, _f(5.6))
                 c.setFillColor(ESCURO)
                 c.drawCentredString(ix + w - sw / 2 - 1 * mm, iy + h - 3.1 * mm, selo)
             # legenda: #0001 · SAÍDA · 1.2 Paredes (a data e a hora vão sobre a foto, em branco)
@@ -543,19 +557,19 @@ class LinhaDeFotos(Flowable):
             fim = x + self.larg - 0.4 * mm
             if seq:
                 num = f"#{seq:04d}"
-                c.setFont(MONO_B, 6.2)
+                c.setFont(MONO_B, _f(6.2))
                 c.setFillColor(NUMERO)
                 c.drawString(xl, yb, num)
-                xl += c.stringWidth(num, MONO_B, 6.2) + 1.3 * mm
+                xl += c.stringWidth(num, MONO_B, _f(6.2)) + 1.3 * mm
             if explicito:
-                c.setFont(SANS_X, 5.8)
+                c.setFont(SANS_X, _f(5.8))
                 c.setFillColor(ESCURO)
                 c.drawString(xl, yb, tipo)
-                xl += c.stringWidth(tipo, SANS_X, 5.8) + 1.3 * mm
+                xl += c.stringWidth(tipo, SANS_X, _f(5.8)) + 1.3 * mm
             rotulo = " ".join(x for x in [str(f.item or ""), str(f.nome or "")] if x)
-            c.setFont(SANS_B, 6.3)
+            c.setFont(SANS_B, _f(6.3))
             c.setFillColor(TEXTO)
-            c.drawString(xl, yb, _cortar(c, rotulo, max(fim - xl, 4 * mm), SANS_B, 6.3))
+            c.drawString(xl, yb, _cortar(c, rotulo, max(fim - xl, 4 * mm), SANS_B, _f(6.3)))
 
     def _vazio(self, c, x, y0, texto):
         """Quadro tracejado no lugar da foto (ex. item sem foto na entrada)."""
@@ -565,7 +579,7 @@ class LinhaDeFotos(Flowable):
         c.setDash(2, 1.5)
         c.roundRect(x, y0, self.larg, self.alt_foto + LEGENDA_H, 1.2 * mm, stroke=1, fill=0)
         c.restoreState()
-        c.setFont(SANS_X, 6)
+        c.setFont(SANS_X, _f(6))
         c.setFillColor(CINZA)
         c.drawCentredString(x + self.larg / 2, y0 + (self.alt_foto + LEGENDA_H) / 2 - 1 * mm, texto.upper())
 
@@ -592,16 +606,16 @@ class BarraAmbiente(Flowable):
         c.line(0, 0.6 * mm, LARGURA_UTIL, 0.6 * mm)
         num = self.numero.zfill(2) if self.numero.isdigit() else self.numero
         c.setFillColor(NUMERO)
-        c.setFont(MONO_B, 11.5)
+        c.setFont(MONO_B, _f(11.5))
         c.drawString(0, 2.6 * mm, num)
-        xn = c.stringWidth(num, MONO_B, 11.5) + 3 * mm
-        larg_res = c.stringWidth(self.resumo, SANS, 7.6) + 6 * mm if self.resumo else 0
+        xn = c.stringWidth(num, MONO_B, _f(11.5)) + 3 * mm
+        larg_res = c.stringWidth(self.resumo, SANS, _f(7.6)) + 6 * mm if self.resumo else 0
         c.setFillColor(ESCURO)
-        c.setFont(SANS_X, 11)
-        c.drawString(xn, 2.6 * mm, _cortar(c, self.nome.upper(), LARGURA_UTIL - xn - larg_res, SANS_X, 11),
+        c.setFont(SANS_X, _f(11))
+        c.drawString(xn, 2.6 * mm, _cortar(c, self.nome.upper(), LARGURA_UTIL - xn - larg_res, SANS_X, _f(11)),
                      charSpace=0.3)
         if self.resumo:
-            c.setFont(SANS, 7.6)
+            c.setFont(SANS, _f(7.6))
             c.setFillColor(CINZA)
             c.drawRightString(LARGURA_UTIL, 2.9 * mm, self.resumo)
 
@@ -611,7 +625,7 @@ def _tabela_itens(itens):
     dados = [[Paragraph("ITEM", estilo_cab), Paragraph("DESCRIÇÃO", estilo_cab)]]
     for it in itens:
         dados.append([
-            Paragraph(f'<font name="{MONO_B}" color="{_hex(NUMERO)}" size="8.5">{it["numero"]}</font>'
+            Paragraph(f'<font name="{MONO_B}" color="{_hex(NUMERO)}" size="{_f(8.5)}">{it["numero"]}</font>'
                       f'<br/>{it["nome"]}',
                       estilo_item),
             Paragraph(it.get("texto") or "—", estilo_desc),
@@ -1688,7 +1702,7 @@ class TituloSecao(Flowable):
     def draw(self):
         c = self.canv
         c.setFillColor(ESCURO)
-        c.setFont(SANS_X, 10.5)
+        c.setFont(SANS_X, _f(10.5))
         c.drawString(0, 4 * mm, self.texto, charSpace=1)
         c.setStrokeColor(LINHA)
         c.setLineWidth(0.5)
@@ -1742,7 +1756,7 @@ class CabecalhoPartes(Flowable):
         c = self.canv
         # padrão aprovado (docs/PADRAO_LAUDO_IMPRESSO.md): azul-escuro só nos numerais; rótulos em preto forte
         c.setFillColor(ESCURO)
-        c.setFont(SANS_X, 8.8)
+        c.setFont(SANS_X, _f(8.8))
         c.drawString(0, 2.6 * mm, self.texto, charSpace=1.4)
         c.setStrokeColor(LINHA)
         c.setLineWidth(0.5)
@@ -1791,17 +1805,17 @@ class LinhaAssinaturas(Flowable):
             y = y_linha - 4.6 * mm
             if b.get("nome"):
                 c.setFillColor(ESCURO)
-                c.setFont(SANS_X, 10.2)
-                c.drawString(x, y, _cortar(c, unescape(b["nome"]), larg, SANS_X, 10.2))
+                c.setFont(SANS_X, _f(10.2))
+                c.drawString(x, y, _cortar(c, unescape(b["nome"]), larg, SANS_X, _f(10.2)))
                 y -= 4.4 * mm
             c.setFillColor(CINZA)
-            c.setFont(SANS, 8.4)
-            c.drawString(x, y, _cortar(c, unescape(b.get("linha") or ""), larg, SANS, 8.4))
+            c.setFont(SANS, _f(8.4))
+            c.drawString(x, y, _cortar(c, unescape(b.get("linha") or ""), larg, SANS, _f(8.4)))
             if b.get("assinado"):
                 y -= 4.6 * mm
                 _check(c, x, y - 0.2 * mm, 2.6 * mm, VERDE)
                 c.setFillColor(VERDE)
-                c.setFont(SANS_B, 8.2)
+                c.setFont(SANS_B, _f(8.2))
                 c.drawString(x + 3.8 * mm, y, f"Assinado digitalmente em {b['assinado']}")
 
 
@@ -1820,21 +1834,21 @@ class EmpresaParte(Flowable):
         c = self.canv
         _, alt = self.wrap()
         c.setFillColor(ESCURO)
-        c.setFont(SANS_X, 10.2)
-        c.drawString(0, alt - 4.2 * mm, _cortar(c, unescape(self.titulo), LARGURA_UTIL, SANS_X, 10.2))
+        c.setFont(SANS_X, _f(10.2))
+        c.drawString(0, alt - 4.2 * mm, _cortar(c, unescape(self.titulo), LARGURA_UTIL, SANS_X, _f(10.2)))
         c.setFillColor(CINZA)
-        c.setFont(SANS, 8.4)
-        c.drawString(0, alt - 8.4 * mm, _cortar(c, unescape(self.texto), LARGURA_UTIL, SANS, 8.4))
+        c.setFont(SANS, _f(8.4))
+        c.drawString(0, alt - 8.4 * mm, _cortar(c, unescape(self.texto), LARGURA_UTIL, SANS, _f(8.4)))
         if self.assinado:
             _check(c, 0, alt - 12.8 * mm, 2.6 * mm, VERDE)
             c.setFillColor(VERDE)
-            c.setFont(SANS_B, 8.2)
+            c.setFont(SANS_B, _f(8.2))
             c.drawString(3.8 * mm, alt - 12.6 * mm, f"Assinado digitalmente em {self.assinado}")
 
 
-estilo_ass_titulo = ParagraphStyle("asst", fontName=SANS_X, fontSize=12, leading=15, textColor=ESCURO)
-estilo_ass_sub = ParagraphStyle("asss", fontName=SANS, fontSize=8, leading=11, textColor=CINZA)
-estilo_ass_decl = ParagraphStyle("assd", fontName=SANS, fontSize=10.2, leading=15, textColor=TEXTO,
+estilo_ass_titulo = ParagraphStyle("asst", fontName=SANS_X, fontSize=_f(12), leading=_f(15), textColor=ESCURO)
+estilo_ass_sub = ParagraphStyle("asss", fontName=SANS, fontSize=_f(8), leading=_f(11), textColor=CINZA)
+estilo_ass_decl = ParagraphStyle("assd", fontName=SANS, fontSize=_f(10.2), leading=_f(15), textColor=TEXTO,
                                  alignment=TA_JUSTIFY)
 estilo_ass_rodape = ParagraphStyle("assr", fontName=SANS, fontSize=7.6, leading=10.6, textColor=CINZA_CLARO)
 RODAPE_ASSINATURAS = ("Assinaturas digitais registradas com data, hora, IP e o código deste laudo. Quem não assinou "
@@ -1895,7 +1909,7 @@ def _itens_texto(itens):
     for it in itens:
         num = str(it["numero"])
         nivel = it.get("nivel") or (2 if num.count(".") >= 2 else 1)
-        txt = (f'<font name="{MONO_B}" color="{_hex(NUMERO)}" size="11.5">{num}</font>&nbsp;&nbsp;'
+        txt = (f'<font name="{MONO_B}" color="{_hex(NUMERO)}" size="{_f(11.5)}">{num}</font>&nbsp;&nbsp;'
                f'<b>{it["nome"]}:</b> {it.get("texto") or "—"}')
         saida.append(Paragraph(txt, estilo_subitem if nivel >= 2 else estilo_corrido))
     return saida
@@ -1917,13 +1931,13 @@ def _consideracoes_iniciais(laudo, dias, txt=None):
     cuidados = laudo.get("cuidados")
     cuidados = CUIDADOS_PADRAO if cuidados is None else cuidados
     if cuidados:
-        # Em destaque (pedido do Tiago, 29/10/2026): quadro azul bem claro com filete azul à esquerda, título e
+        # Em destaque (pedido do Tiago, 29/10/2026): fundo branco com filete azul à esquerda, título e
         # rótulos ("Aquecedor:", "Banheiros:"…) em negrito na cor de destaque (azul Renova ou a da imobiliária).
         cor = TEMA.destaque
         hexa = "#" + cor.hexval()[2:]
         titulo_cuidados = Paragraph(
             f'<font color="{hexa}">CUIDE COMO SE FOSSE SEU!</font>',
-            ParagraphStyle("cui_t", parent=estilo_subtitulo, fontName=SANS_X, fontSize=11.5, leading=15,
+            ParagraphStyle("cui_t", parent=estilo_subtitulo, fontName=SANS_X, fontSize=_f(11.5), leading=_f(15),
                            textColor=cor, spaceBefore=0, spaceAfter=0))
         cel = [Paragraph(f'<font name="{SANS_X}" color="{hexa}">{r}:</font> {t}', estilo_cuidado)
                for r, t in cuidados]
@@ -1939,7 +1953,6 @@ def _consideracoes_iniciais(laudo, dias, txt=None):
                                ("BOTTOMPADDING", (0, 0), (-1, -1), 2.2 * mm)]))
         quadro = Table([[titulo_cuidados], [t]], colWidths=[LARGURA_UTIL])
         quadro.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, -1), _clarear(cor, 0.93)),
             ("LINEBEFORE", (0, 0), (0, -1), 3, cor),
             ("LEFTPADDING", (0, 0), (-1, -1), borda), ("RIGHTPADDING", (0, 0), (-1, -1), borda),
             ("TOPPADDING", (0, 0), (0, 0), 3.6 * mm), ("BOTTOMPADDING", (0, 0), (0, 0), 2.4 * mm),
@@ -2033,19 +2046,19 @@ class FotosMini(Flowable):
                 c.setDash(2, 1.5)
                 c.rect(fx + 1 * mm, fy + 1 * mm, fw - 2 * mm, fh - 2 * mm, stroke=1, fill=0)
                 c.restoreState()
-                c.setFont(SANS_X, 5.8)
+                c.setFont(SANS_X, _f(5.8))
                 c.setFillColor(LARANJA)
                 c.drawCentredString(fx + fw / 2, fy + fh / 2 + 0.6 * mm, "FOTO NÃO ENVIADA")
             xl = x + 0.3 * mm
             if dados and seq:
                 num = f"#{seq:04d}"
-                c.setFont(MONO_B, 5.6)
+                c.setFont(MONO_B, _f(5.6))
                 c.setFillColor(NUMERO)
                 c.drawString(xl, y0 + 1.5 * mm, num)
-                xl += c.stringWidth(num, MONO_B, 5.2) + 1.2 * mm
-            c.setFont(SANS_B, 5.9)
+                xl += c.stringWidth(num, MONO_B, _f(5.2)) + 1.2 * mm
+            c.setFont(SANS_B, _f(5.9))
             c.setFillColor(TEXTO)
-            c.drawString(xl, y0 + 1.5 * mm, _cortar(c, legenda, x + self.larg - xl, SANS_B, 5.9))
+            c.drawString(xl, y0 + 1.5 * mm, _cortar(c, legenda, x + self.larg - xl, SANS_B, _f(5.9)))
 
 
 class LinhaSelo(Flowable):
@@ -2058,7 +2071,7 @@ class LinhaSelo(Flowable):
         self.larg_selo = larg_selo
 
     def wrap(self, *_):
-        self.sw = self.larg_selo or (pdfmetrics.stringWidth(self.selo, SANS_X, 6.8) + 0.4 * len(self.selo) + 8 * mm)
+        self.sw = self.larg_selo or (pdfmetrics.stringWidth(self.selo, SANS_X, _f(6.8)) + 0.4 * len(self.selo) + 8 * mm)
         _, h = self.p.wrap(LARGURA_UTIL - self.sw - 12 * mm, 999)
         self.h = max(h, 5 * mm) + 5 * mm
         return LARGURA_UTIL, self.h
@@ -2069,7 +2082,7 @@ class LinhaSelo(Flowable):
         c.setLineWidth(0.6)
         c.roundRect(0, 0, LARGURA_UTIL, h, 1.6 * mm, stroke=1, fill=0)
         c.setFillColor(self.cor)
-        c.setFont(SANS_X, 6.8)
+        c.setFont(SANS_X, _f(6.8))
         c.drawString(4 * mm, h - 5.75 * mm, self.selo, charSpace=0.4)
         _, ph = self.p.wrap(LARGURA_UTIL - self.sw - 12 * mm, 999)
         self.p.drawOn(c, self.sw + 8 * mm, h - 2.5 * mm - max(ph, 5 * mm) + (max(ph, 5 * mm) - ph) / 2)
@@ -2091,7 +2104,7 @@ def valor_medidor(v, feminino=False):
     v = str(v or "").strip()
     if v and not v.upper().startswith("NÃO INFORMAD"):
         return f'<font name="{MONO_B}">{v}</font>'
-    return f'<font name="{SANS}" size="9" color="{_hex(CINZA_CLARO)}">não informad{"a" if feminino else "o"}</font>'
+    return f'<font name="{SANS}" size="{_f(9)}" color="{_hex(CINZA_CLARO)}">não informad{"a" if feminino else "o"}</font>'
 
 
 def linha_chaves(chaves):
@@ -2154,13 +2167,13 @@ def _bloco_reparos(reparos, seq_por_id):
     for r in reparos:
         fotos = [x for x in dict.fromkeys(ref(f) for f in (r.get("fotos") or [])) if x]   # sem repetir (agrupadas)
         linhas_fotos = ["&nbsp;&nbsp;".join(fotos[i:i + 2]) for i in range(0, len(fotos), 2)]
-        local = f'{r.get("ambiente") or "—"}<br/><font name="{SANS}" size="9" color="{_hex(CINZA)}">{r.get("item") or "—"}</font>'
+        local = f'{r.get("ambiente") or "—"}<br/><font name="{SANS}" size="{_f(9)}" color="{_hex(CINZA)}">{r.get("item") or "—"}</font>'
         dados.append([
             Paragraph(f'<font name="{MONO_B}" color="{_hex(NUMERO)}">{r.get("numero", "")}</font>', estilo_item),
             Paragraph(local, estilo_rep_local),
             Paragraph(r.get("defeito") or "—", estilo_rep),
             Paragraph(r.get("reparo") or "—", estilo_rep),
-            Paragraph(f'<font name="{MONO}" size="7.5">{"<br/>".join(linhas_fotos) or "—"}</font>', estilo_rep),
+            Paragraph(f'<font name="{MONO}" size="{_f(7.5)}">{"<br/>".join(linhas_fotos) or "—"}</font>', estilo_rep),
         ])
     larg = [14 * mm, 38 * mm, 0, 0, 25 * mm]
     resto = LARGURA_UTIL - sum(larg)

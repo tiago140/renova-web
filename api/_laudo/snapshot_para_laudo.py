@@ -56,7 +56,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 13   # 13: data/hora sobre a foto, quadro sem linha, rodapé em 2 linhas, "Cuide" em destaque; 12: distância só interna
+VERSAO_CONVERSOR = 14   # 14: textos do corpo 7% maiores, "Cuide" com fundo branco; 13: data/hora sobre a foto, quadro sem linha, rodapé em 2 linhas
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
 ROTULOS = {"entrada": "Entrada", "saida": "Saída", "constatacao": "Constatação", "revistoria": "Revistoria"}

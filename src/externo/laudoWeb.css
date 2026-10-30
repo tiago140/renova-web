@@ -171,11 +171,11 @@
 .lw-corrido { text-align: justify; margin: 0 0 9px; font-size: 15px; line-height: 1.6; }
 .lw-sub { margin-left: 30px; }
 .lw-subtitulo { font-weight: 600; color: var(--escuro); font-size: 14.5px; margin: 12px 0 8px; }
-/* "Cuide como se fosse seu!" em destaque: quadro azul bem claro, filete azul, título e rótulos em negrito azul */
-.lw-cuide { margin: 16px 0 12px; padding: 14px 18px 12px; border-left: 4px solid var(--azul); border-radius: 0 6px 6px 0;
-  background: color-mix(in srgb, var(--azul) 7%, #fff); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-.lw-cuide-tit { font-weight: 700; color: var(--azul); font-size: 15.5px; letter-spacing: .02em; margin-bottom: 9px; }
-.lw-cuidados { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 22px; font-size: 13px; line-height: 1.45; }
+/* "Cuide como se fosse seu!" em destaque: fundo branco, filete azul, título e rótulos em negrito azul */
+.lw-cuide { margin: 16px 0 12px; padding: 6px 0 4px 18px; border-left: 4px solid var(--azul); background: #fff;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.lw-cuide-tit { font-weight: 700; color: var(--azul); font-size: 16px; letter-spacing: .02em; margin-bottom: 9px; }
+.lw-cuidados { display: grid; grid-template-columns: 1fr 1fr; gap: 9px 24px; font-size: 14px; line-height: 1.5; }
 .lw-cuidados div { padding-left: 0; }
 .lw-cuidados b { color: var(--azul); font-weight: 700; }
 .lw-nota { font-style: italic; color: var(--texto); font-size: 12.5px; margin: 8px 0; }

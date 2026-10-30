@@ -100,7 +100,7 @@ from laudo_pdf import (AZUL, BASE, CINZA, ESCURO, FUNDO_CLARO, LADO_MAX_PX,  # n
                        _cor_tipo, _data_extenso, _destaques, titulo_exibicao, _dias_prazo, _hex, _nao_possui, _num,
                        _sem_acento, _topo, estilo_cab, estilo_corrido, estilo_def, estilo_fecho,
                        estilo_termo, estilo_texto, preparar_fotos, personalizacao_do, textos_do, usar_tema, TEMA,
-                       pagina_assinaturas, valor_medidor)
+                       pagina_assinaturas, valor_medidor, _f)
 
 from laudo_pdf import Foto, NUMERO, cartao_contestacao, cartao_fotos, cartoes_da_vistoria, link_fotos  # noqa: E402,F401  (reexportado: from saida_pdf import Foto)
 
@@ -160,10 +160,10 @@ def reparo_sem_prefixo(reparo):
     return t[:1].upper() + t[1:] if t else t
 FAXINA_PADRAO = "Realizar faxina completa no ambiente e em todos os seus itens."
 
-estilo_entrada = ParagraphStyle("ent", fontName=SANS, fontSize=10.6, leading=14.7, textColor=TEXTO)
-estilo_saida = ParagraphStyle("sai", fontName=SANS, fontSize=11.2, leading=15.5, textColor=TEXTO)
-estilo_titulo_item = ParagraphStyle("tit", fontName=SANS_X, fontSize=11.6, leading=15.7, textColor=ESCURO)
-estilo_reparo = ParagraphStyle("rep", fontName=SANS_X, fontSize=11, leading=14.7, textColor=ESCURO)
+estilo_entrada = ParagraphStyle("ent", fontName=SANS, fontSize=_f(10.6), leading=_f(14.7), textColor=TEXTO)
+estilo_saida = ParagraphStyle("sai", fontName=SANS, fontSize=_f(11.2), leading=_f(15.5), textColor=TEXTO)
+estilo_titulo_item = ParagraphStyle("tit", fontName=SANS_X, fontSize=_f(11.6), leading=_f(15.7), textColor=ESCURO)
+estilo_reparo = ParagraphStyle("rep", fontName=SANS_X, fontSize=_f(11), leading=_f(14.7), textColor=ESCURO)
 
 CONSIDERACOES_SAIDA = (
     "Este laudo registra as condições do imóvel na devolução, comparadas item a item com a vistoria de "
@@ -338,7 +338,7 @@ class Selo(Flowable):
     ponto e letra na cor (selo do parecer). Com `texto`, o parágrafo vem à direita (REPARO NECESSÁRIO + reparo).
     Quebra o rótulo em linhas se a largura disponível for pequena (célula de tabela)."""
 
-    TAM = 10.5
+    TAM = _f(10.5)
 
     def __init__(self, selo, cor, texto=None, solido=True, estilo=None):
         super().__init__()
@@ -397,10 +397,10 @@ def _quadro_item(it, cor_tipo, rot_ant="Entrada", rot_atual="Saída", mostrar_an
     num = it.get("numero", "")
     novo = it.get("situacao") == "novo"
     rev = SELO_REVISTORIA.get(it.get("situacao") or "")
-    titulo = (f'<font name="{MONO_B}" color="{_hex(NUMERO)}" size="12">{_txt(num)}</font>&nbsp;&nbsp;'
+    titulo = (f'<font name="{MONO_B}" color="{_hex(NUMERO)}" size="{_f(12)}">{_txt(num)}</font>&nbsp;&nbsp;'
               f'<b>{_txt(it.get("nome"))}</b>')
     if novo:
-        titulo += f'&nbsp;&nbsp;<font name="{SANS_X}" size="6.8" color="{_hex(CINZA)}">ITEM NOVO</font>'
+        titulo += f'&nbsp;&nbsp;<font name="{SANS_X}" size="{_f(6.8)}" color="{_hex(CINZA)}">ITEM NOVO</font>'
     linhas = [[Paragraph(titulo, estilo_titulo_item)]]
     ant = rot_ant.lower()
     if it.get("faxina"):
@@ -408,10 +408,10 @@ def _quadro_item(it, cor_tipo, rot_ant="Entrada", rot_atual="Saída", mostrar_an
     else:
         ent = it.get("entrada_texto") or (f"item não constava na {ant}." if novo else f"sem descrição na {ant}.")
     if ent and mostrar_anterior:
-        linhas.append([Paragraph(f'<font name="{SANS_X}" size="8.6">{_txt(rot_ant.upper())}:</font>&nbsp;'
+        linhas.append([Paragraph(f'<font name="{SANS_X}" size="{_f(8.6)}">{_txt(rot_ant.upper())}:</font>&nbsp;'
                                  f'{_txt(ent)}', estilo_entrada)])
     if not it.get("faxina") and (not rev or it.get("descricao")):
-        linhas.append([Paragraph(f'<font name="{SANS_X}" size="8.8" color="{_hex(ESCURO)}">'
+        linhas.append([Paragraph(f'<font name="{SANS_X}" size="{_f(8.8)}" color="{_hex(ESCURO)}">'
                                  f'{_txt(rot_atual.upper())}:</font>&nbsp;{_txt(it.get("descricao")) or "—"}',
                                  estilo_saida)])
     if rev:
@@ -455,7 +455,7 @@ def tabela_medidores(medidores):
             cor = _hex(VERDE if lig else LARANJA)
         cons = consumo(m)
         if cons.startswith("-"):
-            cons_p = f'<font name="{SANS_X}" color="{_hex(LARANJA)}">VERIFICAR</font> <font size="7">({cons})</font>'
+            cons_p = f'<font name="{SANS_X}" color="{_hex(LARANJA)}">VERIFICAR</font> <font size="{_f(7)}">({cons})</font>'
         else:
             cons_p = f'<font name="{MONO_B}">{cons or "—"}</font>'
 
@@ -465,7 +465,7 @@ def tabela_medidores(medidores):
                       Paragraph(f'<font name="{SANS_X}" color="{cor}">{sit}</font>', estilo_def),
                       mono(m.get("numero"), False), mono(m.get("leitura_entrada")),
                       mono(m.get("leitura_saida") or m.get("leitura")), Paragraph(cons_p, estilo_def)])
-    larg = [24 * mm, 27 * mm, 33 * mm, 33 * mm, 33 * mm]
+    larg = [22 * mm, 31 * mm, 32 * mm, 32 * mm, 32 * mm]   # SITUAÇÃO cabe "NÃO POSSUI" numa linha
     larg.append(LARGURA_UTIL - sum(larg))
     t = Table(dados, colWidths=larg, repeatRows=1)
     t.setStyle(TableStyle([
