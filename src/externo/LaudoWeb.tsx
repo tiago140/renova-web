@@ -695,6 +695,18 @@ export default function LaudoWebPublico({ token, alternativa }: { token: string;
   );
 }
 
+/** "Locatário · CPF ***.456.789-**": o papel em destaque (LOCADOR, LOCATÁRIO, FIADOR…, pedido do Tiago em
+ *  30/10/2026) e o documento discreto ao lado. */
+function PapelAssinatura({ linha }: { linha?: string | null }) {
+  const [papel, ...resto] = String(linha ?? '').split(' · ');
+  return (
+    <div className="lw-ass-papel">
+      <b className="lw-ass-papel-nome">{papel}</b>
+      {resto.length > 0 && <span> · {resto.join(' · ')}</span>}
+    </div>
+  );
+}
+
 /** Imprimir (reserva do PDF): carrega antes as fotos ainda "lazy", senão sairiam em branco no papel. */
 /** Folha final ASSINATURAS (mesmo conteúdo da última página do PDF), sem molduras nem fundos: título, referência,
  *  declaração, grupos LOCADOR / LOCATÁRIO / OUTRAS PARTES em duas colunas e o rodapé das assinaturas digitais. */
@@ -703,7 +715,7 @@ function Assinaturas({ a }: { a: AssinaturasWeb }) {
     <div key={k} className="lw-ass-bloco">
       <div className="lw-ass-linha" />
       {b.nome && <div className="lw-ass-nome">{b.nome}</div>}
-      <div className="lw-ass-papel">{b.linha}</div>
+      <PapelAssinatura linha={b.linha} />
       {b.assinado && <div className="lw-ass-ok">✓ Assinado digitalmente em {b.assinado}</div>}
     </div>
   );

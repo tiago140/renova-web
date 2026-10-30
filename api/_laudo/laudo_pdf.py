@@ -1980,22 +1980,44 @@ def _check(c, x, y, tam, cor):
 
 
 class LinhaAssinaturas(Flowable):
-    """Até dois blocos de assinatura lado a lado, sem moldura: espaço para assinar, linha, nome em negrito,
-    "Papel · CPF ***.456.789-**" e, para quem já assinou pelo link, "✓ Assinado digitalmente em ..." em verde."""
+    """Até dois blocos de assinatura lado a lado, sem moldura: espaço para assinar, linha, nome em negrito (nome longo
+    quebra em até 2 linhas, sem "…"), o PAPEL em destaque (LOCADOR, LOCATÁRIO, FIADOR… em caixa alta, negrito, na cor
+    de destaque — pedido do Tiago, 30/10/2026) seguido de "· CPF ***.456.789-**" e, para quem já assinou pelo link,
+    "✓ Assinado digitalmente em ..." em verde."""
     VAO = 12 * mm
     ESPACO_ASSINAR = 24 * mm   # espaço para assinar (pedido do Tiago: mais folga entre as linhas)
+    TAM_NOME = 10.2
+    TAM_PAPEL = 8.6
 
     def __init__(self, blocos):
         super().__init__()
         self.blocos = blocos[:2]
         self.assinado = any(b.get("assinado") for b in self.blocos)
+        self.larg = (LARGURA_UTIL - self.VAO) / 2
+        self.nomes = [self._linhas_nome(b.get("nome")) for b in self.blocos]
+
+    def _linhas_nome(self, nome):
+        if not nome:
+            return []
+        t, tam = unescape(nome), _f(self.TAM_NOME)
+        linhas = simpleSplit(t, SANS_X, tam, self.larg)
+        if len(linhas) > 2:
+            linhas = [linhas[0], " ".join(linhas[1:])]
+        def caber(x):   # 3ª linha em diante: junta na 2ª e corta só se ainda não couber
+            if pdfmetrics.stringWidth(x, SANS_X, tam) <= self.larg:
+                return x
+            while x and pdfmetrics.stringWidth(x + "…", SANS_X, tam) > self.larg:
+                x = x[:-1]
+            return x + "…"
+        return [caber(x) for x in linhas]
 
     def wrap(self, *_):
-        return LARGURA_UTIL, self.ESPACO_ASSINAR + (16 if self.assinado else 11.5) * mm
+        extra = max((len(n) for n in self.nomes), default=1)
+        return LARGURA_UTIL, self.ESPACO_ASSINAR + (16 if self.assinado else 11.5) * mm + max(0, extra - 1) * 4.4 * mm
 
     def draw(self):
         c = self.canv
-        larg = (LARGURA_UTIL - self.VAO) / 2
+        larg = self.larg
         _, alt = self.wrap()
         y_linha = alt - self.ESPACO_ASSINAR
         for i, b in enumerate(self.blocos):
@@ -2004,14 +2026,24 @@ class LinhaAssinaturas(Flowable):
             c.setLineWidth(0.7)
             c.line(x, y_linha, x + larg, y_linha)
             y = y_linha - 4.6 * mm
-            if b.get("nome"):
+            for ln in self.nomes[i]:
                 c.setFillColor(ESCURO)
-                c.setFont(SANS_X, _f(10.2))
-                c.drawString(x, y, _cortar(c, unescape(b["nome"]), larg, SANS_X, _f(10.2)))
+                c.setFont(SANS_X, _f(self.TAM_NOME))
+                c.drawString(x, y, ln)
                 y -= 4.4 * mm
-            c.setFillColor(CINZA)
-            c.setFont(SANS, _f(8.4))
-            c.drawString(x, y, _cortar(c, unescape(b.get("linha") or ""), larg, SANS, _f(8.4)))
+            # papel em destaque + o resto da linha (CPF) discreto
+            linha = unescape(b.get("linha") or "")
+            papel, _, resto = linha.partition(" · ")
+            tp = _f(self.TAM_PAPEL)
+            papel = _cortar(c, papel.upper(), larg, SANS_X, tp)
+            c.setFillColor(TEMA.destaque)
+            c.setFont(SANS_X, tp)
+            c.drawString(x, y, papel, charSpace=0.6)
+            wp = c.stringWidth(papel, SANS_X, tp) + 0.6 * len(papel)
+            if resto:
+                c.setFillColor(CINZA)
+                c.setFont(SANS, _f(8.4))
+                c.drawString(x + wp, y, _cortar(c, f"  ·  {resto}", max(larg - wp, 10), SANS, _f(8.4)))
             if b.get("assinado"):
                 y -= 4.6 * mm
                 _check(c, x, y - 0.2 * mm, 2.6 * mm, VERDE)
