@@ -28,11 +28,12 @@ type Urls = Record<string, string>;
 /** Abas com o Localizar e corrigir (Ctrl+F). */
 const comBusca = (a: Aba) => a === 'revisao' || a === 'texto';
 
-export default function Revisao() {
+/** `solo`: página própria do texto corrido (abre em outra aba do navegador), com Liberar, Garantia e a busca. */
+export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
   const { id = '' } = useParams();
   const conta = useConta();
   const [busca, setBusca] = useSearchParams();
-  const aba = (busca.get('aba') as Aba) || 'revisao';
+  const aba: Aba = solo ? 'texto' : (busca.get('aba') as Aba) || 'revisao';
   const r = useCarregar(() => dados.revisao(id, conta.escopo), [id, conta.escopo.imobId]);
   const rc = r.dados;
   const fotosUrls = useUrlsFotos(rc);
@@ -88,7 +89,7 @@ export default function Revisao() {
     <FalhaFotoCtx.Provider value={fotosUrls.aoFalhar}>
       <Topo
         titulo={resumo.endereco || 'Vistoria sem endereço'}
-        voltar={{ para: '/vistorias', texto: 'Vistorias' }}
+        voltar={solo ? { para: `/vistorias/${id}`, texto: 'Revisão com fotos' } : { para: '/vistorias', texto: 'Vistorias' }}
         sub={
           <span className="linha" style={{ gap: 8 }}>
             <CodigoRV c={resumo.codigo_rv} />
@@ -98,6 +99,10 @@ export default function Revisao() {
           </span>
         }
       >
+        {conta.gestor && !solo && (
+          <Link className="btn" to={`/vistorias/${id}/texto`} target="_blank" rel="noopener"
+            title="Abre o texto corrido numa página separada, inteira, já com o Liberar"><Icone nome="olho" />Texto em nova página</Link>
+        )}
         {liberada || conta.master ? (
           <Link className="btn" to={`/vistorias/${id}/laudo`}><Icone nome="imprimir" />Laudo para imprimir</Link>
         ) : (
@@ -131,18 +136,18 @@ export default function Revisao() {
         </div>
       )}
 
-      <div className="card card-p" style={{ marginBottom: 14 }}>
+      {!solo && <div className="card card-p" style={{ marginBottom: 14 }}>
         <Ciclo
           etapa={revisao.situacao === 'em_revisao' ? 'em_revisao' : 'liberada'}
           liberadaIa={revisao.revisor_email === 'IA'}
         />
-      </div>
+      </div>}
 
-      <div className="abas" role="tablist">
+      {!solo && <div className="abas" role="tablist">
         {abas.map(([k, t]) => (
           <button key={k} role="tab" aria-selected={aba === k} onClick={() => trocarAba(k)}>{t}</button>
         ))}
-      </div>
+      </div>}
 
       {aba === 'links' ? (
         <>

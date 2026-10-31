@@ -145,6 +145,7 @@ export default function Interno() {
       <Suspense fallback={<Carregando />}>
         <Routes>
           <Route path="/vistorias/:id/laudo" element={<LaudoImpressao />} />
+          {gestor && <Route path="/vistorias/:id/texto" element={<div className="solo-pagina"><Revisao solo /></div>} />}
           {gestor && <Route path="/operacao/relatorio" element={<RelatorioOperacao />} />}
           <Route element={<Layout />}>
             <Route index element={<Navigate to={gestor ? "/operacao" : "/agenda"} replace />} />

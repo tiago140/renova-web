@@ -890,3 +890,6 @@ nav.side .sel-imob option { color: #000; }
 .doc-ia-resumo { background: var(--superficie, #fff); border: 1px solid var(--borda, #e3e7ee); border-radius: 12px; padding: 10px 14px; }
 .doc-ia-resumo > summary { list-style: none; }
 .doc-ia-resumo > summary::-webkit-details-marker { display: none; }
+
+/* Texto corrido em página própria (fora do menu lateral): usa a largura toda */
+.solo-pagina { max-width: 1280px; margin: 0 auto; padding: 16px 20px 40px; }
