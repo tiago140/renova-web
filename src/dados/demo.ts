@@ -165,9 +165,11 @@ function snapshotFicticio(vid: string, tipo: string, endereco: string, vistoriad
       }
       const n = 1 + ((ai + ii) % 4);
       for (let k = 0; k < n; k++) fotos.push({ id: uuid(), item_id: iid, vistoria_id: vid, midia: 'foto', oculta: 0, ambiente: nome, item: inome });
+      // um vídeo de exemplo (1 s, sem áudio relevante) no primeiro item: mostra o vídeo sob demanda na demonstração
+      if (ai === 0 && ii === 0) fotos.push({ id: uuid(), item_id: iid, vistoria_id: vid, midia: 'video', oculta: 0, ambiente: nome, item: inome, duracao_ms: 1000 });
     });
   });
-  for (const f of fotos) f.storage_path = `${vid}/${f.id}.jpg`;
+  for (const f of fotos) f.storage_path = `${vid}/${f.id}.${f.midia === 'video' ? 'mp4' : 'jpg'}`;
   return { versao: 1, vistoria: { id: vid, tipo, endereco, vistoriador, inicio, tipo_imovel: 'Apartamento', metragem: 68, entrada_id: entradaId ?? null }, ambientes, itens, medidores: [], fotos };
 }
 
@@ -684,6 +686,7 @@ export const dadosDemo: Dados = {
   async urlsFotos(caminhos) {
     return Object.fromEntries(caminhos.map((c) => [c, fotoFicticia(c)]));
   },
+  async urlVideo() { await espera(200); return `${import.meta.env.BASE_URL}demo/video.mp4`; },
   async corrigirTexto(c) { correcoes.push({ ...c, id: uuid(), por: 'revisor@exemplo.com', em: agora(), origem: 'manual', situacao: 'aplicada', tipo: 'escrita' }); },
   async substituirTextos(vistoriaId, trocas) {
     const ids: string[] = [];

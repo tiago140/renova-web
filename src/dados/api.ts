@@ -131,6 +131,8 @@ export interface Dados {
   vistoriaBasica(vistoriaId: string): Promise<{ tipo: string; endereco: string; codigo_rv: string | null; situacao: SituacaoRevisao }>;
   /** URLs assinadas (1 h) de caminhos do bucket "vistorias". */
   urlsFotos(caminhos: string[]): Promise<Record<string, string>>;
+  /** URL assinada (1 h) de UM vídeo, pedida só quando alguém vai assisti-lo (egress, 30/10/2026). */
+  urlVideo(caminho: string): Promise<string>;
   /** Só ADM master: tira do laudo / restaura uma foto do app, ou exclui uma incluída pelo painel (rv_midia_painel). */
   ajustarMidia(vistoriaId: string, acao: 'ocultar' | 'restaurar' | 'excluir', fotoId: string, motivo?: string): Promise<void>;
   /** Só ADM master: inclui foto (vira JPG) ou vídeo MP4 de até 15 s num item; mesmos limites do app. */

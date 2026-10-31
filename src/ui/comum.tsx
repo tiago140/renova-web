@@ -169,6 +169,28 @@ export interface FotoVer {
   url: string;
   legenda?: string;
   video?: boolean;
+  /** Vídeo: URL pedida só quando ele é aberto (assinada na hora, 1 h). Sem isso, vale `url`. Egress (30/10/2026):
+   *  nenhum vídeo baixa ao abrir a página, só quando alguém dá o play. */
+  carregar?: () => Promise<string>;
+}
+
+/** URL do item do visualizador: a que veio, ou a pedida agora (vídeo sob demanda), lembrada enquanto ele está aberto. */
+function useUrlSobDemanda(f: FotoVer | undefined) {
+  const [urls, setUrls] = useState<Map<FotoVer, string>>(new Map());
+  const [erro, setErro] = useState<string | null>(null);
+  const pronta = f ? (f.url || urls.get(f) || '') : '';
+  useEffect(() => {
+    if (!f || f.url || urls.has(f) || !f.carregar) return;
+    let vivo = true;
+    setErro(null);
+    f.carregar().then(
+      (u) => vivo && setUrls((m) => new Map(m).set(f, u)),
+      (e) => vivo && setErro(e instanceof Error ? e.message : 'Não foi possível abrir o vídeo.'),
+    );
+    return () => { vivo = false; };
+  }, [f, urls]);
+  const obter = useCallback(async () => (f ? f.url || urls.get(f) || (f.carregar ? await f.carregar() : '') : ''), [f, urls]);
+  return { url: pronta, erro, obter };
 }
 
 /** Visualizador de fotos em tela cheia (29/10/2026).
@@ -233,11 +255,16 @@ export function Visualizador({ fotos, inicio, aoFechar }: { fotos: FotoVer[]; in
   useEffect(() => { document.getElementById(`vis-m-${i}`)?.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [i]);
 
   const f = fotos[i];
+  const sob = useUrlSobDemanda(f);
   if (!f) return null;
+  const urlAtual = sob.url;
 
   const baixar = async () => {
+    let alvo = urlAtual;
     try {
-      const r = await fetch(f.url);
+      alvo = alvo || (await sob.obter());
+      if (!alvo) return;
+      const r = await fetch(alvo);
       const b = await r.blob();
       const u = URL.createObjectURL(b);
       const a = document.createElement('a');
@@ -248,7 +275,7 @@ export function Visualizador({ fotos, inicio, aoFechar }: { fotos: FotoVer[]; in
       a.remove();
       setTimeout(() => URL.revokeObjectURL(u), 30_000);
     } catch {
-      window.open(f.url, '_blank', 'noopener');
+      if (alvo) window.open(alvo, '_blank', 'noopener');
     }
   };
 
@@ -327,7 +354,10 @@ export function Visualizador({ fotos, inicio, aoFechar }: { fotos: FotoVer[]; in
         // clique fora da foto NÃO fecha (fechava sem querer ao clicar do lado); fecha pelo X ou Esc
       >
         {f.video ? (
-          <video src={f.url} controls autoPlay />
+          urlAtual
+            // só aqui o vídeo baixa: o clique abriu o visualizador; playsInline para o celular não abrir o player do sistema
+            ? <video key={urlAtual} src={urlAtual} controls autoPlay playsInline preload="none" />
+            : <div className="vis-carregando" role="status">{sob.erro ?? 'Abrindo o vídeo…'}</div>
         ) : (
           <img
             key={f.url}

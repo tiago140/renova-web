@@ -247,7 +247,8 @@ function useUrlsFotos(rc: RevisaoCompleta | undefined) {
       ...itensDoLaudo(rc.laudo).flatMap((i) => [...i.fotos, ...(i.fotosRemovidas ?? []), ...(i.entrada?.fotos ?? [])]),
       ...(rc.laudo.medidores ?? []).flatMap((m) => m.fotos),
     ].filter((f) => f.confirmada || f.url);
-    const caminhos = fotos.flatMap((f) => (f.midia === 'video' ? [f.caminho] : [f.caminho, miniaturaNoServidor(f.caminho)]));
+    // vídeo: só a miniatura (poster) é assinada aqui; o .mp4 é assinado no clique (dados.urlVideo) — egress, 30/10/2026
+    const caminhos = fotos.flatMap((f) => (f.midia === 'video' ? [miniaturaNoServidor(f.caminho)] : [f.caminho, miniaturaNoServidor(f.caminho)]));
     let vivo = true;
     ultima.current = Date.now();
     dados.urlsFotos(caminhos).then(
@@ -287,21 +288,30 @@ function AvisoFotos({ f }: { f: ReturnType<typeof useUrlsFotos> }) {
 }
 
 const urlFoto = (urls: Urls, f: FotoLaudo) => f.url ?? urls[f.caminho];
-const urlMini = (urls: Urls, f: FotoLaudo) => f.mini ?? urls[miniaturaNoServidor(f.caminho)] ?? urlFoto(urls, f);
+/** Miniatura: a da foto; no vídeo, só o poster (`.mini.jpg`) — nunca o próprio vídeo (baixaria o .mp4 ao abrir a página). */
+const urlMini = (urls: Urls, f: FotoLaudo) =>
+  f.midia === 'video' ? (f.mini ?? urls[miniaturaNoServidor(f.caminho)]) : (f.mini ?? urls[miniaturaNoServidor(f.caminho)] ?? urlFoto(urls, f));
+/** Item do visualizador: vídeo com a URL pedida no clique (assinada na hora, 1 h); foto com a URL que já veio. */
+const paraVer = (urls: Urls, f: FotoLaudo, legenda: string): FotoVer => f.midia === 'video'
+  ? { url: f.url ?? '', legenda, video: true, carregar: () => dados.urlVideo(f.caminho) }
+  : { url: urlFoto(urls, f) ?? '', legenda };
 
 function Fotos({ fotos, urls, destaque, rotulo, abrir, remover }: { fotos: FotoLaudo[]; urls: Urls; destaque?: Set<number>; rotulo: string; abrir: (f: FotoVer[], i: number) => void; remover?: (f: FotoLaudo) => void }) {
   const falhou = useContext(FalhaFotoCtx);
   if (!fotos.length) return <div className="suave pequeno" style={{ marginTop: 8 }}>Sem fotos.</div>;
-  const lista: FotoVer[] = fotos.map((f, k) => ({ url: urlFoto(urls, f) ?? '', legenda: `${rotulo} · foto ${k + 1}`, video: f.midia === 'video' }));
+  const lista: FotoVer[] = fotos.map((f, k) => paraVer(urls, f, `${rotulo} · ${f.midia === 'video' ? 'vídeo' : 'foto'} ${k + 1}`));
   return (
     <div className="fotos">
       {fotos.map((f, k) => {
         const mini = urlMini(urls, f);
-        if (!f.confirmada && !mini) return <div key={f.id} className="foto falta">Ainda não chegou</div>;
+        if (!f.confirmada && !mini && f.midia !== 'video') return <div key={f.id} className="foto falta">Ainda não chegou</div>;
         const marcada = destaque?.has(k);
         return (
-          <button key={f.id} className={`foto${marcada ? ' foto-destaque' : ''}`} onClick={() => lista[k].url && abrir(lista, k)} aria-label={`Abrir ${lista[k].legenda}`}>
-            {mini ? (f.midia === 'video' ? <video src={mini} muted preload="metadata" /> : <img src={mini} alt="" loading="lazy" onError={(e) => { const u = urlFoto(urls, f); if (u && e.currentTarget.src !== u) e.currentTarget.src = u; else falhou(); }} />) : null}
+          <button key={f.id} className={`foto${marcada ? ' foto-destaque' : ''}`} onClick={() => (lista[k].url || lista[k].carregar) && abrir(lista, k)} aria-label={`Abrir ${lista[k].legenda}`}>
+            {f.midia === 'video'
+              // vídeo: o poster (ou só o ▶); nada de <video> na grade
+              ? (mini ? <img src={mini} alt="" loading="lazy" onError={(e) => { e.currentTarget.style.display = 'none'; }} /> : <span className="foto-video-vazio">VÍDEO</span>)
+              : mini ? <img src={mini} alt="" loading="lazy" onError={(e) => { const u = urlFoto(urls, f); if (u && e.currentTarget.src !== u) e.currentTarget.src = u; else falhou(); }} /> : null}
             <span className="marca-foto">{k + 1}</span>
             {f.midia === 'video' && <span className="marca-video" aria-hidden="true">▶</span>}
             {f.painel && <span className="marca-painel" title="Incluída pelo painel">painel</span>}
@@ -354,10 +364,10 @@ function MidiasMaster({ i, vistoriaId, urls, ocupado, acao }: { i: ItemLaudo; vi
       {verRemovidas && removidas.length > 0 && (
         <div className="removidas">
           {removidas.map((f) => {
-            const u = f.midia === 'video' ? urls[f.caminho] : (urls[miniaturaNoServidor(f.caminho)] ?? urls[f.caminho]);
+            const u = f.midia === 'video' ? urls[miniaturaNoServidor(f.caminho)] : (urls[miniaturaNoServidor(f.caminho)] ?? urls[f.caminho]);
             return (
               <div key={f.id} className="removida">
-                {u ? (f.midia === 'video' ? <video src={u} muted preload="metadata" /> : <img src={u} alt="" loading="lazy" />) : <div className="foto falta">sem prévia</div>}
+                {u ? <img src={u} alt="" loading="lazy" /> : <div className="foto falta">{f.midia === 'video' ? 'vídeo' : 'sem prévia'}</div>}
                 <button className="btn btn-p" disabled={ocupado} onClick={() => void acao(() => dados.ajustarMidia(vistoriaId, 'restaurar', f.id), 'Voltou para o laudo.')}>Restaurar</button>
               </div>
             );
@@ -963,7 +973,7 @@ function LinhaAchado({ a, fotos, urls, rotulo, abrir, itemNome, trecho }: { a: A
   return (
     <div className={`achado-l g-${a.gravidade}${fechado ? ' fechado' : ''}`}>
       {mini && fotos && urls && abrir ? (
-        <button className="achado-l-foto" onClick={() => abrir(fotos.map((f, k) => ({ url: urlFoto(urls, f) ?? '', legenda: `${rotulo} · foto ${k + 1}` })), a.foto_indice!)} aria-label={`Ver a foto ${a.foto_indice! + 1}`}>
+        <button className="achado-l-foto" onClick={() => abrir(fotos.map((f, k) => paraVer(urls, f, `${rotulo} · foto ${k + 1}`)), a.foto_indice!)} aria-label={`Ver a foto ${a.foto_indice! + 1}`}>
           <img src={mini} alt="" onError={(e) => { const u = urlFoto(urls, foto!); if (u && e.currentTarget.src !== u) e.currentTarget.src = u; else falhou(); }} />
         </button>
       ) : <span className="achado-l-foto vazio" aria-hidden="true"><Icone nome={a.origem === 'regra' ? 'alerta' : 'ia'} tam={16} /></span>}

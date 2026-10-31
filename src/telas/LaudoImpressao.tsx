@@ -70,7 +70,7 @@ export default function LaudoImpressao() {
       {web.erro && !webNovo ? (
         <div style={{ maxWidth: 820, margin: '20px auto', padding: '0 16px' }}><Erro erro={web.erro} tentar={web.recarregar} /></div>
       ) : laudoWeb ? (
-        <LaudoWeb laudo={laudoWeb.laudo} />
+        <LaudoWeb laudo={laudoWeb.laudo} renovar={rc ? () => carregarLaudoWeb({ vistoriaId: id }, { tipo: rc.tipo, endereco: rc.endereco, codigo: rc.codigo_rv }).then((r) => r.laudo) : undefined} />
       ) : (
         <Carregando texto="Montando o laudo…" />
       )}

@@ -38,13 +38,17 @@ export function tituloExibicao(titulo: string | null | undefined, tipo?: string 
 
 // ---------------------------------------------------------------- documento
 
-export function LaudoWeb({ laudo }: { laudo: LaudoWebDados }) {
+/** `renovar`: busca o laudo de novo (URLs assinadas novas) — o vídeo aberto depois de 1 h pega a URL nova no clique. */
+export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: () => Promise<LaudoWebDados> }) {
   const [ver, setVer] = useState<{ fotos: FotoVer[]; i: number } | null>(null);
   const abrir = useCallback<AbrirFotos>((fotos, i) => {
     const comUrl = fotos.filter((f) => f.url);
     const idx = Math.max(0, comUrl.indexOf(fotos[i]));
-    if (comUrl.length) setVer({ fotos: comUrl.map((f) => ({ url: f.url!, legenda: legendaCurta(f), video: !!f.video })), i: idx });
-  }, []);
+    // vídeo: nada baixa até abrir; no clique, a URL que veio (ou uma nova, se a de 1 h venceu)
+    if (comUrl.length) setVer({ fotos: comUrl.map((f) => (f.video
+      ? { url: '', legenda: legendaCurta(f), video: true, carregar: () => urlDoVideoAgora(f, renovar) }
+      : { url: f.url!, legenda: legendaCurta(f) })), i: idx });
+  }, [renovar]);
   const saida = laudo.layout === 'saida';
   // ?m=<início do id>: o vídeo clicado (ou o QR dele) no PDF — abre a galeria no ambiente dele, já no visualizador
   const [alvo] = useState(() => midiaDoLink(laudo));
@@ -502,6 +506,48 @@ function Galeria({ laudo, abrir, inicial }: { laudo: LaudoWebDados; abrir: Abrir
   );
 }
 
+/** Expiração (ms) do token da URL assinada do Storage (`?token=<jwt>`); null = não dá para saber. */
+function expiraEm(url: string): number | null {
+  try {
+    const t = new URL(url).searchParams.get('token');
+    const p = t?.split('.')[1];
+    if (!p) return null;
+    const j = JSON.parse(atob(p.replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof j.exp === 'number' ? j.exp * 1000 : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Procura o vídeo de mesmo id no laudo (re)carregado. */
+function acharVideo(dados: unknown, id: string): string | null {
+  if (!dados || typeof dados !== 'object') return null;
+  if (Array.isArray(dados)) {
+    for (const x of dados) { const u = acharVideo(x, id); if (u) return u; }
+    return null;
+  }
+  const o = dados as Record<string, unknown>;
+  if (o.id === id && o.video && typeof o.url === 'string') return o.url;
+  for (const v of Object.values(o)) { if (v && typeof v === 'object') { const u = acharVideo(v, id); if (u) return u; } }
+  return null;
+}
+
+/** URL do vídeo no clique: a que veio, se ainda vale por mais de 1 min; senão a do laudo buscado de novo. */
+async function urlDoVideoAgora(f: FotoWeb, renovar?: () => Promise<LaudoWebDados>): Promise<string> {
+  const exp = f.url ? expiraEm(f.url) : null;
+  if (f.url && (exp === null || exp - Date.now() > 60_000)) return f.url;
+  if (!renovar) {
+    if (f.url) return f.url;
+    throw new Error('Vídeo indisponível.');
+  }
+  const u = acharVideo(await renovar(), f.id);
+  if (!u) throw new Error('Não foi possível abrir o vídeo agora. Atualize a página.');
+  return u;
+}
+
+/** Poster do vídeo: a miniatura `.mini.jpg`; quando ela não existe o servidor manda a URL do próprio vídeo — aí não. */
+const posterDoVideo = (f: FotoWeb) => (f.mini && f.mini !== f.url && !/\.mp4(\?|$)/i.test(f.mini) ? f.mini : null);
+
 /** Foto (ou vídeo) inteira no quadro 4:3, sem cortar, com a data e a hora em branco SOBRE a imagem (marca d'água),
  *  no canto inferior direito da área real da foto — o carimbo acompanha a borda da foto, não a do quadro (foto em pé
  *  deixa faixas dos lados; deitada, em cima e embaixo). */
@@ -510,10 +556,13 @@ function MidiaDaFoto({ f, pequena }: { f: FotoWeb; pequena?: boolean }) {
   const medir = (w: number, h: number) => { if (w > 0 && h > 0) setProp(w / h); };
   let midia: ReactNode;
   if (f.video) {
+    const poster = posterDoVideo(f);
     midia = (
       <>
-        {/* poster: a miniatura `.mini.jpg` do vídeo, se existir (sem ela, o servidor manda mini = url do vídeo) */}
-        {f.url ? <video src={`${f.url}#t=0.5`} poster={f.mini && f.mini !== f.url ? f.mini : undefined} preload="metadata" muted playsInline onLoadedMetadata={(e) => medir(e.currentTarget.videoWidth, e.currentTarget.videoHeight)} /> : <span className="indisp">vídeo indisponível</span>}
+        {/* só o poster (a miniatura `.mini.jpg`) ou um quadro escuro: o vídeo baixa ao abrir no visualizador (egress) */}
+        {!f.url ? <span className="indisp">vídeo indisponível</span>
+          : poster ? <img src={poster} alt="" loading="lazy" onLoad={(e) => medir(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)} onError={(e) => { e.currentTarget.style.display = 'none'; }} />
+          : <span className="lw-video-vazio" aria-hidden="true" />}
         <span className="lw-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M8 5v14l11-7z" fill="currentColor" /></svg></span>
       </>
     );
@@ -690,7 +739,7 @@ export default function LaudoWebPublico({ token, alternativa }: { token: string;
   return (
     <div className="lw-pagina">
       <BarraLaudo alvo={alvo} comReparos={estado.laudo.layout === 'saida'} laudo={estado.laudo} pdfPronto={estado.pdf} />
-      <LaudoWeb laudo={estado.laudo} />
+      <LaudoWeb laudo={estado.laudo} renovar={() => carregarLaudoWeb({ token }).then((r) => r.laudo)} />
     </div>
   );
 }

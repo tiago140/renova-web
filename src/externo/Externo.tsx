@@ -110,7 +110,8 @@ function Ambientes({ d, extra, abertoInicial = true }: { d: DadosPublicos; extra
                   <div className="fotos">
                     {fotos.map((f, n) => (
                       <button key={n} className="foto" onClick={() => setVer({ fotos, i: n })} aria-label={`Abrir ${f.legenda}`}>
-                        {f.video ? <video src={f.url} muted preload="metadata" /> : <img src={f.url} alt="" loading="lazy" />}
+                        {/* vídeo: só o quadro com ▶ — baixa ao abrir no visualizador (egress, 30/10/2026) */}
+                        {f.video ? <span className="foto-video-vazio">▶ VÍDEO</span> : <img src={f.url} alt="" loading="lazy" />}
                         <span className="marca-foto">{n + 1}</span>
                       </button>
                     ))}

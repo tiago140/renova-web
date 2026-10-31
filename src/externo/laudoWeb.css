@@ -429,3 +429,5 @@ body.lw-sem-assinaturas .lw-assinaturas { display: none; }
 .lw-cart-qr span { font-size: 10.5px; font-weight: 700; letter-spacing: .08em; }
 @media (max-width: 560px) { .lw-cartlink { flex-direction: column; align-items: stretch; } .lw-cart-qrs { justify-content: center; } }
 body.lw-sem-reparos .lw-sec-reparos { display: none !important; }
+/* vídeo sem poster: quadro escuro com o ▶ (o vídeo só baixa ao abrir — egress, 30/10/2026) */
+.lw-video-vazio { position: absolute; inset: 0; background: #202227; }

@@ -597,11 +597,17 @@ export const real: Dados = {
     const st = sb().storage.from('vistorias');
     const up = await st.upload(caminho, m.arquivo, { contentType: m.midia === 'video' ? 'video/mp4' : 'image/jpeg', upsert: false });
     if (up.error) throw new Error(`Não foi possível enviar o arquivo: ${up.error.message}`);
-    if (m.mini) await st.upload(caminho.replace(/\.jpg$/, '.mini.jpg'), m.mini, { contentType: 'image/jpeg', upsert: false });
+    // miniatura da foto, ou o poster do vídeo (`{id}.mini.jpg`, ao lado do .mp4): a grade e o laudo mostram ela
+    if (m.mini) await st.upload(caminho.replace(/\.[^./]+$/, '.mini.jpg'), m.mini, { contentType: 'image/jpeg', upsert: false });
     ok(await sb().rpc('rv_midia_painel', {
       p_vistoria: vistoriaId, p_acao: 'adicionar', p_foto: id, p_item: itemId, p_midia: m.midia, p_caminho: caminho,
       p_sha256: m.sha256, p_duracao_ms: m.duracaoMs ?? null, p_motivo: motivo || null,
     }), 'incluir a foto');
+  },
+  async urlVideo(caminho) {
+    const { data, error } = await sb().storage.from('vistorias').createSignedUrl(caminho, 3600);
+    if (error || !data?.signedUrl) throw new ErroDados('Não foi possível abrir o vídeo agora. Tente de novo.');
+    return data.signedUrl;
   },
   async urlsFotos(caminhos) {
     // Falha aqui não pode ficar só no console: a tela da revisão avisa e oferece carregar de novo.
