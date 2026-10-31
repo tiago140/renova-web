@@ -193,7 +193,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
             <DocumentoTexto rc={rc} recarregar={r.recarregar}
               abrirBusca={(b) => setBuscaPainel((x) => ({ aba: b, foco: (x?.foco ?? 0) + 1 }))}
               rodapeItem={(i) => <IaNoTexto rc={rc} i={i} recarregar={r.recarregar}
-                verNaRevisao={() => { trocarAba('revisao'); setTimeout(() => irPara(i.id), 350); }} ia={ia} />}
+                verNaRevisao={() => { trocarAba('revisao'); setTimeout(() => irPara(i.id), 350); }} ia={ia} urls={urls} abrir={(fotos, k) => setVer({ fotos, i: k })} />}
               acoesBarra={rc.revisao.situacao === 'em_revisao' ? (
                 <button className="btn" disabled={ia.progresso.rodando || !pendentes.length} onClick={() => ia.rodar(pendentes)}
                   title={pendentes.length ? 'A IA revisa e corrige os itens que ainda não passaram por ela' : 'Todos os itens já passaram pela IA (para refazer um, use "IA corrige este item")'}>
@@ -451,8 +451,9 @@ function Indice({ ambientes, achados }: { ambientes: AmbienteLaudo[]; achados: A
 
 /** Aba Texto corrido: o que a IA fez no item, compacto — correção (Aceitar/Desfazer/o que mudou), sugestões e apontamentos
  *  abertos (com "Ver na Revisão", onde estão as fotos e as decisões completas). */
-function IaNoTexto({ rc, i, recarregar, verNaRevisao, ia }: { rc: RevisaoCompleta; i: ItemLaudo; recarregar: () => void; verNaRevisao: () => void; ia: ReturnType<typeof useRevisaoIa> }) {
+function IaNoTexto({ rc, i, recarregar, verNaRevisao, ia, urls, abrir }: { rc: RevisaoCompleta; i: ItemLaudo; recarregar: () => void; verNaRevisao: () => void; ia: ReturnType<typeof useRevisaoIa>; urls: Urls; abrir: (f: FotoVer[], i: number) => void }) {
   const aviso = useAviso();
+  const [comFotos, setComFotos] = useState(false);
   const [verDif, setVerDif] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const corrIa = i.correcaoIa;
@@ -477,10 +478,10 @@ function IaNoTexto({ rc, i, recarregar, verNaRevisao, ia }: { rc: RevisaoComplet
     <div className="doc-ia">
       {/* ver as fotos do item (outra página) e pedir à IA para corrigir só este item */}
       <div className="doc-ia-linha doc-acoes-item">
-        <Link className="btn btn-fantasma btn-p" to={`/vistorias/${rc.resumo.id}?item=${i.id}`} target="_blank" rel="noopener"
-          title="Abre as fotos deste item, com o texto, em outra página (para conferir e corrigir)">
-          <Icone nome="foto" tam={14} />Ver fotos{i.fotos.length ? ` (${i.fotos.length})` : ''}
-        </Link>
+        <button className="btn btn-fantasma btn-p" aria-expanded={comFotos} onClick={() => setComFotos((v) => !v)}
+          title="Mostra as fotos deste item aqui mesmo, embaixo do texto (clique numa foto para ampliar)">
+          <Icone nome="foto" tam={14} />{comFotos ? 'Esconder fotos' : `Ver fotos${i.fotos.length ? ` (${i.fotos.length})` : ''}`}
+        </button>
         {!travada && (
           <button className="btn btn-fantasma btn-p" disabled={ia.progresso.rodando}
             title="A IA revisa só este item de novo (olha as fotos, corrige o texto e aponta o que faltar)"
@@ -490,6 +491,18 @@ function IaNoTexto({ rc, i, recarregar, verNaRevisao, ia }: { rc: RevisaoComplet
         )}
         {semIa && <span className="suave mini">Sem pendência da IA.</span>}
       </div>
+      {comFotos && (
+        <div className="doc-fotos">
+          {i.entrada && i.entrada.fotos.length > 0 && (
+            <>
+              <div className="rotulo-lado">Entrada{i.entrada.numero ? ` · ${i.entrada.numero}` : ''}</div>
+              <Fotos fotos={i.entrada.fotos} urls={urls} rotulo={`Entrada · ${i.nome}`} abrir={abrir} />
+              <div className="rotulo-lado" style={{ marginTop: 8 }}>{rotuloTipo(rc.resumo.tipo)}</div>
+            </>
+          )}
+          <Fotos fotos={i.fotos} urls={urls} rotulo={i.nome} abrir={abrir} />
+        </div>
+      )}
       {corrIa && (
         <div className={`doc-ia-linha${conferir ? ' doc-ia-fato' : ''}`}>
           <Icone nome="ia" tam={14} />
