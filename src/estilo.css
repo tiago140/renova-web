@@ -885,3 +885,8 @@ nav.side .sel-imob option { color: #000; }
 /* Vídeo sob demanda (egress, 30/10/2026): na grade só a miniatura (ou ▶); o vídeo baixa ao abrir no visualizador */
 .vis-carregando { position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-size: 14px; opacity: .85; }
 .foto-video-vazio { position: absolute; inset: 0; display: grid; place-items: center; background: #202227; color: #fff; font-size: 12px; letter-spacing: .04em; }
+
+/* Aba "Texto corrido": o resumo da IA fica recolhido para o texto começar logo abaixo */
+.doc-ia-resumo { background: var(--superficie, #fff); border: 1px solid var(--borda, #e3e7ee); border-radius: 12px; padding: 10px 14px; }
+.doc-ia-resumo > summary { list-style: none; }
+.doc-ia-resumo > summary::-webkit-details-marker { display: none; }

@@ -81,7 +81,7 @@ export default function Revisao() {
   const liberada = liberadaOuDepois(revisao.situacao);
   const trocarAba = (a: Aba) => setBusca(a === 'revisao' ? {} : { aba: a }, { replace: true });
   const abas: [Aba, string][] = conta.gestor
-    ? [['revisao', 'Revisão'], ['texto', 'Texto corrido'], ['links', `Links${rc.links.length ? ` (${rc.links.length})` : ''}`], ['contestacoes', `Contestações${rc.contestacoes.length ? ` (${rc.contestacoes.length})` : ''}`]]
+    ? [['revisao', 'Revisão'], ['texto', 'Texto corrido (tipo Word)'], ['links', `Links${rc.links.length ? ` (${rc.links.length})` : ''}`], ['contestacoes', `Contestações${rc.contestacoes.length ? ` (${rc.contestacoes.length})` : ''}`]]
     : [['revisao', 'Laudo'], ['links', 'Links e contestações']];
 
   return (
@@ -154,8 +154,28 @@ export default function Revisao() {
       ) : aba === 'texto' && conta.gestor ? (
         <BuscaCtx.Provider value={painelBusca ? reBusca : null}>
           <div className="pilha" style={{ gap: 14 }}>
-            <CartaoIa rc={rc} progresso={ia.progresso} pendentes={pendentes} aoRodar={() => ia.rodar(pendentes)} aoPausar={ia.pausar}
-              aoRevisarDeNovo={() => ia.rodar(itensDoLaudo(rc.laudo).map((i) => i.id), true)} recarregar={r.recarregar} />
+            <div className="aviso aviso-info">
+              <Icone nome="lapis" />
+              <span>
+                <b>Aqui o laudo inteiro é um texto só, sem fotos, como no Word.</b> Clique no texto de qualquer item para corrigir ali mesmo
+                (Ctrl+Enter ou sair do campo salva). Use <b>Localizar</b> (Ctrl+F) para trocar uma palavra em tudo e <b>Português</b> para os erros.
+                O que a IA mexeu aparece embaixo de cada item, com <b>Aceitar</b>, <b>Desfazer</b> e <b>Ajustar</b> em cada troca.
+              </span>
+            </div>
+            <details className="doc-ia-resumo">
+              <summary className="linha" style={{ cursor: 'pointer', gap: 8 }}>
+                <Icone nome="ia" tam={16} />
+                <b>Revisão da IA</b>
+                <span className="suave pequeno">
+                  {(() => { const n = rc.achados.filter((a) => a.situacao === 'aberto').length; return `${n} ${n === 1 ? 'achado aberto' : 'achados abertos'}`; })()} ·{' '}
+                  {(() => { const n = rc.correcoes.filter((c) => c.origem === 'ia' && c.situacao === 'aplicada').length; return `${n} ${n === 1 ? 'texto' : 'textos'} para conferir`; })()} — clique para ver o resumo e rodar de novo
+                </span>
+              </summary>
+              <div style={{ marginTop: 10 }}>
+                <CartaoIa rc={rc} progresso={ia.progresso} pendentes={pendentes} aoRodar={() => ia.rodar(pendentes)} aoPausar={ia.pausar}
+                  aoRevisarDeNovo={() => ia.rodar(itensDoLaudo(rc.laudo).map((i) => i.id), true)} recarregar={r.recarregar} />
+              </div>
+            </details>
             <DocumentoTexto rc={rc} recarregar={r.recarregar}
               abrirBusca={(b) => setBuscaPainel((x) => ({ aba: b, foco: (x?.foco ?? 0) + 1 }))}
               rodapeItem={(i) => <IaNoTexto rc={rc} i={i} recarregar={r.recarregar}
