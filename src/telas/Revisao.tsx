@@ -6,7 +6,7 @@ import { dados } from '../dados';
 import { checklistLiberacao, itensDoLaudo, pendentesDoBanco, pendentesIa, podeLiberar } from '../dados/liberacao';
 import { ensinar as ensinarNova, MOTIVOS_NAO_PROBLEMA } from '../dados/licoesNova';
 import { miniaturaNoServidor } from '../dados/snapshot';
-import type { AchadoIa, AmbienteLaudo, Correcao, FotoLaudo, ItemLaudo, MedidorLaudo, Refazer, RevisaoCompleta } from '../dados/tipos';
+import type { AchadoIa, AlteracaoIa, AmbienteLaudo, Correcao, FotoLaudo, ItemLaudo, MedidorLaudo, Refazer, RevisaoCompleta } from '../dados/tipos';
 import { Topo } from '../ui/Layout';
 import { MenuMais } from '../ui/MenuMais';
 import { Icone } from '../ui/Icone';
@@ -449,7 +449,7 @@ function IaNoTexto({ rc, i, recarregar, verNaRevisao }: { rc: RevisaoCompleta; i
           <button className="btn btn-p" disabled={ocupado} onClick={() => acao(() => dados.decidirCorrecao(corrIa.id, 'desfeita'), 'Correção desfeita. Voltou o texto anterior.')}><Icone nome="desfazer" tam={14} />Desfazer</button>
         </div>
       )}
-      {corrIa && (verDif !== conferir) && <Diferencas c={corrIa} />}
+      {corrIa && (verDif !== conferir) && <Diferencas c={corrIa} aoAjustar={corrIa.situacao !== 'desfeita' ? async (x, n) => { await ajustarTrocaIa(rc, corrIa, i.texto, x, n); aviso('Troca ajustada e salva.'); recarregar(); } : undefined} />}
       {(abertos.length > 0 || i.sugestoes.length > 0 || refs.length > 0) && (
         <div className="doc-ia-linha">
           <Icone nome="alerta" tam={14} />
@@ -816,7 +816,7 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
               <button className="btn btn-p" disabled={ocupado} onClick={() => acao(() => dados.decidirCorrecao(corrIa.id, 'desfeita'), 'Correção desfeita. Voltou o texto anterior.')}><Icone nome="desfazer" tam={16} />Desfazer</button>
             </span>
           </div>
-          {(verDif || (corrIa.tipo === 'fato' && corrIa.situacao === 'aplicada')) && <Diferencas c={corrIa} />}
+          {(verDif || (corrIa.tipo === 'fato' && corrIa.situacao === 'aplicada')) && <Diferencas c={corrIa} aoAjustar={async (x, n) => { await ajustarTrocaIa(rc, corrIa, i.texto, x, n); aviso('Troca ajustada e salva.'); recarregar(); }} />}
         </div>
       )}
 
@@ -824,7 +824,7 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
         <div key={s.id} className="caixa-sugestao">
           <div className="pequeno forte"><Icone nome="ia" tam={14} /> A IA sugere mudar um fato (olhando as fotos):</div>
           {s.alteracoes?.length ? s.alteracoes.map((x, k) => (
-            <div key={k} className="troca"><span className="de">{x.de}</span><Icone nome="avancar" tam={16} /><span className="para">{x.para}</span>{x.motivo && <span className="suave mini">({x.motivo})</span>}</div>
+            <TrocaIa key={`${k}-${x.para}`} x={x} aoAjustar={async (n) => { await ajustarTrocaIa(rc, s, s.texto_corrigido, x, n); aviso('Sugestão aceita com o seu ajuste.'); recarregar(); }} />
           )) : (
             <div className="pilha-p" style={{ marginTop: 6 }}><div className="texto-antigo">{s.texto_original}</div><div className="forte" style={{ color: 'var(--ok)' }}>{s.texto_corrigido}</div></div>
           )}
@@ -861,17 +861,65 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
   );
 }
 
-function Diferencas({ c }: { c: Correcao }) {
+/** Troca (de → para) da IA com "Ajustar": o revisor corrige só esta troca, escrevendo como deve ficar. */
+function TrocaIa({ x, aoAjustar }: { x: AlteracaoIa; aoAjustar?: (novo: string) => Promise<void> }) {
+  const [editando, setEditando] = useState(false);
+  const [v, setV] = useState(x.para);
+  const [salvando, setSalvando] = useState(false);
+  const aviso = useAviso();
+  async function salvar() {
+    if (!aoAjustar) return;
+    if (v.trim() === x.para.trim()) { setEditando(false); return; }
+    setSalvando(true);
+    try {
+      await aoAjustar(v);
+      setEditando(false);
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setSalvando(false);
+    }
+  }
   return (
-    <div className="pilha-p" style={{ marginTop: 8 }}>
-      {c.alteracoes?.length ? c.alteracoes.map((x, k) => (
-        <div key={k} className={`troca pequeno${x.tipo === 'fato' ? ' troca-fato' : ''}`}>
-          {x.de ? <span className="de">{x.de}</span> : <span className="suave mini">acrescentou</span>}
-          <Icone nome="avancar" tam={14} /><span className="para">{x.para}</span>
+    <div className={`troca pequeno${x.tipo === 'fato' ? ' troca-fato' : ''}`}>
+      {x.de ? <span className="de">{x.de}</span> : <span className="suave mini">acrescentou</span>}
+      <Icone nome="avancar" tam={14} />
+      {editando ? (
+        <span className="linha cresce" style={{ gap: 6 }}>
+          <input autoFocus value={v} disabled={salvando} onChange={(e) => setV(e.target.value)} spellCheck lang="pt-BR" style={{ flex: 1, minWidth: 160 }}
+            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); salvar(); } if (e.key === 'Escape') { e.stopPropagation(); setEditando(false); setV(x.para); } }} />
+          <button className="btn btn-ok btn-p" disabled={salvando || !v.trim()} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar'}</button>
+          <button className="btn btn-p" disabled={salvando} onClick={() => { setEditando(false); setV(x.para); }}>Cancelar</button>
+        </span>
+      ) : (
+        <>
+          <span className="para">{x.para}</span>
           {x.motivo && <span className="suave mini">({x.motivo}{x.tipo === 'fato' ? ' · informação' : ''})</span>}
           {/* defeito que a IA viu só na foto e escreveu no texto: é o que o revisor precisa conferir (trava a liberação) */}
           {x.motivo === 'defeito na foto' && <span className="selo selo-laranja">conferir na foto</span>}
-        </div>
+          {aoAjustar && <button className="btn btn-fantasma btn-p" onClick={() => setEditando(true)} title="Corrigir só esta troca da IA">Ajustar</button>}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Corrige uma troca da IA: troca `x.para` por `novo` dentro do texto-base e grava como correção manual do revisor.
+ *  Antes, a correção da IA é aceita (ajustar = conferir), e o banco confere que o texto não mudou. */
+async function ajustarTrocaIa(rc: RevisaoCompleta, c: Correcao, base: string, x: AlteracaoIa, novo: string) {
+  if (!novo.trim()) throw new Error('Escreva como deve ficar.');
+  const pos = base.indexOf(x.para);
+  if (pos < 0) throw new Error('Não achei esse trecho no texto atual. Use "Corrigir texto" para ajustar à mão.');
+  const textoNovo = base.slice(0, pos) + novo.trim() + base.slice(pos + x.para.length);
+  if (c.situacao !== 'aceita') await dados.decidirCorrecao(c.id, 'aceita');
+  await dados.substituirTextos(rc.resumo.id, [{ item_id: c.item_id, ambiente: c.ambiente ?? '', item: c.item ?? '', texto_antes: base, texto_novo: textoNovo }]);
+}
+
+function Diferencas({ c, aoAjustar }: { c: Correcao; aoAjustar?: (x: AlteracaoIa, novo: string) => Promise<void> }) {
+  return (
+    <div className="pilha-p" style={{ marginTop: 8 }}>
+      {c.alteracoes?.length ? c.alteracoes.map((x, k) => (
+        <TrocaIa key={`${k}-${x.para}`} x={x} aoAjustar={aoAjustar ? (n) => aoAjustar(x, n) : undefined} />
       )) : null}
       <div className="rotulo-sec" style={{ margin: '4px 0 0' }}>Texto antes da IA</div>
       <div className="texto-antigo">{c.texto_original}</div>
