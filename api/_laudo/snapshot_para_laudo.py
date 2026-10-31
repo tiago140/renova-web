@@ -75,7 +75,9 @@ PRAZO_OBS = {"entrada": "corridos, a contar da posse do imóvel",
              "saida": "corridos, a contar da entrega do laudo",
              "revistoria": "corridos, a contar da entrega do laudo"}
 GARANTIAS = {"fianca": "Seguro fiança", "caucao": "Caução", "fiador": "Fiador",
-             "titulo": "Título de capitalização", "sem": "Sem garantia"}
+             "titulo": "Título de capitalização", "credaluga": "Credaluga",
+             "garantidora": "Garantidora",
+             "sem": "Sem garantia"}
 FAXINA_PADRAO = "Realizar faxina completa no ambiente e em todos os seus itens."
 
 

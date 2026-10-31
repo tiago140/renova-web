@@ -1,5 +1,5 @@
 // Garantia locatícia do contrato (portal_agenda.garantia / rv_locacoes.garantia): código no banco, rótulo na tela
-// e no laudo ("GARANTIA: Seguro fiança"). Códigos: fianca | caucao | fiador | titulo | sem.
+// e no laudo ("GARANTIA: Seguro fiança"). Códigos: fianca | caucao | fiador | titulo | credaluga | garantidora | sem.
 import { useState } from 'react';
 import { dados } from '../dados';
 import type { Garantia } from '../dados/tipos';
@@ -12,6 +12,8 @@ export const ROTULO_GARANTIA: Record<Garantia, string> = {
   caucao: 'Caução',
   fiador: 'Fiador',
   titulo: 'Título de capitalização',
+  credaluga: 'Credaluga',
+  garantidora: 'Garantidora',
   sem: 'Sem garantia',
 };
 
