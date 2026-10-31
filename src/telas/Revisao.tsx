@@ -61,6 +61,15 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
     return () => window.removeEventListener('keydown', tecla);
   }, [conta.gestor]);
 
+  // ?item=ID (link "Ver fotos" do texto corrido): abre na revisão já no item
+  const itemPedido = busca.get('item');
+  const rolou = useRef(false);
+  useEffect(() => {
+    if (!rc || !itemPedido || rolou.current || aba !== 'revisao') return;
+    rolou.current = true;
+    setTimeout(() => irPara(itemPedido), 500);
+  }, [rc, itemPedido, aba]);
+
   useOuvirRecarga(r.recarregar);
   // O que falta a IA revisar vem do banco (rv_ia_pendentes); sem ele (modo demonstração), das execuções lidas.
   const pendentes = useMemo(() => (!rc || !conta.gestor ? [] : rc.iaPendentes ? pendentesDoBanco(rc.iaPendentes) : pendentesIa(rc.laudo, rc.execucoes)), [rc, conta.gestor]);
@@ -184,7 +193,13 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
             <DocumentoTexto rc={rc} recarregar={r.recarregar}
               abrirBusca={(b) => setBuscaPainel((x) => ({ aba: b, foco: (x?.foco ?? 0) + 1 }))}
               rodapeItem={(i) => <IaNoTexto rc={rc} i={i} recarregar={r.recarregar}
-                verNaRevisao={() => { trocarAba('revisao'); setTimeout(() => irPara(i.id), 350); }} />} />
+                verNaRevisao={() => { trocarAba('revisao'); setTimeout(() => irPara(i.id), 350); }} ia={ia} />}
+              acoesBarra={rc.revisao.situacao === 'em_revisao' ? (
+                <button className="btn" disabled={ia.progresso.rodando || !pendentes.length} onClick={() => ia.rodar(pendentes)}
+                  title={pendentes.length ? 'A IA revisa e corrige os itens que ainda não passaram por ela' : 'Todos os itens já passaram pela IA (para refazer um, use "IA corrige este item")'}>
+                  <Icone nome="ia" />{ia.progresso.rodando ? `IA revisando… ${ia.progresso.feitos}/${ia.progresso.total}` : pendentes.length ? `IA corrige o que falta (${pendentes.length})` : 'IA: tudo revisado'}
+                </button>
+              ) : undefined} />
           </div>
         </BuscaCtx.Provider>
       ) : (
@@ -436,14 +451,14 @@ function Indice({ ambientes, achados }: { ambientes: AmbienteLaudo[]; achados: A
 
 /** Aba Texto corrido: o que a IA fez no item, compacto — correção (Aceitar/Desfazer/o que mudou), sugestões e apontamentos
  *  abertos (com "Ver na Revisão", onde estão as fotos e as decisões completas). */
-function IaNoTexto({ rc, i, recarregar, verNaRevisao }: { rc: RevisaoCompleta; i: ItemLaudo; recarregar: () => void; verNaRevisao: () => void }) {
+function IaNoTexto({ rc, i, recarregar, verNaRevisao, ia }: { rc: RevisaoCompleta; i: ItemLaudo; recarregar: () => void; verNaRevisao: () => void; ia: ReturnType<typeof useRevisaoIa> }) {
   const aviso = useAviso();
   const [verDif, setVerDif] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const corrIa = i.correcaoIa;
   const abertos = rc.achados.filter((x) => x.item_id === i.id && x.situacao === 'aberto');
   const refs = rc.refazer.filter((x) => x.item_id === i.id && x.situacao === 'pendente');
-  if (!corrIa && !abertos.length && !i.sugestoes.length && !refs.length) return null;
+  const semIa = !corrIa && !abertos.length && !i.sugestoes.length && !refs.length;
   async function acao(f: () => Promise<void>, ok: string) {
     setOcupado(true);
     try {
@@ -457,8 +472,24 @@ function IaNoTexto({ rc, i, recarregar, verNaRevisao }: { rc: RevisaoCompleta; i
     }
   }
   const conferir = corrIa?.situacao === 'aplicada' && corrIa.tipo === 'fato';
+  const travada = rc.revisao.situacao !== 'em_revisao';
   return (
     <div className="doc-ia">
+      {/* ver as fotos do item (outra página) e pedir à IA para corrigir só este item */}
+      <div className="doc-ia-linha doc-acoes-item">
+        <Link className="btn btn-fantasma btn-p" to={`/vistorias/${rc.resumo.id}?item=${i.id}`} target="_blank" rel="noopener"
+          title="Abre as fotos deste item, com o texto, em outra página (para conferir e corrigir)">
+          <Icone nome="foto" tam={14} />Ver fotos{i.fotos.length ? ` (${i.fotos.length})` : ''}
+        </Link>
+        {!travada && (
+          <button className="btn btn-fantasma btn-p" disabled={ia.progresso.rodando}
+            title="A IA revisa só este item de novo (olha as fotos, corrige o texto e aponta o que faltar)"
+            onClick={() => ia.rodar([i.id], true)}>
+            <Icone nome="ia" tam={14} />IA corrige este item
+          </button>
+        )}
+        {semIa && <span className="suave mini">Sem pendência da IA.</span>}
+      </div>
       {corrIa && (
         <div className={`doc-ia-linha${conferir ? ' doc-ia-fato' : ''}`}>
           <Icone nome="ia" tam={14} />

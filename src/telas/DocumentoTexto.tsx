@@ -12,8 +12,10 @@ import { useAviso } from '../ui/comum';
 import { mensagemErro, rotuloTipo } from '../util';
 import { TextoDestacado, type AbaBusca } from './LocalizarSubstituir';
 
-export function DocumentoTexto({ rc, recarregar, rodapeItem, abrirBusca }: {
+export function DocumentoTexto({ rc, recarregar, rodapeItem, abrirBusca, acoesBarra }: {
   rc: RevisaoCompleta; recarregar: () => void;
+  /** botões extras na barra (a IA) */
+  acoesBarra?: ReactNode;
   /** o que vai embaixo do texto de cada item (a IA: correção, apontamentos) */
   rodapeItem?: (i: ItemLaudo) => ReactNode;
   abrirBusca?: (aba: AbaBusca) => void;
@@ -88,6 +90,7 @@ export function DocumentoTexto({ rc, recarregar, rodapeItem, abrirBusca }: {
             <button className="btn" onClick={() => abrirBusca('portugues')} title="Erros de ortografia e concordância em todos os itens"><Icone nome="lapis" />Português</button>
           </>
         )}
+        {acoesBarra}
         {desfazer.length > 0 && (
           <button className="btn" disabled={gravando} onClick={desfazerUltima} title={`Desfazer: ${desfazer[desfazer.length - 1].item}`}>
             <Icone nome="desfazer" />Desfazer
