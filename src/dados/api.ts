@@ -3,7 +3,7 @@
 import type {
   AcessoImob, Agendamento, Ajustes, BloqueiosLiberacao, Rescisao, ResultadoBusca, Vaga, AgendamentoForm, Assinatura, ContestacaoCompleta, ContestacaoResumo, EventoLinha,
   Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Papel, Parte, PartesVistoria, PedidoImob, Perfil, Pessoa, RespostaSituacao,
-  RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia,
+  RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia, MedidoresDoLaudo,
   AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador, ModoAtribuicao, ResultadoAtribuicao, EquipeRegioes, LimiteRegiao, ResultadoTroca, TrocaTexto,
   SituacaoDataLaudo, AlteracaoDataLaudo } from './tipos';
 
@@ -101,6 +101,10 @@ export interface Dados {
   logDatasLaudo(): Promise<AlteracaoDataLaudo[]>;
   /** Garantia locatícia da vistoria (agenda; senão o contrato) — só a equipe Renova. */
   garantiaDaVistoria(vistoriaId: string): Promise<Garantia | null>;
+  /** Medidores em cima ou embaixo neste laudo — só a equipe Renova. */
+  medidoresDoLaudo(vistoriaId: string): Promise<MedidoresDoLaudo | null>;
+  /** Escolhe a posição neste laudo (null = voltar ao padrão da imobiliária); o PDF liberado sai de novo. */
+  alterarMedidores(vistoriaId: string, posicao: 'inicio' | 'fim' | null): Promise<{ mudou: boolean }>;
   /** Muda a garantia da vistoria (null = não informada); fica no registro e o PDF liberado sai de novo. */
   alterarGarantia(vistoriaId: string, garantia: Garantia | null): Promise<{ mudou: boolean }>;
 

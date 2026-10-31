@@ -138,10 +138,19 @@ def carregar(cli, alvo, jwt, finalidade, base_links=""):
                                        if isinstance(u, str) and "/l/" in u}
     d["links"] = {k: f"{base}/l/{t}" for k, t in tokens.items()} if base else (d.get("links") or {})
     d["revisao"] = d.get("revisao") or {}
+    medidores_do_laudo(d)
     d["nomes"] = d.get("nomes") or {}
     d["correcoes"] = d.get("correcoes") or []
     d["fotos"] = d.get("fotos") or []
     return d
+
+
+def medidores_do_laudo(d):
+    """Posição dos medidores escolhida NESTE laudo (rv_revisoes.medidores_posicao: inicio | fim) vale mais que o padrão
+    da imobiliária (personalização). Sem escolha própria, nada muda."""
+    pos = (d.get("revisao") or {}).get("medidores_posicao")
+    if pos in ("inicio", "fim"):
+        d["personalizacao"] = dict(d.get("personalizacao") or {}, medidores_posicao=pos)
 
 
 def versao_personalizacao(d):
@@ -166,7 +175,8 @@ def baixar_logo(cli, d):
 
 def hash_de(d):
     extra = {"links": d["links"], "imob": d["imobiliaria"], "agendamento": d.get("agendamento"),
-             "personalizacao": [(d.get("personalizacao") or {}).get("imob_id"), versao_personalizacao(d)],
+             "personalizacao": [(d.get("personalizacao") or {}).get("imob_id"), versao_personalizacao(d),
+                                (d.get("personalizacao") or {}).get("medidores_posicao")],
              "entrada": [d["entrada"]["codigo_rv"], len(d["entrada"]["correcoes"] or [])] if d["entrada"] else None}
     partes = conversor.hash_partes(d.get("partes"))
     if partes:   # partes do contrato (folha ASSINATURAS): mudou alguém, o PDF é gerado de novo

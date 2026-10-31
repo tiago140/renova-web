@@ -20,6 +20,7 @@ import { EquipeDaVistoria } from './EquipeVistoria';
 import { BuscaCtx, PainelBusca, TextoDestacado, type AbaBusca } from './LocalizarSubstituir';
 import { BotaoDataLaudo } from './DataLaudo';
 import { BotaoGarantia } from '../ui/Garantia';
+import { BotaoMedidores } from '../ui/Medidores';
 import { DocumentoTexto } from './DocumentoTexto';
 
 type Aba = 'revisao' | 'texto' | 'links' | 'contestacoes';
@@ -126,6 +127,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
             onClick={() => setLiberar(true)}><Icone nome="ok" />{ia.progresso.rodando ? 'IA revisando…' : 'Liberar'}</button>
         )}
         {conta.gestor && <BotaoGarantia vistoriaId={id} aoMudar={r.recarregar} />}
+        {conta.gestor && <BotaoMedidores vistoriaId={id} aoMudar={r.recarregar} />}
         {conta.gestor && liberada && <AcoesSituacao id={id} situacao={revisao.situacao} recarregar={r.recarregar} />}
         {/* só o administrador da imobiliária muda a data do laudo (registrado; o master vê em Ajustes) */}
         {!conta.gestor && conta.imob?.admin && liberada && <BotaoDataLaudo vistoriaId={id} aoMudar={r.recarregar} />}

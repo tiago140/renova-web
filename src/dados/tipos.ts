@@ -428,6 +428,7 @@ export interface Revisao {
   codigo_rv?: string | null;
   imob_id?: string | null;
   data_laudo?: string | null; // data do laudo mudada pelo administrador da imobiliária (null = automática)
+  medidores_posicao?: 'inicio' | 'fim' | null; // posição dos medidores escolhida neste laudo (null = padrão da imobiliária)
 }
 
 /** rv_ia_pendentes / painel-ia {acao:"pendentes"}. rodando: item_id ('' = revisão geral). */
@@ -753,4 +754,11 @@ export interface AlteracaoDataLaudo {
   codigo_rv: string | null;
   endereco: string | null;
   imobiliaria: string | null;
+}
+
+/** Posição dos medidores neste laudo (rv_medidores_do_laudo): a que vale, se foi escolhida no laudo e o padrão da imobiliária. */
+export interface MedidoresDoLaudo {
+  posicao: 'inicio' | 'fim';
+  propria: boolean;
+  padrao: 'inicio' | 'fim';
 }
