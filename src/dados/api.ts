@@ -99,6 +99,10 @@ export interface Dados {
   alterarDataLaudo(vistoriaId: string, data: string | null, motivo: string): Promise<{ mudou: boolean; futura?: boolean }>;
   /** Registro das alterações da data do laudo (só ADM master). */
   logDatasLaudo(): Promise<AlteracaoDataLaudo[]>;
+  /** Garantia locatícia da vistoria (agenda; senão o contrato) — só a equipe Renova. */
+  garantiaDaVistoria(vistoriaId: string): Promise<Garantia | null>;
+  /** Muda a garantia da vistoria (null = não informada); fica no registro e o PDF liberado sai de novo. */
+  alterarGarantia(vistoriaId: string, garantia: Garantia | null): Promise<{ mudou: boolean }>;
 
   // Rescisões (portal) → vistoria de saída
   rescisoes(escopo?: Escopo): Promise<Rescisao[]>;

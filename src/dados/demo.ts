@@ -5,7 +5,7 @@ import type { Publico } from './publico';
 import { ErroPublico } from './publico';
 import { bloqueiosLocais, pendentesIa } from './liberacao';
 import { montarLaudo } from './snapshot';
-import type { Ajustes, AlteracaoDataLaudo, SituacaoDataLaudo,
+import type { Ajustes, AlteracaoDataLaudo, Garantia, SituacaoDataLaudo,
   AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador,
   AcessoImob, AchadoIa, Agendamento, Apontamento, Assinatura, ContestacaoResumo, Correcao, DadosPublicos, EventoLinha,
   ExecucaoIa, Imobiliaria, Imovel, SituacaoRevisao, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, Vaga, VistoriaResumo,
@@ -378,6 +378,7 @@ function perfilDemo(): Perfil {
 // ---------- Dados (painel interno) ----------
 /** Data do laudo alterada (demonstração, em memória). */
 const datasLaudoDemo = new Map<string, string>();
+const garantiasDemo = new Map<string, Garantia | null>();
 const logDatasDemo: AlteracaoDataLaudo[] = [
   { id: 'dl2', vistoria_id: vid(6), em: new Date(Date.now() - 2 * 86400000).toISOString(), por: 'admin@imobiliaria-exemplo.com', por_nome: 'Admin Exemplo',
     data_anterior: null, data_nova: somarDias(hojeIso(), 15), data_automatica: somarDias(hojeIso(), -390), data_vistoria: somarDias(hojeIso(), -400), futura: true,
@@ -536,6 +537,14 @@ export const dadosDemo: Dados = {
     return { mudou: true, futura };
   },
   async logDatasLaudo() { await espera(60); return logDatasDemo; },
+  async garantiaDaVistoria(vistoriaId) { await espera(60); return garantiasDemo.has(vistoriaId) ? garantiasDemo.get(vistoriaId) ?? null : 'fianca'; },
+  async alterarGarantia(vistoriaId, garantia) {
+    await espera(120);
+    const antes = garantiasDemo.has(vistoriaId) ? garantiasDemo.get(vistoriaId) ?? null : 'fianca';
+    if (antes === garantia) return { mudou: false };
+    garantiasDemo.set(vistoriaId, garantia);
+    return { mudou: true };
+  },
   async rescisoes(escopo) {
     await espera();
     return rescisoes
