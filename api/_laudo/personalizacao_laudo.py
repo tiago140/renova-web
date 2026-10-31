@@ -195,6 +195,8 @@ def validar(d):
         erros.append(f"Rodapé: no máximo {LIMITES['rodape']} caracteres.")
     if d.get("mostrar_sugestao_reparos") not in (None, True, False):
         erros.append("Mostrar sugestão de reparos: use sim ou não.")
+    if d.get("medidores_posicao") not in (None, "inicio", "fim"):
+        erros.append("Medidores: escolha no início ou no fim do laudo.")
     return erros
 
 
@@ -205,7 +207,7 @@ def padrao(imob_nome=""):
     return {"versao": 0, "personalizada": False, "imob_id": None, "nome_exibicao": imob_nome or "",
             "logo_path": None, "logo": None, "cor_primaria": COR_PRIMARIA_PADRAO, "cor_destaque": COR_DESTAQUE_PADRAO,
             "consideracoes_iniciais": dict(INICIAIS_PADRAO), "consideracoes_finais": dict(FINAIS_PADRAO),
-            "mostrar_sugestao_reparos": True, "rodape": ""}
+            "mostrar_sugestao_reparos": True, "medidores_posicao": "fim", "rodape": ""}
 
 
 def mesclar(dados=None, imob_nome=""):
@@ -236,6 +238,8 @@ def mesclar(dados=None, imob_nome=""):
                     p[campo][tipo] = v[tipo][:LIMITES["texto"]]
     if d.get("mostrar_sugestao_reparos") is False:
         p["mostrar_sugestao_reparos"] = False
+    if d.get("medidores_posicao") == "inicio":   # padrão "fim" (como era); valor desconhecido vira o padrão
+        p["medidores_posicao"] = "inicio"
     p["rodape"] = str(d.get("rodape") or "").strip()[:LIMITES["rodape"]]
     return p
 
@@ -299,5 +303,6 @@ def resumo(pers):
     p = pers or padrao()
     return {"versao": p["versao"], "personalizada": p["personalizada"], "nome_exibicao": p["nome_exibicao"],
             "cor_primaria": p["cor_primaria"], "cor_destaque": p["cor_destaque"], "rodape": p["rodape"],
-            "mostrar_sugestao_reparos": p["mostrar_sugestao_reparos"], "logo_path": p.get("logo_path"),
+            "mostrar_sugestao_reparos": p["mostrar_sugestao_reparos"], "medidores_posicao": p["medidores_posicao"],
+            "logo_path": p.get("logo_path"),
             "logo_url": p.get("logo_url")}

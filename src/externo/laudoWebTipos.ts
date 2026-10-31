@@ -135,6 +135,8 @@ export interface LaudoWebDados {
   medidores: MedidorWeb[];
   medidores_fotos: FotoWeb[];
   medidores_saida?: boolean;
+  /** onde a seção Medidores aparece (personalização da imobiliária; padrão: no fim) */
+  medidores_posicao?: 'inicio' | 'fim';
   chaves: (SeloWeb & { fotos: FotoWeb[] }) | null;
   glossario?: Par[];
   texto_legal?: string;

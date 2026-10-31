@@ -72,6 +72,13 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
   } as CSSProperties;
   const titulo = tituloExibicao(laudo.titulo, laudo.tipo_rotulo);
   const finaisLegal = laudo.texto_legal_html ?? (laudo.texto_legal ? escaparHtml(laudo.texto_legal) : '');
+  const blocoMedidores = laudo.medidores.length > 0 && (
+    <>
+      <TituloSecao>Medidores</TituloSecao>
+      <Medidores laudo={laudo} />
+      {laudo.medidores_fotos.length > 0 && <GradeMini fotos={laudo.medidores_fotos} abrir={abrir} />}
+    </>
+  );
   return (
     <article className="lw" style={vars} aria-label={`${titulo} ${laudo.codigo}`}>
       {comLogo ? (
@@ -115,6 +122,8 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
           </>
         )}
 
+        {/* Medidores no começo ou no fim: escolha da imobiliária na Personalização do laudo (padrão: no fim) */}
+        {laudo.medidores_posicao === 'inicio' && blocoMedidores}
         {/* sem a linha antes do 1º ambiente (Tiago, 30/10/2026) */}
         <TituloSecao semFilete>Ambientes</TituloSecao>
         {laudo.ambientes.map((a) => (saida ? <AmbienteSaida key={a.id ?? a.numero} a={a} laudo={laudo} abrir={abrir} /> : <AmbienteLaudo key={a.id ?? a.numero} a={a} laudo={laudo} abrir={abrir} />))}
@@ -122,13 +131,7 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
         {saida && laudo.conclusao && <div style={{ marginTop: 12 }}><LinhaSelo s={laudo.conclusao} /></div>}
         {!saida && laudo.mostrar_reparos !== false && <Reparos laudo={laudo} />}
 
-        {laudo.medidores.length > 0 && (
-          <>
-            <TituloSecao>Medidores</TituloSecao>
-            <Medidores laudo={laudo} />
-            {laudo.medidores_fotos.length > 0 && <GradeMini fotos={laudo.medidores_fotos} abrir={abrir} />}
-          </>
-        )}
+        {laudo.medidores_posicao !== 'inicio' && blocoMedidores}
         {laudo.chaves && (
           <>
             <TituloSecao>Chaves</TituloSecao>

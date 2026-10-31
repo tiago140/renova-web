@@ -1247,7 +1247,36 @@ def _web_laudo(web, laudo, L, dias, pers):
     web["cuidados"] = [list(x) for x in (L.CUIDADOS_PADRAO if cuidados is None else cuidados)]
     web["aviso_telas"] = (laudo.get("aviso_telas") or L.TELAS_PADRAO) if any(
         r.lower().startswith("tela") for r, _ in web["cuidados"]) else ""
-    seq, seq_por_id, amb_web = 0, {}, []
+    # Medidores: no começo (antes dos ambientes; a numeração das fotos começa por eles) ou no fim, conforme a
+    # personalização da imobiliária (medidores_posicao; padrão "fim").
+    def medidores_web(seq):
+        meds = []
+        for m in laudo.get("medidores") or []:
+            d = {"tipo": m.get("tipo", ""), "nao_possui": L._nao_possui(m)}
+            if not d["nao_possui"]:
+                lig = m.get("ligado")
+                masc = L._sem_acento(d["tipo"]).startswith("gas")
+                d["situacao"] = ("NÃO INFORMADO" if lig is None else ("LIGADO" if masc else "LIGADA") if lig
+                                 else ("DESLIGADO" if masc else "DESLIGADA"))
+                d["ligado"] = lig
+                d["numero"] = m.get("numero") or "NÃO INFORMADO"
+                d["leitura"] = m.get("leitura") or "NÃO INFORMADA"
+            meds.append(d)
+        mini = []
+        for m in laudo.get("medidores") or []:
+            fs = [x for x in (m.get("fotos") or [])]
+            if L._nao_possui(m) and not fs:
+                continue
+            cart, seq = _mini_web(fs, seq, str(m.get("tipo", "")).upper(), 2)
+            mini += cart
+        return meds, mini, seq
+
+    med_inicio = pers.get("medidores_posicao") == "inicio"
+    web["medidores_posicao"] = "inicio" if med_inicio else "fim"
+    seq_ini = 0
+    if med_inicio:
+        web["medidores"], web["medidores_fotos"], seq_ini = medidores_web(0)
+    seq, seq_por_id, amb_web = seq_ini, {}, []
     n_video = 0   # mesma numeração "VÍDEO n" do PDF (laudo_pdf._gerar_laudo)
     for a in ambientes:
         grupo = L._agrupar(a.get("fotos", []))
@@ -1289,28 +1318,9 @@ def _web_laudo(web, laudo, L, dias, pers):
                              else "nenhum defeito")
     if not pers["mostrar_sugestao_reparos"]:   # a imobiliária ocultou a seção: nem os dados vão à página
         web["reparos"], web["reparos_resumo"] = [], ""
-    # medidores e chaves (numeração continua depois das fotos dos ambientes)
-    meds = []
-    for m in laudo.get("medidores") or []:
-        d = {"tipo": m.get("tipo", ""), "nao_possui": L._nao_possui(m)}
-        if not d["nao_possui"]:
-            lig = m.get("ligado")
-            masc = L._sem_acento(d["tipo"]).startswith("gas")
-            d["situacao"] = ("NÃO INFORMADO" if lig is None else ("LIGADO" if masc else "LIGADA") if lig
-                             else ("DESLIGADO" if masc else "DESLIGADA"))
-            d["ligado"] = lig
-            d["numero"] = m.get("numero") or "NÃO INFORMADO"
-            d["leitura"] = m.get("leitura") or "NÃO INFORMADA"
-        meds.append(d)
-    web["medidores"] = meds
-    mini = []
-    for m in laudo.get("medidores") or []:
-        fs = [x for x in (m.get("fotos") or [])]
-        if L._nao_possui(m) and not fs:
-            continue
-        cart, seq = _mini_web(fs, seq, str(m.get("tipo", "")).upper(), 2)
-        mini += cart
-    web["medidores_fotos"] = mini
+    # medidores e chaves (a numeração continua depois das fotos dos ambientes, ou dos medidores se vierem antes)
+    if not med_inicio:
+        web["medidores"], web["medidores_fotos"], seq = medidores_web(seq)
     ch = laudo.get("chaves")
     # mesmo texto do PDF (L.linha_chaves); aqui os campos ainda vêm crus: escapa antes
     ch_esc = (dict(ch, descricao=escape(ch.get("descricao") or ""), motivo=escape(ch.get("motivo") or ""),
@@ -1358,7 +1368,43 @@ def _web_saida(web, laudo, L, dias, pers):
     n_fotos_apont = 0
     web["rotulo_anterior"] = rot_ant
     _textos_web(web, laudo, L, dias, pers, laudo.get("prazo_obs") or "")
-    seq, amb_web = 0, []
+    # Medidores (entrada × saída): no começo (antes dos ambientes) ou no fim, conforme a personalização da imobiliária.
+    def medidores_web(seq):
+        meds, mini = [], []
+        for m, fs in zip(medidores, fotos_med):
+            d = {"tipo": m.get("tipo", ""), "nao_possui": L._nao_possui(m)}
+            if not d["nao_possui"]:
+                lig = m.get("ligado")
+                masc = L._sem_acento(d["tipo"]).startswith("gas")
+                d["situacao"] = ("NÃO INFORMADO" if lig is None else ("LIGADO" if masc else "LIGADA") if lig
+                                 else ("DESLIGADO" if masc else "DESLIGADA"))
+                d["ligado"] = lig
+                d["numero"] = m.get("numero") or "NÃO INFORMADO"
+                d["leitura_entrada"] = m.get("leitura_entrada") or "NÃO INFORMADA"
+                d["leitura_saida"] = m.get("leitura_saida") or m.get("leitura") or "NÃO INFORMADA"
+                d["consumo"] = S.consumo(m) or "—"
+            meds.append(d)
+            if d["nao_possui"] and not fs:
+                continue
+            nome = str(m.get("tipo", "")).upper()
+            alvo = max(2, len(fs))
+            for i in range(alvo):
+                f = fs[i] if i < len(fs) else None
+                if f is None:
+                    mini.append({"falta": True, "legenda": f"{nome} · {i + 1}/{alvo}"})
+                else:
+                    seq += 1
+                    x = _foto_web(f, seq)
+                    x["legenda"] = f"{nome} · SAÍDA {i + 1}/{alvo}"
+                    mini.append(x)
+        return meds, mini, seq
+
+    med_inicio = pers.get("medidores_posicao") == "inicio"
+    web["medidores_posicao"] = "inicio" if med_inicio else "fim"
+    seq_ini = 0
+    if med_inicio:
+        web["medidores"], web["medidores_fotos"], seq_ini = medidores_web(0)
+    seq, amb_web = seq_ini, []
     n_video = 0   # mesma numeração "VÍDEO n" do PDF (saida_pdf._gerar_saida)
     for amb in ambientes:
         lista = S.apontamentos(amb)
@@ -1443,35 +1489,8 @@ def _web_saida(web, laudo, L, dias, pers):
         web["conclusao"] = {"selo": "CONFORME A ENTRADA", "cor": "#2F9E44", "texto_html": frase}
 
     # medidores (entrada × saída) e chaves
-    meds, mini = [], []
-    for m, fs in zip(medidores, fotos_med):
-        d = {"tipo": m.get("tipo", ""), "nao_possui": L._nao_possui(m)}
-        if not d["nao_possui"]:
-            lig = m.get("ligado")
-            masc = L._sem_acento(d["tipo"]).startswith("gas")
-            d["situacao"] = ("NÃO INFORMADO" if lig is None else ("LIGADO" if masc else "LIGADA") if lig
-                             else ("DESLIGADO" if masc else "DESLIGADA"))
-            d["ligado"] = lig
-            d["numero"] = m.get("numero") or "NÃO INFORMADO"
-            d["leitura_entrada"] = m.get("leitura_entrada") or "NÃO INFORMADA"
-            d["leitura_saida"] = m.get("leitura_saida") or m.get("leitura") or "NÃO INFORMADA"
-            d["consumo"] = S.consumo(m) or "—"
-        meds.append(d)
-        if d["nao_possui"] and not fs:
-            continue
-        nome = str(m.get("tipo", "")).upper()
-        alvo = max(2, len(fs))
-        for i in range(alvo):
-            f = fs[i] if i < len(fs) else None
-            if f is None:
-                mini.append({"falta": True, "legenda": f"{nome} · {i + 1}/{alvo}"})
-            else:
-                seq += 1
-                x = _foto_web(f, seq)
-                x["legenda"] = f"{nome} · SAÍDA {i + 1}/{alvo}"
-                mini.append(x)
-    web["medidores"] = meds
-    web["medidores_fotos"] = mini
+    if not med_inicio:
+        web["medidores"], web["medidores_fotos"], seq = medidores_web(seq)
     web["medidores_saida"] = True
     if ch is False:
         web["chaves"] = None

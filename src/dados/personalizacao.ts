@@ -70,12 +70,16 @@ export interface Personalizacao {
   consideracoes_iniciais: Record<TipoLaudo, string>;
   consideracoes_finais: Record<TipoLaudo, string>;
   mostrar_sugestao_reparos: boolean;
+  /** Onde a seção Medidores sai no laudo (PDF e web): antes dos ambientes ou no fim (padrão). */
+  medidores_posicao: PosicaoMedidores;
   rodape: string;
   atualizado_em: string | null;
   atualizado_por: string | null;
 }
 
 /** O que a tela grava (substitui a personalização inteira; null/'' = padrão). */
+export type PosicaoMedidores = 'inicio' | 'fim';
+
 export interface DadosPersonalizacao {
   nome_exibicao: string | null;
   logo_path: string | null;
@@ -84,6 +88,7 @@ export interface DadosPersonalizacao {
   consideracoes_iniciais: Partial<Record<TipoLaudo, string | null>>;
   consideracoes_finais: Partial<Record<TipoLaudo, string | null>>;
   mostrar_sugestao_reparos: boolean;
+  medidores_posicao: PosicaoMedidores;
   rodape: string | null;
 }
 
@@ -92,7 +97,7 @@ export function padraoPersonalizacao(imobId: string, nome = ''): Personalizacao 
     imob_id: imobId, nome_cadastro: nome, versao: 0, personalizada: false, nome_exibicao: nome, nome_exibicao_proprio: null,
     logo_path: null, logo_url: null, cor_primaria: COR_PRIMARIA_PADRAO, cor_destaque: COR_DESTAQUE_PADRAO,
     consideracoes_iniciais: { ...INICIAIS_PADRAO }, consideracoes_finais: { ...FINAIS_PADRAO },
-    mostrar_sugestao_reparos: true, rodape: '', atualizado_em: null, atualizado_por: null,
+    mostrar_sugestao_reparos: true, medidores_posicao: 'fim', rodape: '', atualizado_em: null, atualizado_por: null,
   };
 }
 
@@ -170,6 +175,7 @@ export function paraGravar(p: Personalizacao): DadosPersonalizacao {
     consideracoes_iniciais: textos(p.consideracoes_iniciais, INICIAIS_PADRAO),
     consideracoes_finais: textos(p.consideracoes_finais, FINAIS_PADRAO),
     mostrar_sugestao_reparos: p.mostrar_sugestao_reparos,
+    medidores_posicao: p.medidores_posicao === 'inicio' ? 'inicio' : 'fim',
     rodape: p.rodape.trim() || null,
   };
 }
@@ -214,6 +220,7 @@ export function aplicarPersonalizacao(laudo: LaudoWebDados, p: Personalizacao): 
     logo_path: p.logo_path, logo_url: p.logo_url ?? null,
   };
   l.mostrar_reparos = p.mostrar_sugestao_reparos;
+  l.medidores_posicao = p.medidores_posicao;
   if (!p.mostrar_sugestao_reparos) {
     l.reparos = [];
     l.reparos_resumo = '';
@@ -286,6 +293,7 @@ export function personalizacaoDemo(imobId = 'imob-demo', nome = 'Imobiliária Ex
       saida: 'Agende a revistoria com a {imobiliaria} assim que os reparos estiverem concluídos.',
     },
     mostrar_sugestao_reparos: false,
+    medidores_posicao: 'fim',
     rodape: 'Horizonte Imóveis Exemplo · (15) 0000-0000 · contato@horizonte.exemplo',
     atualizado_em: '2026-10-20T13:00:00Z', atualizado_por: 'gestor@renova.exemplo',
   };
@@ -304,7 +312,7 @@ function salvarDemo(imobId: string, nome: string, dados: DadosPersonalizacao): P
     cor_primaria: dados.cor_primaria || COR_PRIMARIA_PADRAO, cor_destaque: dados.cor_destaque || COR_DESTAQUE_PADRAO,
     consideracoes_iniciais: { ...INICIAIS_PADRAO, ...Object.fromEntries(Object.entries(dados.consideracoes_iniciais).filter(([, v]) => v != null)) },
     consideracoes_finais: { ...FINAIS_PADRAO, ...Object.fromEntries(Object.entries(dados.consideracoes_finais).filter(([, v]) => v != null)) },
-    mostrar_sugestao_reparos: dados.mostrar_sugestao_reparos, rodape: dados.rodape ?? '',
+    mostrar_sugestao_reparos: dados.mostrar_sugestao_reparos, medidores_posicao: dados.medidores_posicao, rodape: dados.rodape ?? '',
     atualizado_em: new Date().toISOString(), atualizado_por: 'demonstracao@renova.exemplo',
   };
   demo.set(imobId, novo);

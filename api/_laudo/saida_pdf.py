@@ -690,9 +690,43 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
         story += [TituloSecao("Considerações iniciais"), Spacer(1, 1.5 * mm)]
         story += [Paragraph(h, estilo_corrido) for h in pars]
 
+    # Medidores (entrada × saída): posição por imobiliária (personalização "medidores_posicao"): no começo, antes dos
+    # ambientes (a numeração "#0001" das fotos começa por eles), ou no fim (padrão).
+    def bloco_medidores(seq_ini):
+        seq_m = seq_ini
+        if not medidores:
+            return [], seq_m
+        cartoes = []
+        for m, fs in zip(medidores, fotos_med):
+            if _nao_possui(m) and not fs:
+                continue
+            nome = str(m.get("tipo", "")).upper()
+            alvo = max(2, len(fs))
+            for i in range(alvo):
+                f = fs[i] if i < len(fs) else None
+                if not fotos_no_pdf:
+                    continue
+                if f is not None:
+                    seq_m += 1
+                    cartoes.append((f, seq_m, chaves_mini[id(f)], f"{nome} · SAÍDA {i + 1}/{alvo}"))
+                else:
+                    cartoes.append((None, 0, None, f"{nome} · {i + 1}/{alvo}"))
+        bloco = [TituloSecao("Medidores"), Spacer(1, 2.5 * mm), tabela_medidores(medidores)]
+        grade = [FotosMini(cartoes[i:i + FotosMini.COLUNAS], prontas_mini)
+                 for i in range(0, len(cartoes), FotosMini.COLUNAS)]
+        if grade:
+            bloco += [Spacer(1, 2 * mm)] + grade
+        return [KeepTogether(bloco), Spacer(1, 5 * mm)], seq_m
+
+    med_no_inicio = pers.get("medidores_posicao") == "inicio"
+    seq_inicial = 0
+    if med_no_inicio:
+        parte, seq_inicial = bloco_medidores(0)
+        story += parte
+
     # ambientes: só os apontamentos
     story += [Spacer(1, 5 * mm), CondPageBreak(95 * mm), TituloSecao("Ambientes", filete=False), Spacer(1, 3 * mm)]
-    seq = 0
+    seq = seq_inicial
     n_video = 0   # "VÍDEO 1"… na ordem dos apontamentos (a web numera igual: snapshot_para_laudo._web_saida)
     for amb, lista in blocos:
         n_alt = sum(1 for it, _ in lista if not it.get("faxina"))
@@ -757,30 +791,11 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
         linha_fim = LinhaSelo("CONFORME A ENTRADA", VERDE, frase)
     story += [linha_fim, Spacer(1, 7 * mm)]
 
-    # medidores (entrada × saída) e chaves
+    # medidores (entrada × saída): no fim (padrão) ou no começo, conforme a imobiliária
     seq_mini = seq
-    if medidores:
-        cartoes = []
-        for m, fs in zip(medidores, fotos_med):
-            if _nao_possui(m) and not fs:
-                continue
-            nome = str(m.get("tipo", "")).upper()
-            alvo = max(2, len(fs))
-            for i in range(alvo):
-                f = fs[i] if i < len(fs) else None
-                if not fotos_no_pdf:
-                    continue
-                if f is not None:
-                    seq_mini += 1
-                    cartoes.append((f, seq_mini, chaves_mini[id(f)], f"{nome} · SAÍDA {i + 1}/{alvo}"))
-                else:
-                    cartoes.append((None, 0, None, f"{nome} · {i + 1}/{alvo}"))
-        bloco = [TituloSecao("Medidores"), Spacer(1, 2.5 * mm), tabela_medidores(medidores)]
-        grade = [FotosMini(cartoes[i:i + FotosMini.COLUNAS], prontas_mini)
-                 for i in range(0, len(cartoes), FotosMini.COLUNAS)]
-        if grade:
-            bloco += [Spacer(1, 2 * mm)] + grade
-        story += [KeepTogether(bloco), Spacer(1, 5 * mm)]
+    if not med_no_inicio:
+        parte, seq_mini = bloco_medidores(seq)
+        story += parte
     cartoes_chv = []
     if fotos_no_pdf:
         for i, f in enumerate(fotos_chv):

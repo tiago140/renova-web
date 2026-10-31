@@ -136,6 +136,14 @@ export default function PersonalizacaoLaudo({ imobId, nomeImob = '', somenteLeit
             <span />
           </label>
         </div>
+        <div className="campo">
+          <span>Onde ficam os medidores no laudo</span>
+          <div className="opcoes" role="group" aria-label="Posição dos medidores no laudo">
+            <button type="button" className="opcao" aria-pressed={p.medidores_posicao === 'inicio'} onClick={() => mudar({ medidores_posicao: 'inicio' })}>No começo, antes dos ambientes</button>
+            <button type="button" className="opcao" aria-pressed={p.medidores_posicao !== 'inicio'} onClick={() => mudar({ medidores_posicao: 'fim' })}>No fim, depois dos ambientes</button>
+          </div>
+          <span className="ajuda">Energia, água e gás, com a leitura e as fotos. Vale para o PDF e a versão web de todos os tipos de vistoria; a numeração das fotos começa pelos medidores quando ficam no começo.</span>
+        </div>
         <label className="campo">
           <span>Linha de contato no rodapé (opcional) <Contador n={p.rodape.length} max={LIMITES.rodape} /></span>
           <input value={p.rodape} maxLength={LIMITES.rodape + 10} placeholder="Ex.: Imobiliária · (15) 0000-0000 · contato@imobiliaria.com.br" onChange={(e) => mudar({ rodape: e.target.value })} />

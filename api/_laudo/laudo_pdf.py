@@ -2598,10 +2598,41 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
     story += cartao_fotos(laudo.get("link_externo"), n_midias, texto)
     story += _consideracoes_iniciais(laudo, dias, txt)
 
+    # Medidores: tabela + 2 fotos de cada. Posição por imobiliária (personalização "medidores_posicao"): no começo
+    # (antes dos ambientes — a numeração das fotos "#0001" começa por eles) ou no fim (padrão, depois dos ambientes).
+    def bloco_medidores(seq_ini):
+        seq_m = seq_ini
+        if not medidores:
+            return [], seq_m
+        cartoes = []
+        for m, fs in zip(medidores, fotos_med):
+            if _nao_possui(m) and not fs:
+                continue
+            nome = str(m.get("tipo", "")).upper()
+            alvo = max(2, len(fs))   # 2 fotos obrigatórias; faltando, quadro "FOTO NÃO ENVIADA"
+            for i in range(alvo):
+                f = fs[i] if i < len(fs) else None
+                if f is not None and fotos_no_pdf:
+                    seq_m += 1
+                    cartoes.append((f, seq_m, chaves_mini[id(f)], f"{nome} · {i + 1}/{alvo}"))
+                elif fotos_no_pdf:
+                    cartoes.append((None, 0, None, f"{nome} · {i + 1}/{alvo}"))
+        bloco = [TituloSecao("Medidores"), Spacer(1, 2.5 * mm), _medidores(medidores)]
+        grade = _grade_mini(cartoes, prontas_mini)
+        if grade:
+            bloco += [Spacer(1, 2 * mm)] + grade
+        return [KeepTogether(bloco), Spacer(1, 5 * mm)], seq_m
+
+    med_no_inicio = pers.get("medidores_posicao") == "inicio"
+    seq_inicial = 0
+    if med_no_inicio:
+        parte, seq_inicial = bloco_medidores(0)
+        story += parte
+
     # ambientes (descritivo + fotos)
     # sem a linha antes do 1º ambiente (Tiago, 30/10/2026): a barra do ambiente já separa
     story += [Spacer(1, 5 * mm), CondPageBreak(60 * mm), TituloSecao("Ambientes", filete=False), Spacer(1, 3 * mm)]
-    seq = 0
+    seq = seq_inicial
     seq_por_id = {}   # id(Foto) -> nº "#0001" no PDF (fotos agrupadas apontam para a representante)
     n_video = 0       # "VÍDEO 1", "VÍDEO 2"… no laudo todo (a web numera igual: snapshot_para_laudo._web_laudo)
     for amb, grupo, vids in zip(ambientes, grupos, videos):
@@ -2667,27 +2698,11 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
         story += corpo_rep[1:]
         story.append(Spacer(1, 7 * mm))
 
-    # medidores (tabela + 2 fotos por medidor) e chaves
+    # medidores (tabela + 2 fotos por medidor): no fim (padrão) ou no começo, conforme a imobiliária
     seq_mini = seq
-    if medidores:
-        cartoes = []
-        for m, fs in zip(medidores, fotos_med):
-            if _nao_possui(m) and not fs:
-                continue
-            nome = str(m.get("tipo", "")).upper()
-            alvo = max(2, len(fs))   # 2 fotos obrigatórias; faltando, quadro "FOTO NÃO ENVIADA"
-            for i in range(alvo):
-                f = fs[i] if i < len(fs) else None
-                if f is not None and fotos_no_pdf:
-                    seq_mini += 1
-                    cartoes.append((f, seq_mini, chaves_mini[id(f)], f"{nome} · {i + 1}/{alvo}"))
-                elif fotos_no_pdf:
-                    cartoes.append((None, 0, None, f"{nome} · {i + 1}/{alvo}"))
-        bloco = [TituloSecao("Medidores"), Spacer(1, 2.5 * mm), _medidores(medidores)]
-        grade = _grade_mini(cartoes, prontas_mini)
-        if grade:
-            bloco += [Spacer(1, 2 * mm)] + grade
-        story += [KeepTogether(bloco), Spacer(1, 5 * mm)]
+    if not med_no_inicio:
+        parte, seq_mini = bloco_medidores(seq)
+        story += parte
     cartoes_chv = []
     if fotos_no_pdf:
         for i, f in enumerate(fotos_chv):
