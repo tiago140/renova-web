@@ -1105,10 +1105,11 @@ class CartaoDestaque(Flowable):
 
     PAD = 5 * mm
     FAIXA = 1.5 * mm      # filete azul à esquerda
-    ROT = 4.2 * mm        # espaço do rótulo acima do valor
-    SEP = 4 * mm          # entre faixas (com linha fina no meio)
+    ROT = 3.9 * mm        # espaço do rótulo acima do valor
+    SEP = 3.2 * mm        # entre faixas (com linha fina no meio)
+    JUNTA = 1.8 * mm      # entre duas faixas de dados do mesmo grupo (sem linha no meio)
     COL_COD = 52 * mm
-    ALT_BASE = 18 * mm    # faixa do prazo + números
+    ALT_BASE = 16 * mm    # faixa do prazo + números
     LARG_PRAZO = 62 * mm
     ALT_FAX = 6 * mm      # faixa do "faxinado"
     ALT_FORA = 3.6 * mm   # linha discreta "Concluída a X do endereço"
@@ -1131,9 +1132,14 @@ class CartaoDestaque(Flowable):
         self.lc = (self.larg - 2 * 4 * mm) / 3
         # faixas de 3 colunas: (rótulo, parágrafo)
         self.linhas = []
-        for linha in d["linhas"]:
+        self.junta = set(d.get("linhas_juntas") or [])
+        self.lcs = []
+        for k, linha in enumerate(d["linhas"]):
             cel = [(r, Paragraph(v or "—", est)) for r, v, est in linha]
-            self.linhas.append((cel, self.ROT + max(p.wrap(self.lc, 999)[1] for _, p in cel)))
+            # duas partes na faixa (locadores e locatários): meia largura cada, em vez de 1/3 com a 3ª coluna vazia
+            lc = {1: self.larg, 2: (self.larg - 4 * mm) / 2}.get(len(cel), self.lc)   # faixa com 1 item: largura toda
+            self.lcs.append(lc)
+            self.linhas.append((cel, self.ROT + max(p.wrap(lc, 999)[1] for _, p in cel)))
         self.extras = []
         for r, v in d["extras"]:
             p = Paragraph(v or "—", estilo_extra)
@@ -1142,7 +1148,7 @@ class CartaoDestaque(Flowable):
                     for i in range(0, len(self.extras), 3)]
         self.base = bool(d.get("numeros"))   # faixa prazo + números (o parecer não usa)
         self.altura = (2 * P + self.h1 + (self.h0 + self.SEP if self.imob else 0)
-                       + sum(self.SEP + h for _, h in self.linhas)
+                       + sum((self.JUNTA if k in self.junta else self.SEP) + h for k, (_, h) in enumerate(self.linhas))
                        + (self.SEP + self.ALT_BASE if self.base else 0)
                        + (self.SEP * 0.8 + self.ALT_FAX if d["faxinado"] is not None else 0)
                        + sum(self.SEP * 0.8 + h for h in self.h4s)
@@ -1194,14 +1200,18 @@ class CartaoDestaque(Flowable):
             self.p_end.drawOn(c, x0, y - self.h1)
             y -= self.h1
         # 2) faixas de 3 colunas (vistoria, vistoriador, solicitante; laudo, impressão, metragem)
-        for cel, h_linha in self.linhas:
-            y -= self.SEP / 2
-            self._divisor(y)
-            y -= self.SEP / 2
+        for k, (cel, h_linha) in enumerate(self.linhas):
+            if k in self.junta:
+                y -= self.JUNTA
+            else:
+                y -= self.SEP / 2
+                self._divisor(y)
+                y -= self.SEP / 2
+            lc = self.lcs[k]
             for i, (r, p) in enumerate(cel):
-                x = x0 + i * (self.lc + 4 * mm)
+                x = x0 + i * (lc + 4 * mm)
                 _rotulo(c, x, y - 2.6 * mm, r)
-                _, h = p.wrap(self.lc, 999)
+                _, h = p.wrap(lc, 999)
                 p.drawOn(c, x, y - self.ROT - h)
             y -= h_linha
         if self.base:
@@ -1337,8 +1347,14 @@ def _destaques(laudo, n_amb, n_itens, n_midias, pers=None):
             linhas.append([("Garantia", garantia, estilo_destaque)])
     # partes do contrato na 1ª faixa (Locador, Locatário, Fiador…), como no padrão antigo do Tiago (30/10/2026)
     partes = [(r, v, estilo_destaque) for r, v in laudo.get("partes_cabecalho") or []]
-    linhas = [partes[i:i + 3] for i in range(0, len(partes), 3)] + linhas
+    # 2 partes (locadores e locatários) na mesma faixa; 3 ou mais seguem em faixas de 3
+    por_faixa = 2 if len(partes) == 2 else 3
+    n_partes = len(range(0, len(partes), por_faixa))
+    linhas = [partes[i:i + por_faixa] for i in range(0, len(partes), por_faixa)] + linhas
+    # as duas faixas de dados da vistoria (data/vistoriador/metragem e laudo/impressão/garantia) ficam juntas, sem linha
+    juntas = [n_partes + 1] if len(linhas) > n_partes + 1 else []
     return {
+        "linhas_juntas": juntas,
         "codigo": laudo.get("codigo", ""),
         "imovel": imovel,
         "rotulo_imovel": rot,
