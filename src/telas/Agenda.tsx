@@ -4,6 +4,7 @@ import { useConta } from '../conta';
 import { dados } from '../dados';
 import type { Agendamento, AtribuicaoInfo, CandidatoVistoriador, Membro } from '../dados/tipos';
 import { Topo } from '../ui/Layout';
+import { AbasMinhasVistorias } from '../ui/AbasMinhasVistorias';
 import { irNoPortal, usePodeNoPortal } from '../ui/portal';
 import { Icone } from '../ui/Icone';
 import { Carregando, Erro, FalhaAtualizar, Modal, Vazio, useAviso, useCarregar, useCelular } from '../ui/comum';
@@ -109,6 +110,7 @@ export default function Agenda() {
       <Topo titulo="Agenda" sub={conta.gestor ? 'Vistorias por horário, com a ocupação de cada região' : `Vistorias da ${conta.imob?.nome ?? 'imobiliária'}`}>
         <Link className="btn btn-primario" to="/agenda/novo"><Icone nome="mais_" />{conta.gestor ? 'Novo agendamento' : 'Pedir vistoria'}</Link>
       </Topo>
+      {!conta.gestor && <AbasMinhasVistorias />}
 
       {conta.gestor && semVist.length > 0 && (
         <button className="aviso" style={{ width: '100%', border: 0, marginBottom: 12, cursor: 'pointer', textAlign: 'left' }} onClick={() => setAtribuir(true)}>

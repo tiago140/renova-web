@@ -41,8 +41,8 @@ export const MENU_GESTOR: ItemMenu[] = [
   { para: '/ajustes', nome: 'Ajustes das vistorias', icone: 'adjustments' },
 ];
 export const MENU_IMOB: ItemMenu[] = [
-  { para: '/agenda', nome: 'Agendar vistoria', icone: 'calendar' },
-  { para: '/vistorias', nome: 'Minhas vistorias e laudos', icone: 'list-check' },
+  // uma entrada só: a lista e a agenda são abas da mesma tela (AbasMinhasVistorias)
+  { para: '/vistorias', nome: 'Minhas vistorias', icone: 'list-check' },
   { para: '/imoveis', nome: 'Imóveis', icone: 'home' },
   { para: '/personalizacao', nome: 'Personalização do laudo', icone: 'adjustments' },
 ];
@@ -74,7 +74,7 @@ export function itemAtivo(menu: ItemMenu[], caminho: string, busca: string): str
 export function grupoDaRota(gestor: boolean, caminho: string, busca: string): string {
   const raiz = caminho.split('/')[1] ?? '';
   const q = new URLSearchParams(busca);
-  if (!gestor) return raiz === 'vistorias' ? 'Minhas vistorias e laudos' : raiz === 'rescisoes' ? 'Rescisões' : raiz === 'agenda' && caminho !== '/agenda' ? 'Agendar vistoria' : '';
+  if (!gestor) return raiz === 'vistorias' ? 'Minhas vistorias' : raiz === 'rescisoes' ? 'Rescisões' : raiz === 'agenda' ? (caminho !== '/agenda' ? 'Agendar vistoria' : 'Minhas vistorias') : '';
   if (raiz === 'operacao') return ['ranking', 'metas'].includes(q.get('aba') ?? '') ? 'Equipe' : q.get('aba') === 'visao' ? 'Relatórios' : 'Hoje';
   if (raiz === 'agenda') return 'Hoje';
   return ({ vistorias: 'Vistorias', contestacoes: 'Vistorias', rescisoes: 'Vistorias', imoveis: 'Clientes', pessoas: 'Clientes', imobiliarias: 'Clientes', ajustes: 'Configurações' } as Record<string, string>)[raiz] ?? '';
@@ -90,7 +90,7 @@ export function Layout() {
   const menu = conta.gestor ? MENU_GESTOR : MENU_IMOB;
   const imobs = conta.perfil.tipo === 'imob' ? conta.perfil.imobs : [];
   // a ficha da contestação pertence a Vistorias (a lista de contestações virou a etapa "Contestação")
-  const atual = itemAtivo(menu, local.pathname.startsWith('/contestacoes') ? '/vistorias' : local.pathname, local.pathname.startsWith('/contestacoes') ? '' : local.search);
+  const atual = itemAtivo(menu, local.pathname.startsWith('/contestacoes') || (!conta.gestor && local.pathname.startsWith('/agenda')) ? '/vistorias' : local.pathname, local.pathname.startsWith('/contestacoes') || (!conta.gestor && local.pathname.startsWith('/agenda')) ? '' : local.search);
 
   // dentro do portal: avisa a rota atual (o portal marca a seção no menu dele e guarda no endereço)
   useEffect(() => {

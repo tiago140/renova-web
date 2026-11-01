@@ -31,7 +31,7 @@ nível vê a união (`navMix`). Vistoriador: "Meu dia" e o resto do campo, sem m
 
 | Grupo | Itens |
 |---|---|
-| (topo) | Início (indicadores) · Agendar vistoria (`pv:/agenda`) · Minhas vistorias e laudos (`pv:/vistorias`) · Rescisões |
+| (topo) | Início (indicadores) · Minhas vistorias (`pv:/vistorias`, com as abas "Vistorias e laudos" e "Agenda") · Rescisões |
 | **Financeiro** | Resumo financeiro · Pendências financeiras · Boletos e notas fiscais |
 | **Mais** | Arquivo de PDFs · Imóveis · Personalização do laudo · Avaliações (NPS) · Comparativo · Sistema de vistorias · Treinamento |
 
@@ -65,7 +65,7 @@ Usuário operacional da imobiliária: o mesmo, sem Início e sem Financeiro.
 | Portal "Comercial › CRM / Metas" | Clientes › CRM / Metas comerciais |
 | Painel "Ajustes" | Ajustes › Ajustes das vistorias · Custo da IA também em Financeiro |
 | Barra: Comparativo / Sistema / Universidade | Menu: Comparativo, Universidade · Sistema em Mais (barra fica só com avisos, nome e sair) |
-| Imobiliária "Operação vistorias" | Agendar vistoria · Minhas vistorias e laudos |
+| Imobiliária "Operação vistorias" | Minhas vistorias (abas: Vistorias e laudos · Agenda) |
 | Imobiliária "Indicadores" | Início |
 
 ## Tela padrão única

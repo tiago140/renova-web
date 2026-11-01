@@ -7,6 +7,7 @@ import { useConta } from '../conta';
 import { dados } from '../dados';
 import { carregarPainel, liberarLinha, rotuloEtapa, ETAPAS_IMOB, ETAPAS_V, ROTULO_ALERTA, type LinhaV } from '../dados/painelVistorias';
 import { Topo } from '../ui/Layout';
+import { AbasMinhasVistorias } from '../ui/AbasMinhasVistorias';
 import { irNoPortal, usePodeNoPortal } from '../ui/portal';
 import { Icone } from '../ui/Icone';
 import { Carregando, Erro, FalhaAtualizar, useAviso, useCarregar } from '../ui/comum';
@@ -84,6 +85,7 @@ export default function Vistorias() {
           {conta.gestor && pdfsPortal && <button className="btn" onClick={() => irNoPortal('vpdfs')}><Icone nome="imprimir" tam={16} />PDFs das rescisões</button>}
           <Link className="btn btn-primario" to="/agenda/novo"><Icone nome="mais_" tam={16} />{imob ? 'Agendar vistoria' : 'Nova vistoria'}</Link>
         </Topo>
+        {imob && <AbasMinhasVistorias />}
 
         <div className="vt-barra" role="search" aria-label="Período e filtros">
           <div className="vt-seg" role="group" aria-label="Período">
