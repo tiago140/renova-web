@@ -130,7 +130,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
         {conta.gestor && <BotaoMedidores vistoriaId={id} aoMudar={r.recarregar} />}
         {conta.gestor && liberada && <AcoesSituacao id={id} situacao={revisao.situacao} recarregar={r.recarregar} />}
         {/* só o administrador da imobiliária muda a data do laudo (registrado; o master vê em Ajustes) */}
-        {!conta.gestor && conta.imob?.admin && liberada && <BotaoDataLaudo vistoriaId={id} aoMudar={r.recarregar} />}
+        {(conta.gestor || conta.imob?.admin) && liberada && <BotaoDataLaudo vistoriaId={id} aoMudar={r.recarregar} />}
       </Topo>
       <FalhaAtualizar erro={r.erro} dados={rc} tentar={r.recarregar} />
       <AvisoFotos f={fotosUrls} />
