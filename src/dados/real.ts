@@ -9,7 +9,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config';
 import type {
   AcessoImob, AchadoIa, Agendamento, AgendamentoForm, Apontamento, Assinatura, AtribuicaoCfg, AtribuicaoInfo, Bloqueio, BloqueiosLiberacao, CandidatoVistoriador,
   ContestacaoResumo, Correcao, EventoLinha, ExecucaoIa, ResultadoAtribuicao, IaPendentes, Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, SituacaoRevisao, Vaga, VistoriaResumo,
-  EquipeRegioes, LimiteRegiao, ResultadoTroca, SituacaoDataLaudo, AlteracaoDataLaudo, Garantia, MedidoresDoLaudo,
+  EquipeRegioes, LimiteRegiao, ResultadoTroca, SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, Garantia, MedidoresDoLaudo,
 } from './tipos';
 import { dataBr, enderecoLinha, linkDaRescisao, rotuloSituacao, rotuloTipo, soDigitos } from '../util';
 
@@ -330,6 +330,9 @@ export const real: Dados = {
   },
   async logDatasLaudo() {
     return lista(await sb().rpc('rv_log_datas_laudo', { p_limite: 500 }) as R<AlteracaoDataLaudo[]>, 'ler o registro de datas do laudo');
+  },
+  async logAlteracoes() {
+    return lista(await sb().rpc('rv_log_alteracoes', { p_limite: 1000 }) as R<AlteracaoRegistrada[]>, 'ler o registro de alterações');
   },
   async garantiaDaVistoria(vistoriaId) {
     const r = await sb().rpc('rv_garantia_da_vistoria', { p_vistoria: vistoriaId });

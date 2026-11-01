@@ -756,6 +756,20 @@ export interface AlteracaoDataLaudo {
   imobiliaria: string | null;
 }
 
+/** Registro de alterações estruturais (rv_log_alteracoes, só ADM master): quem, quando, o que mudou. */
+export interface AlteracaoRegistrada {
+  id: number;
+  em: string;
+  quem: string;
+  quem_nome: string | null;
+  tabela: string;
+  chave: string | null;
+  op: 'insert' | 'update' | 'delete';
+  campos: string[] | null;
+  antes: Record<string, unknown> | null;
+  depois: Record<string, unknown> | null;
+}
+
 /** Posição dos medidores neste laudo (rv_medidores_do_laudo): a que vale, se foi escolhida no laudo e o padrão da imobiliária. */
 export interface MedidoresDoLaudo {
   posicao: 'inicio' | 'fim';

@@ -10,6 +10,7 @@ import AjustesApiNova from './AjustesApiNova';
 import AjustesCustoIa from './AjustesCustoIa';
 import AjustesLicoesNova from './AjustesLicoesNova';
 import { RelatorioDatasLaudo } from './DataLaudo';
+import { RegistroAlteracoes } from './RegistroAlteracoes';
 import { useConta } from '../conta';
 
 export default function Ajustes() {
@@ -85,6 +86,8 @@ export default function Ajustes() {
           <div style={{ height: 16 }} />
           {/* âncora para /ajustes?secao=datas-laudo */}
           <div id="datas-laudo" style={{ scrollMarginTop: 12 }}><RelatorioDatasLaudo /></div>
+          <div style={{ height: 16 }} />
+          <div id="registro-alteracoes" style={{ scrollMarginTop: 12 }}><RegistroAlteracoes /></div>
         </>
       )}
       <div style={{ height: 16 }} />

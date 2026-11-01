@@ -5,7 +5,7 @@ import type {
   Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Papel, Parte, PartesVistoria, PedidoImob, Perfil, Pessoa, RespostaSituacao,
   RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia, MedidoresDoLaudo,
   AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador, ModoAtribuicao, ResultadoAtribuicao, EquipeRegioes, LimiteRegiao, ResultadoTroca, TrocaTexto,
-  SituacaoDataLaudo, AlteracaoDataLaudo } from './tipos';
+  SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada } from './tipos';
 
 /** O que a resposta precisa além do texto: o texto corrigido e, para o caminho antigo, o item contestado. */
 export interface RespostaExtra {
@@ -99,6 +99,8 @@ export interface Dados {
   alterarDataLaudo(vistoriaId: string, data: string | null, motivo: string): Promise<{ mudou: boolean; futura?: boolean }>;
   /** Registro das alterações da data do laudo (só ADM master). */
   logDatasLaudo(): Promise<AlteracaoDataLaudo[]>;
+  /** Registro de alterações estruturais da operação (quem, quando, antes e depois; só ADM master). */
+  logAlteracoes(): Promise<AlteracaoRegistrada[]>;
   /** Garantia locatícia da vistoria (agenda; senão o contrato) — só a equipe Renova. */
   garantiaDaVistoria(vistoriaId: string): Promise<Garantia | null>;
   /** Medidores em cima ou embaixo neste laudo — só a equipe Renova. */

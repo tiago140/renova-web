@@ -5,7 +5,7 @@ import type { Publico } from './publico';
 import { ErroPublico } from './publico';
 import { bloqueiosLocais, pendentesIa } from './liberacao';
 import { montarLaudo } from './snapshot';
-import type { Ajustes, AlteracaoDataLaudo, Garantia, MedidoresDoLaudo, SituacaoDataLaudo,
+import type { Ajustes, AlteracaoDataLaudo, AlteracaoRegistrada, Garantia, MedidoresDoLaudo, SituacaoDataLaudo,
   AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador,
   AcessoImob, AchadoIa, Agendamento, Apontamento, Assinatura, ContestacaoResumo, Correcao, DadosPublicos, EventoLinha,
   ExecucaoIa, Imobiliaria, Imovel, SituacaoRevisao, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, Vaga, VistoriaResumo,
@@ -389,6 +389,16 @@ const logDatasDemo: AlteracaoDataLaudo[] = [
     motivo: 'Assinatura do contrato foi depois da liberação', codigo_rv: 'RV-00123-261020', endereco: 'Rua das Acácias, 214 - Ap 32', imobiliaria: 'Imobiliária Exemplo' },
 ];
 
+const h = (min: number) => new Date(Date.now() - min * 60000).toISOString();
+const logAlteracoesDemo: AlteracaoRegistrada[] = [
+  { id: 6, em: h(12), quem: 'revisor@renovavistoria.com.br', quem_nome: 'Revisor Exemplo', tabela: 'rv_revisoes', chave: 'RV-00123-261020', op: 'update', campos: ['data_laudo'], antes: { data_laudo: null }, depois: { data_laudo: '2026-11-02' } },
+  { id: 5, em: h(95), quem: 'tiago@renovavistoria.com.br', quem_nome: 'Tiago', tabela: 'rv_personalizacao', chave: 'Imobiliária Exemplo', op: 'update', campos: ['medidores_posicao'], antes: { medidores_posicao: 'fim' }, depois: { medidores_posicao: 'inicio' } },
+  { id: 4, em: h(300), quem: 'tiago@renovavistoria.com.br', quem_nome: 'Tiago', tabela: 'rv_membros', chave: 'novo@renovavistoria.com.br', op: 'insert', campos: null, antes: null, depois: { nome: 'Novo Funcionário', papel: 'revisor', ativo: true } },
+  { id: 3, em: h(1500), quem: 'tiago@renovavistoria.com.br', quem_nome: 'Tiago', tabela: 'rv_membros', chave: 'antigo@renovavistoria.com.br', op: 'update', campos: ['ativo'], antes: { ativo: true }, depois: { ativo: false } },
+  { id: 2, em: h(2900), quem: 'revisor@renovavistoria.com.br', quem_nome: 'Revisor Exemplo', tabela: 'rv_revisoes', chave: 'RV-00098-251021', op: 'update', campos: ['situacao'], antes: { situacao: 'em_revisao' }, depois: { situacao: 'liberada' } },
+  { id: 1, em: h(4300), quem: 'tiago@renovavistoria.com.br', quem_nome: 'Tiago', tabela: 'rv_api_chaves', chave: 'a1b2c3d4', op: 'insert', campos: null, antes: null, depois: { nome: 'Integração do Portal', limite_dia: 500 } },
+];
+
 export const dadosDemo: Dados = {
   async sessao() { return { email: perfilDemo().email }; },
   aoMudarSessao() { return () => {}; },
@@ -538,6 +548,7 @@ export const dadosDemo: Dados = {
     return { mudou: true, futura };
   },
   async logDatasLaudo() { await espera(60); return logDatasDemo; },
+  async logAlteracoes() { await espera(60); return logAlteracoesDemo; },
   async garantiaDaVistoria(vistoriaId) { await espera(60); return garantiasDemo.has(vistoriaId) ? garantiasDemo.get(vistoriaId) ?? null : 'fianca'; },
   async medidoresDoLaudo(vistoriaId): Promise<MedidoresDoLaudo> {
     await espera(60);
