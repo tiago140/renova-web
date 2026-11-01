@@ -116,7 +116,7 @@ from reportlab import rl_config
 from reportlab.graphics.barcode.qr import QrCodeWidget
 from reportlab.graphics.shapes import Drawing
 from reportlab.lib import colors
-from reportlab.lib.enums import TA_JUSTIFY, TA_RIGHT
+from reportlab.lib.enums import TA_JUSTIFY, TA_LEFT, TA_RIGHT
 from reportlab.lib.fonts import addMapping
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
@@ -220,7 +220,9 @@ estilo_texto = ParagraphStyle("txt", fontName=SANS_I, fontSize=9.8, leading=14.2
 estilo_metragem = ParagraphStyle("met", fontName=SANS_X, fontSize=11.5, leading=13.9, textColor=ESCURO)
 estilo_corrido = ParagraphStyle("corr", fontName=SANS, fontSize=11.3, leading=16.7, textColor=TEXTO,
                                 alignment=TA_JUSTIFY, spaceAfter=2 * mm)
-estilo_subitem = ParagraphStyle("sub", parent=estilo_corrido, leftIndent=8 * mm)
+# itens dos ambientes: alinhados à esquerda (justificado abria buracos nas linhas curtas); o texto legal segue justificado
+estilo_item_txt = ParagraphStyle("itxt", parent=estilo_corrido, alignment=TA_LEFT)
+estilo_subitem = ParagraphStyle("sub", parent=estilo_item_txt, leftIndent=8 * mm)
 estilo_cuidado = ParagraphStyle("cui", fontName=SANS, fontSize=10.5, leading=14.7, textColor=TEXTO)
 estilo_subtitulo = ParagraphStyle("subt", fontName=SANS_X, fontSize=10, leading=14.4, textColor=AZUL,
                                   spaceBefore=1.5 * mm, spaceAfter=2.5 * mm)
@@ -1400,7 +1402,7 @@ def _texto_fora_local(dado):
 
 # ---------------------------------------------------------------- páginas
 
-def _canvas_numerado(codigo, estat, rotulo="Laudo"):
+def _canvas_numerado(codigo, estat, rotulo="Laudo", gerado_em=""):
     """Canvas que conhece o total de páginas para escrever "Página X de Y"."""
 
     class Numerado(rl_canvas.Canvas):
@@ -1455,6 +1457,9 @@ def _canvas_numerado(codigo, estat, rotulo="Laudo"):
             self.setFont(MONO, 7)
             self.setFillColor(CINZA)
             self.drawRightString(A4[0] - MARGEM - self.stringWidth(pag, MONO_B, 7), 6.8 * mm, f"{rotulo} {codigo} · ")
+            if gerado_em:   # quando este PDF foi gerado (identifica a versão); discreto, abaixo do nº da página
+                self.setFont(SANS, 6)
+                self.drawRightString(A4[0] - MARGEM, 3.6 * mm, f"Gerado em {gerado_em}")
             self.restoreState()
 
     return Numerado
@@ -1850,8 +1855,8 @@ def _topo(laudo):
 
 EXTENSO = ["zero", "um", "dois", "três", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "onze", "doze",
            "treze", "quatorze", "quinze", "dezesseis", "dezessete", "dezoito", "dezenove", "vinte"]
-MESES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro",
-         "Novembro", "Dezembro"]
+MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro",
+         "novembro", "dezembro"]   # minúsculas: "1 de novembro de 2026" (norma culta)
 
 CONSIDERACOES_PADRAO = (
     "O locatário terá <b>{prazo} dias corridos</b>, a contar da posse do imóvel, para contestar este laudo; "
@@ -1908,6 +1913,12 @@ TEXTO_LEGAL_PADRAO = (
 
 def _extenso(n):
     return EXTENSO[n] if 0 <= n < len(EXTENSO) else str(n)
+
+
+def _agora_sp():
+    """Agora no horário de Brasília (o servidor roda em UTC: sem isso o carimbo sairia 3 h adiantado)."""
+    from zoneinfo import ZoneInfo
+    return datetime.now(ZoneInfo("America/Sao_Paulo"))
 
 
 def _data_extenso(d):
@@ -2172,7 +2183,7 @@ def _itens_texto(itens):
         nivel = it.get("nivel") or (2 if num.count(".") >= 2 else 1)
         txt = (f'<font name="{MONO_B}" color="{_hex(NUMERO)}" size="{_f(11.5)}">{num}</font>&nbsp;&nbsp;'
                f'<b>{it["nome"]}:</b> {it.get("texto") or "—"}')
-        saida.append(Paragraph(txt, estilo_subitem if nivel >= 2 else estilo_corrido))
+        saida.append(Paragraph(txt, estilo_subitem if nivel >= 2 else estilo_item_txt))
     return saida
 
 
@@ -2563,7 +2574,7 @@ def gerar_laudo(laudo: dict, saida, colunas=4, cache=None, processos=None, estil
 
 
 def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fotos_no_pdf):
-    agora = datetime.now()
+    agora = _agora_sp()
     tipo = laudo.get("tipo", "Entrada")
     if fotos_no_pdf is None:
         fotos_no_pdf = laudo.get("fotos_no_pdf", True)
@@ -2656,7 +2667,7 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
 
     # ambientes (descritivo + fotos)
     # sem a linha antes do 1º ambiente (Tiago, 30/10/2026): a barra do ambiente já separa
-    story += [Spacer(1, 5 * mm), CondPageBreak(60 * mm), TituloSecao("Ambientes", filete=False), Spacer(1, 3 * mm)]
+    story += [Spacer(1, 5 * mm), CondPageBreak(42 * mm), TituloSecao("Ambientes", filete=False), Spacer(1, 3 * mm)]
     seq = seq_inicial
     seq_por_id = {}   # id(Foto) -> nº "#0001" no PDF (fotos agrupadas apontam para a representante)
     n_video = 0       # "VÍDEO 1", "VÍDEO 2"… no laudo todo (a web numera igual: snapshot_para_laudo._web_laudo)
@@ -2752,7 +2763,8 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
     a85 = rl_config.useA85
     rl_config.useA85 = 0   # JPEG entra cru (sem ASCII85, que incha 25%)
     try:
-        doc.build(story, canvasmaker=_canvas_numerado(laudo.get("codigo", ""), estat))
+        doc.build(story, canvasmaker=_canvas_numerado(laudo.get("codigo", ""), estat,
+                                                    gerado_em=laudo.get("impresso_em") or _agora_sp().strftime("%d/%m/%Y %H:%M")))
     finally:
         rl_config.useA85 = a85
     return estat
