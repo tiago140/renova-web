@@ -928,6 +928,7 @@ class CartaoLink(Flowable):
     Fundo branco e linha fina; a contestação em azul (regra do padrão Renova)."""
 
     QR, PAD, ICONE = 22 * mm, 5 * mm, 8.5 * mm
+    ESCALA = 0.9   # proporcional ao cartão do cabeçalho (Tiago, 01/11/2026)
 
     def __init__(self, titulo, icone, texto, url, qrs, numero=None, rotulo_numero="", destaque=False):
         super().__init__()
@@ -936,7 +937,7 @@ class CartaoLink(Flowable):
         self.numero, self.rotulo_numero, self.destaque = numero, rotulo_numero, destaque
 
     def _larg_txt(self):
-        return LARGURA_UTIL - 2 * self.PAD - len(self.qrs) * (self.QR + 4 * mm) - 2 * mm
+        return LARGURA_UTIL / self.ESCALA - 2 * self.PAD - len(self.qrs) * (self.QR + 4 * mm) - 2 * mm
 
     def wrap(self, *_):
         lt = self._larg_txt()
@@ -945,14 +946,16 @@ class CartaoLink(Flowable):
         h = self.PAD + self.ICONE + 3 * mm + (10 * mm if self.numero is not None else 0)
         h += len(self._lin) * 4.3 * mm + 1.2 * mm + len(self._lk) * 4 * mm + self.PAD
         self._alt = max(h, self.QR + 2 * self.PAD + 5 * mm)
-        return LARGURA_UTIL, self._alt
+        return LARGURA_UTIL, self._alt * self.ESCALA
 
     def draw(self):
         c, alt, pad = self.canv, self._alt, self.PAD
+        c.scale(self.ESCALA, self.ESCALA)
+        LU = LARGURA_UTIL / self.ESCALA
         cor = AZUL if self.destaque else NUMERO
         c.setStrokeColor(AZUL if self.destaque else LINHA)
         c.setLineWidth(1 if self.destaque else 0.7)
-        c.roundRect(0, 0, LARGURA_UTIL, alt, 2.5 * mm, stroke=1, fill=0)
+        c.roundRect(0, 0, LU, alt, 2.5 * mm, stroke=1, fill=0)
         yi = alt - pad - self.ICONE
         _icone(c, self.icone, pad, yi, self.ICONE, cor)
         c.setFillColor(AZUL if self.destaque else ESCURO)
@@ -985,7 +988,7 @@ class CartaoLink(Flowable):
             c.line(pad, y + 0.7 * mm, pad + c.stringWidth(ln, SANS_B, 8.4), y + 0.7 * mm)
         if self.url:
             c.linkURL(self.url, (pad, y, pad + self._larg_txt(), y_lk_topo), relative=1)
-        x = LARGURA_UTIL - pad - self.QR
+        x = LU - pad - self.QR
         yq = (alt - self.QR) / 2 + 2 * mm
         for url, rotulo in self.qrs:
             _qr(c, url, x, yq, self.QR)
@@ -1114,6 +1117,7 @@ class CartaoDestaque(Flowable):
     ALT_FAX = 6 * mm      # faixa do "faxinado"
     ALT_FORA = 3.6 * mm   # linha discreta "Concluída a X do endereço"
     ALT_IMOB = 9.5 * mm   # logo/nome da imobiliária
+    ESCALA = 0.9          # o cartão inteiro, proporcional (Tiago, 01/11/2026): textos, filetes e espaços
 
     def __init__(self, d):
         super().__init__()
@@ -1121,8 +1125,9 @@ class CartaoDestaque(Flowable):
 
     def wrap(self, *_):
         d, P = self.d, self.PAD
+        self.LU = LARGURA_UTIL / self.ESCALA   # largura interna: depois de escalar, o cartão tem a largura útil
         self.x0 = self.FAIXA + P
-        self.larg = LARGURA_UTIL - self.x0 - P
+        self.larg = self.LU - self.x0 - P
         self.p_end = Paragraph(d["imovel"] or "—", estilo_endereco)
         self.imob = d.get("imobiliaria")
         larg_end = self.larg if self.imob else self.larg - self.COL_COD - 4 * mm
@@ -1133,11 +1138,12 @@ class CartaoDestaque(Flowable):
         # faixas de 3 colunas: (rótulo, parágrafo)
         self.linhas = []
         self.junta = set(d.get("linhas_juntas") or [])
+        n_partes = d.get("n_faixas_partes", 0)
         self.lcs = []
         for k, linha in enumerate(d["linhas"]):
             cel = [(r, Paragraph(v or "—", est)) for r, v, est in linha]
             # duas partes na faixa (locadores e locatários): meia largura cada, em vez de 1/3 com a 3ª coluna vazia
-            lc = {1: self.larg, 2: (self.larg - 4 * mm) / 2}.get(len(cel), self.lc)   # faixa com 1 item: largura toda
+            lc = {1: self.larg, 2: (self.larg - 4 * mm) / 2}.get(len(cel), self.lc) if k < n_partes else self.lc   # faixas das partes: 1 item = largura toda, 2 = metade
             self.lcs.append(lc)
             self.linhas.append((cel, self.ROT + max(p.wrap(lc, 999)[1] for _, p in cel)))
         self.extras = []
@@ -1153,7 +1159,7 @@ class CartaoDestaque(Flowable):
                        + (self.SEP * 0.8 + self.ALT_FAX if d["faxinado"] is not None else 0)
                        + sum(self.SEP * 0.8 + h for h in self.h4s)
                        + (self.SEP * 0.8 + self.ALT_FORA if d.get("fora_local") else 0))
-        return LARGURA_UTIL, self.altura
+        return LARGURA_UTIL, self.altura * self.ESCALA
 
     def _divisor(self, y):
         c = self.canv
@@ -1163,9 +1169,10 @@ class CartaoDestaque(Flowable):
 
     def draw(self):
         c, d, x0 = self.canv, self.d, self.x0
+        c.scale(self.ESCALA, self.ESCALA)
         c.setStrokeColor(LINHA)
         c.setLineWidth(0.6)
-        c.roundRect(0, 0, LARGURA_UTIL, self.altura, 2 * mm, stroke=1, fill=0)
+        c.roundRect(0, 0, self.LU, self.altura, 2 * mm, stroke=1, fill=0)
         y = self.altura - self.PAD
         xc = x0 + self.larg - self.COL_COD
         alto = self.h0 if self.imob else self.h1
@@ -1333,7 +1340,7 @@ def _destaques(laudo, n_amb, n_itens, n_midias, pers=None):
     nome_imob = ((pers or {}).get("nome_exibicao") or "").strip() or unescape(solicitante or "")
     if nome_imob:
         tirar("revisao", "revisão", "revisao")   # quem revisou não vai no laudo impresso
-        resto = ([("Data do laudo", data_laudo, estilo_destaque), ("Impresso em", impresso, estilo_destaque)]
+        resto = ([("Data do laudo", data_laudo, estilo_destaque)]
                  + ([("Garantia", garantia, estilo_destaque)] if com_garantia else []))
         linhas = [[("Data e hora da vistoria", data_hora, estilo_destaque),
                    ("Vistoriador(a)", vistoriador, estilo_destaque), ("Metragem", metragem, estilo_metragem)]]
@@ -1341,8 +1348,7 @@ def _destaques(laudo, n_amb, n_itens, n_midias, pers=None):
     else:
         linhas = [[("Data e hora da vistoria", data_hora, estilo_destaque),
                    ("Vistoriador(a)", vistoriador, estilo_destaque), ("Solicitante", solicitante, estilo_destaque)],
-                  [("Data do laudo", data_laudo, estilo_destaque), ("Impresso em", impresso, estilo_destaque),
-                   ("Metragem", metragem, estilo_metragem)]]
+                  [("Data do laudo", data_laudo, estilo_destaque), ("Metragem", metragem, estilo_metragem)]]
         if com_garantia:
             linhas.append([("Garantia", garantia, estilo_destaque)])
     # partes do contrato na 1ª faixa (Locador, Locatário, Fiador…), como no padrão antigo do Tiago (30/10/2026)
@@ -1355,6 +1361,7 @@ def _destaques(laudo, n_amb, n_itens, n_midias, pers=None):
     juntas = [n_partes + 1] if len(linhas) > n_partes + 1 else []
     return {
         "linhas_juntas": juntas,
+        "n_faixas_partes": n_partes,
         "codigo": laudo.get("codigo", ""),
         "imovel": imovel,
         "rotulo_imovel": rot,
