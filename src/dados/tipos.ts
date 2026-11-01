@@ -772,6 +772,36 @@ export interface AlteracaoRegistrada {
   depois: Record<string, unknown> | null;
 }
 
+/** Visita frustrada: o vistoriador foi e a vistoria não aconteceu (rv_visitas_frustradas; registrada no app). */
+export type MotivoFrustrada = 'morador_ausente' | 'sem_acesso' | 'imovel_impedido' | 'cancelada_na_hora';
+export interface VisitaFrustrada {
+  id: string;
+  agenda_id: string;
+  motivo: MotivoFrustrada;
+  motivo_rotulo: string;
+  obs: string | null;
+  foto_path: string;
+  lat: number | null;
+  lng: number | null;
+  dist_m: number | null; // distância do endereço do agendamento, em metros
+  registrada_em: string;
+  registrada_por: string;
+  situacao: 'registrada' | 'anulada';
+  cobrar: boolean;
+  cobranca_motivo: string | null; // por que a equipe isentou / voltou a cobrar / anulou
+  cobranca_por: string | null;
+  cobranca_em: string | null;
+  imob_id: string | null; // null = a equipe precisa escolher a imobiliária para cobrar
+  fechamento_mes: string | null; // já lançada no fechamento deste mês
+  dia: string;
+  tipo: string;
+  imovel: string | null;
+  empresa: string | null;
+  codigo_rv: string | null;
+  vistoriador: string | null;
+  vistoriador_nome: string | null;
+}
+
 /** Posição dos medidores neste laudo (rv_medidores_do_laudo): a que vale, se foi escolhida no laudo e o padrão da imobiliária. */
 export interface MedidoresDoLaudo {
   posicao: 'inicio' | 'fim';

@@ -9,7 +9,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config';
 import type {
   AcessoImob, AchadoIa, Agendamento, AgendamentoForm, Apontamento, Assinatura, AtribuicaoCfg, AtribuicaoInfo, Bloqueio, BloqueiosLiberacao, CandidatoVistoriador,
   ContestacaoResumo, Correcao, EventoLinha, ExecucaoIa, ResultadoAtribuicao, IaPendentes, Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, SituacaoRevisao, Vaga, VistoriaResumo,
-  EquipeRegioes, LimiteRegiao, ResultadoTroca, SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, Garantia, MedidoresDoLaudo,
+  EquipeRegioes, LimiteRegiao, ResultadoTroca, SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada, Garantia, MedidoresDoLaudo,
 } from './tipos';
 import { dataBr, enderecoLinha, linkDaRescisao, rotuloSituacao, rotuloTipo, soDigitos } from '../util';
 
@@ -333,6 +333,16 @@ export const real: Dados = {
   },
   async logAlteracoes() {
     return lista(await sb().rpc('rv_log_alteracoes', { p_limite: 1000 }) as R<AlteracaoRegistrada[]>, 'ler o registro de alterações');
+  },
+  async frustradas(de, ate) {
+    return lista(await sb().rpc('rv_frustradas_lista', { p_de: de, p_ate: ate }) as R<VisitaFrustrada[]>, 'ler as visitas frustradas');
+  },
+  async urlFotoFrustrada(caminho) {
+    const { urls } = await urlsAssinadas('vistorias', [caminho]);
+    return urls[caminho] ?? null;
+  },
+  async corrigirFrustrada(id, f) {
+    return ok(await sb().rpc('rv_frustrada_corrigir', { p_id: id, p_cobrar: f.cobrar, p_motivo: f.motivo, p_anular: f.anular ?? false, p_imob: f.imob ?? null }) as R<{ cobrar: boolean; situacao: string; lancada: boolean }>, 'corrigir a visita frustrada');
   },
   async garantiaDaVistoria(vistoriaId) {
     const r = await sb().rpc('rv_garantia_da_vistoria', { p_vistoria: vistoriaId });

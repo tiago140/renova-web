@@ -13,6 +13,7 @@ import { EscolhaGarantia } from '../ui/Garantia';
 import { EscolhaHorario, horarioParaSalvar, type ValorHorario } from '../ui/Horario';
 import { Ciclo, CodigoRV, etapaDe } from '../ui/Ciclo';
 import { Carregando, Erro, useAviso, useCarregar } from '../ui/comum';
+import { FrustradaCartao } from '../ui/FrustradaCartao';
 import { HORARIOS, ROTULO_CHAVES, diaLongo, hojeIso, horaDe, mensagemErro, periodoDe, quandoTexto, rotuloTipo } from '../util';
 
 const TIPOS: TipoAgenda[] = ['ENTRADA', 'SAIDA', 'REVISTORIA', 'CONSTATACAO'];
@@ -83,6 +84,8 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
 
+  const frus = useCarregar(() => (a ? dados.frustradas(a.dia, a.dia).catch(() => []) : Promise.resolve([])), [a?.id, a?.dia]);
+  const frustrada = (frus.dados ?? []).find((f) => f.agenda_id === a?.id && f.situacao !== 'anulada');
   const membros = useCarregar(() => dados.membros(), []);
   const imobs = useCarregar(() => dados.imobiliarias(), []);
   // Região = portal_agenda.grupo (o banco deriva da imobiliária nos agendamentos novos).
@@ -135,6 +138,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
     <>
       <Topo titulo={a ? 'Editar agendamento' : 'Novo agendamento'} voltar={{ para: `/agenda?d=${dia}`, texto: 'Agenda' }} sub={a ? <span className="linha" style={{ gap: 8 }}><CodigoRV c={a.codigo_rv} />{a.imovel}</span> : undefined} />
       <div className="pilha" style={{ maxWidth: 880 }}>
+        {frustrada && <FrustradaCartao f={frustrada} aoMudar={frus.recarregar} />}
         {a && (
           <section className="card">
             <Ciclo etapa={etapaDe({ situacao: existente?.vistoria?.situacao, vist: a.vist_email, temVistoria: !!existente?.vistoria })} liberadaIa={!!existente?.vistoria?.liberada_pela_ia} />

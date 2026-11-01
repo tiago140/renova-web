@@ -5,7 +5,7 @@ import type { Publico } from './publico';
 import { ErroPublico } from './publico';
 import { bloqueiosLocais, pendentesIa } from './liberacao';
 import { montarLaudo } from './snapshot';
-import type { Ajustes, AlteracaoDataLaudo, AlteracaoRegistrada, Garantia, MedidoresDoLaudo, SituacaoDataLaudo,
+import type { Ajustes, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada, Garantia, MedidoresDoLaudo, SituacaoDataLaudo,
   AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador,
   AcessoImob, AchadoIa, Agendamento, Apontamento, Assinatura, ContestacaoResumo, Correcao, DadosPublicos, EventoLinha,
   ExecucaoIa, Imobiliaria, Imovel, SituacaoRevisao, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, Vaga, VistoriaResumo,
@@ -390,6 +390,14 @@ const logDatasDemo: AlteracaoDataLaudo[] = [
 ];
 
 const h = (min: number) => new Date(Date.now() - min * 60000).toISOString();
+// Visita frustrada de exemplo: a 2ª entrada do dia (rv-a1b), cobrada pelo motivo (o inquilino não apareceu).
+const frustradasDemo: VisitaFrustrada[] = [{
+  id: 'fr-demo-1', agenda_id: 'rv-a1b', motivo: 'morador_ausente', motivo_rotulo: 'Inquilino/morador não apareceu ou atrasou',
+  obs: 'Esperei 25 minutos e liguei duas vezes.', foto_path: 'frustradas/rv-a1b/demo.jpg', lat: -22.7262, lng: -47.6493, dist_m: 42,
+  registrada_em: h(180), registrada_por: 'vistoriador@renovavistoria.com.br', situacao: 'registrada', cobrar: true, cobranca_motivo: null,
+  cobranca_por: null, cobranca_em: null, imob_id: 'i2', fechamento_mes: '2026-11', dia: somarDias(seg, 0), tipo: 'ENTRADA',
+  imovel: null, empresa: null, codigo_rv: null, vistoriador: 'Fernando Lima', vistoriador_nome: 'Fernando Lima',
+}];
 const logAlteracoesDemo: AlteracaoRegistrada[] = [
   { id: 6, em: h(12), quem: 'revisor@renovavistoria.com.br', quem_nome: 'Revisor Exemplo', tabela: 'rv_revisoes', chave: 'RV-00123-261020', op: 'update', campos: ['data_laudo'], antes: { data_laudo: null }, depois: { data_laudo: '2026-11-02' } },
   { id: 5, em: h(95), quem: 'tiago@renovavistoria.com.br', quem_nome: 'Tiago', tabela: 'rv_personalizacao', chave: 'Imobiliária Exemplo', op: 'update', campos: ['medidores_posicao'], antes: { medidores_posicao: 'fim' }, depois: { medidores_posicao: 'inicio' } },
@@ -549,6 +557,17 @@ export const dadosDemo: Dados = {
   },
   async logDatasLaudo() { await espera(60); return logDatasDemo; },
   async logAlteracoes() { await espera(60); return logAlteracoesDemo; },
+  async frustradas(de, ate) {
+    await espera(60);
+    return frustradasDemo.map((f) => { const a = agenda.find((x) => x.id === f.agenda_id); return { ...f, dia: a?.dia ?? f.dia, imovel: a?.imovel ?? f.imovel, empresa: a?.empresa ?? f.empresa, codigo_rv: a?.codigo_rv ?? f.codigo_rv }; })
+      .filter((f) => f.dia >= de && f.dia <= ate);
+  },
+  async urlFotoFrustrada() { return null; },
+  async corrigirFrustrada(id, f) {
+    const x = frustradasDemo.find((v) => v.id === id);
+    if (x) { x.cobrar = f.cobrar; x.situacao = f.anular ? 'anulada' : 'registrada'; x.cobranca_motivo = f.motivo; x.cobranca_por = 'tiago@renovavistoria.com.br'; x.cobranca_em = new Date().toISOString(); if (f.imob) x.imob_id = f.imob; }
+    return { cobrar: f.cobrar, situacao: f.anular ? 'anulada' : 'registrada', lancada: true };
+  },
   async garantiaDaVistoria(vistoriaId) { await espera(60); return garantiasDemo.has(vistoriaId) ? garantiasDemo.get(vistoriaId) ?? null : 'fianca'; },
   async medidoresDoLaudo(vistoriaId): Promise<MedidoresDoLaudo> {
     await espera(60);

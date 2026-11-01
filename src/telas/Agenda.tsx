@@ -2,13 +2,14 @@ import { createContext, useContext, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useConta } from '../conta';
 import { dados } from '../dados';
-import type { Agendamento, AtribuicaoInfo, CandidatoVistoriador, Membro } from '../dados/tipos';
+import type { Agendamento, AtribuicaoInfo, VisitaFrustrada, CandidatoVistoriador, Membro } from '../dados/tipos';
 import { Topo } from '../ui/Layout';
 import { AbasMinhasVistorias } from '../ui/AbasMinhasVistorias';
 import { irNoPortal, usePodeNoPortal } from '../ui/portal';
 import { Icone } from '../ui/Icone';
 import { Carregando, Erro, FalhaAtualizar, Modal, Vazio, useAviso, useCarregar, useCelular } from '../ui/comum';
 import { Ciclo, CodigoRV, etapaDe } from '../ui/Ciclo';
+import { ChipFrustrada, FrustradaCartao } from '../ui/FrustradaCartao';
 import { rotuloGarantia } from '../ui/Garantia';
 import {
   HORARIOS, LIMITE_HORARIO, ROTULO_CHAVES, ROTULO_MOBILIA, corTipo, dataLocal, diaCurto, diaLongo, faixaDe, hojeIso, inicioSemana, mensagemErro,
@@ -41,6 +42,8 @@ export default function Agenda() {
   const de = modo === 'semana' ? inicioSemana(dia) : dia;
   const ate = modo === 'semana' ? somarDias(de, 6) : dia;
   const { dados: lista, erro, carregando, recarregar } = useCarregar(() => dados.agenda(de, ate, conta.escopo), [de, ate, conta.escopo.imobId]);
+  const frus = useCarregar(() => dados.frustradas(de, ate).catch(() => [] as VisitaFrustrada[]), [de, ate, conta.escopo.imobId]);
+  const mapaFrustradas = useMemo(() => new Map((frus.dados ?? []).filter((f) => f.situacao !== 'anulada').map((f) => [f.agenda_id, f])), [frus.dados]);
   const membros = useCarregar(() => (conta.gestor ? dados.membros() : Promise.resolve([])), [conta.gestor]);
   const imobs = useCarregar(() => (conta.gestor ? dados.imobiliarias() : Promise.resolve([])), [conta.gestor]);
   // limite de acompanhadas por horário em cada região = vistoriadores da região − folga (rv_limites_horario)
@@ -106,6 +109,7 @@ export default function Agenda() {
 
   return (
     <LimitesCtx.Provider value={mapaLimites}>
+    <FrustradasCtx.Provider value={mapaFrustradas}>
     <>
       <Topo titulo="Agenda" sub={conta.gestor ? 'Vistorias por horário, com a ocupação de cada região' : `Vistorias da ${conta.imob?.nome ?? 'imobiliária'}`}>
         <Link className="btn btn-primario" to="/agenda/novo"><Icone nome="mais_" />{conta.gestor ? 'Novo agendamento' : 'Pedir vistoria'}</Link>
@@ -190,6 +194,7 @@ export default function Agenda() {
       {aberto && <Detalhe a={aberto} aoFechar={() => setAberto(null)} />}
       {atribuir && <Atribuir itens={semVist} membros={membros.dados ?? []} infos={infoPorId} aoFechar={() => setAtribuir(false)} aoMudar={(msg) => { aviso(msg ?? 'Vistoriador atribuído. Já aparece no app.'); recarregar(); infos.recarregar(); }} />}
     </>
+    </FrustradasCtx.Provider>
     </LimitesCtx.Provider>
   );
 }
@@ -234,12 +239,16 @@ function Faixa({ f, dias, itens, ocupacao, hoje, abrir, largo, recusadas }: { f:
   );
 }
 
+const FrustradasCtx = createContext<Map<string, VisitaFrustrada>>(new Map());
+
 function Cartao({ a, abrir, completo, recusadaPor }: { a: Agendamento; abrir?: (a: Agendamento) => void; completo?: boolean; recusadaPor?: string }) {
   const conta = useConta();
+  const frustrada = useContext(FrustradasCtx).get(a.id);
   const corpo = (
     <>
       <div className="linha-entre" style={{ gap: 4 }}><b>{rotuloTipo(a.tipo)}</b>{a.codigo_rv && <span className="codigo-mini">{a.codigo_rv}</span>}</div>
       {recusadaPor && conta.gestor && <ChipRecusada nome={recusadaPor} />}
+      {frustrada && <ChipFrustrada f={frustrada} />}
       <div className="cortar" title={a.imovel ?? ''}>{a.imovel}</div>
       {conta.gestor
         ? <div className={`cortar mini${a.vist_nome ? ' suave' : ' sem-vist'}`}>{a.vist_nome || 'Sem vistoriador'}{a.empresa ? ` · ${a.empresa}` : ''}</div>
@@ -259,6 +268,7 @@ function ChipRecusada({ nome }: { nome: string }) {
 
 function ListaCelular({ dias, itens, ocupacao, abrir, recusadas }: { dias: string[]; itens: Agendamento[]; ocupacao: Map<string, Map<string, number>>; abrir?: (a: Agendamento) => void; recusadas?: Map<string, string> }) {
   const conta = useConta();
+  const mapaFr = useContext(FrustradasCtx);
   const algum = dias.some((d) => itens.some((a) => a.dia === d));
   if (!algum) return <div className="card"><Vazio texto="Nada marcado neste período." icone="agenda" /></div>;
   return (
@@ -282,6 +292,7 @@ function ListaCelular({ dias, itens, ocupacao, abrir, recusadas }: { dias: strin
                         </div>
                         <div className="forte" style={{ fontFamily: 'var(--titulo)', marginTop: 4 }}>{a.imovel}</div>
                         {recusadas?.get(a.id) && conta.gestor && <ChipRecusada nome={recusadas.get(a.id)!} />}
+                        {mapaFr.get(a.id) && <ChipFrustrada f={mapaFr.get(a.id)!} />}
                         <div className={`pequeno cortar${a.vist_nome || !conta.gestor ? ' suave' : ' sem-vist'}`}>{a.vist_nome || (conta.gestor ? 'Sem vistoriador' : 'Vistoriador a definir')}{a.empresa && conta.gestor ? ` · ${a.empresa}` : ''}</div>
                       </div>
                       <Icone nome="avancar" />
@@ -414,6 +425,7 @@ function Detalhe({ a, aoFechar }: { a: Agendamento; aoFechar: () => void }) {
   // Vistoria liberada ligada a este agendamento (a imobiliária só vê as liberadas).
   const vist = useCarregar(() => dados.vistoriaDoAgendamento(a, conta.escopo).catch(() => null), [a.id, conta.escopo.imobId]);
   const atrib = useCarregar(() => dados.atribuicaoInfo([a.id]).then((l) => l[0] ?? null).catch(() => null), [a.id]);
+  const frustrada = useContext(FrustradasCtx).get(a.id);
   const linhas: [string, string | null | undefined][] = [
     ['Quando', `${diaLongo(a.dia)} · ${quandoTexto(a)}`],
     ['Tipo', rotuloTipo(a.tipo)],
@@ -429,7 +441,8 @@ function Detalhe({ a, aoFechar }: { a: Agendamento; aoFechar: () => void }) {
     <Modal titulo="Agendamento" aoFechar={aoFechar}>
       {a.codigo_rv && <div><div className="suave pequeno">Código</div><CodigoRV c={a.codigo_rv} grande /></div>}
       <Ciclo etapa={etapaDe({ situacao: vist.dados?.situacao, vist: a.vist_email, temVistoria: !!vist.dados })} liberadaIa={!!vist.dados?.liberada_pela_ia} />
-      {!vist.dados && <AndamentoPedido a={a} info={atrib.dados} />}
+      {frustrada && <FrustradaCartao f={frustrada} />}
+      {!vist.dados && !frustrada && <AndamentoPedido a={a} info={atrib.dados} />}
       {linhas.filter(([, v]) => v).map(([k, v]) => (
         <div key={k}>
           <div className="suave pequeno">{k}</div>

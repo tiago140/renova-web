@@ -5,7 +5,7 @@ import type {
   Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Papel, Parte, PartesVistoria, PedidoImob, Perfil, Pessoa, RespostaSituacao,
   RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia, MedidoresDoLaudo,
   AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador, ModoAtribuicao, ResultadoAtribuicao, EquipeRegioes, LimiteRegiao, ResultadoTroca, TrocaTexto,
-  SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada } from './tipos';
+  SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada } from './tipos';
 
 /** O que a resposta precisa além do texto: o texto corrigido e, para o caminho antigo, o item contestado. */
 export interface RespostaExtra {
@@ -101,6 +101,12 @@ export interface Dados {
   logDatasLaudo(): Promise<AlteracaoDataLaudo[]>;
   /** Registro de alterações estruturais da operação (quem, quando, antes e depois; só ADM master). */
   logAlteracoes(): Promise<AlteracaoRegistrada[]>;
+  /** Visitas frustradas no período (a equipe vê todas; a imobiliária as dela; o vistoriador as que registrou). */
+  frustradas(de: string, ate: string): Promise<VisitaFrustrada[]>;
+  /** Endereço (URL assinada, 1 h) da foto registrada na visita frustrada. */
+  urlFotoFrustrada(caminho: string): Promise<string | null>;
+  /** Equipe Renova: isentar, voltar a cobrar, anular ou escolher a imobiliária da visita frustrada (sempre com motivo). */
+  corrigirFrustrada(id: string, f: { cobrar: boolean; motivo: string; anular?: boolean; imob?: string | null }): Promise<{ cobrar: boolean; situacao: string; lancada: boolean }>;
   /** Garantia locatícia da vistoria (agenda; senão o contrato) — só a equipe Renova. */
   garantiaDaVistoria(vistoriaId: string): Promise<Garantia | null>;
   /** Medidores em cima ou embaixo neste laudo — só a equipe Renova. */
