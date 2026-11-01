@@ -28,3 +28,6 @@
   .ped-papel, .ped-doc, .ped-whats, .ped-cargo { flex: 1 1 140px; }
   .ped-socios { margin-left: 4px; }
 }
+
+.ped-cpf-ck { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; color: var(--texto-suave, #5b6270); font-weight: 400; }
+.ped-cpf-ck input { width: auto; margin: 0; }

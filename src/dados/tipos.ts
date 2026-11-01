@@ -105,6 +105,7 @@ export interface SocioParte {
   nome: string;
   documento?: string | null; // só dígitos (CPF)
   cargo?: string | null; // ex.: "Sócio"
+  cpf_completo?: boolean; // laudo mostra o CPF por inteiro (padrão: mascarado)
   assinado_em?: string | null; // só leitura (laudo)
 }
 
@@ -119,6 +120,7 @@ export interface Parte {
   whats?: string | null;
   procurador_de?: string | null; // papel 'procurador': nome de quem ele representa
   socios?: SocioParte[];
+  cpf_completo?: boolean; // laudo mostra o CPF por inteiro (padrão: mascarado)
   assinado_em?: string | null;
 }
 

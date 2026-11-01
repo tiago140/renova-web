@@ -2022,7 +2022,7 @@ class LinhaAssinaturas(Flowable):
     de destaque — pedido do Tiago, 30/10/2026) seguido de "· CPF ***.456.789-**" e, para quem já assinou pelo link,
     "✓ Assinado digitalmente em ..." em verde."""
     VAO = 12 * mm
-    ESPACO_ASSINAR = 24 * mm   # espaço para assinar (pedido do Tiago: mais folga entre as linhas)
+    ESPACO_ASSINAR = 20 * mm   # espaço para assinar (pedido do Tiago: mais folga entre as linhas)
     TAM_NOME = 10.2
     TAM_PAPEL = 8.6
 
@@ -2137,22 +2137,23 @@ def declaracao_assinaturas(fotos, prazo, paginas="{paginas}"):
             "manifestar pelo link de contestação.")
 
 
-def pagina_assinaturas(laudo):
-    """Folha final ASSINATURAS (laudo["assinaturas"], montado por snapshot_para_laudo.assinaturas_do_laudo): nova
-    página, título, referência do laudo e os grupos LOCADOR / LOCATÁRIO / OUTRAS PARTES em duas colunas, sem
+def pagina_assinaturas(laudo, abertura=None):
+    """Bloco final ASSINATURAS (laudo["assinaturas"], montado por snapshot_para_laudo.assinaturas_do_laudo): segue
+    logo depois da data do laudo, na mesma página (sem página nova, pedido do Tiago, 01/11/2026); `abertura` (a data)
+    fica junto do título e do 1º grupo, para a data nunca ficar sozinha no fim de uma página. Título, referência do laudo e os grupos LOCADOR / LOCATÁRIO / OUTRAS PARTES em duas colunas, sem
     molduras, com bastante espaço para assinar. [] se não houver o bloco (ou o PDF foi pedido sem assinaturas)."""
     ass = laudo.get("assinaturas")
     if not isinstance(ass, dict) or not ass.get("grupos"):
         return []
     from xml.sax.saxutils import escape
-    story = [PageBreak(), Paragraph("ASSINATURAS", estilo_ass_titulo), Spacer(1, 1 * mm)]
+    story = [Spacer(1, 5 * mm), Paragraph("ASSINATURAS", estilo_ass_titulo), Spacer(1, 1 * mm)]
     if ass.get("subtitulo"):
         story += [Paragraph(escape(unescape(ass["subtitulo"])), estilo_ass_sub)]
     # sem a declaração e sem o rodapé (pedido do Tiago, 28/10/2026): só as partes e as linhas para assinar
     story += [Spacer(1, 6 * mm)]
     for n_grupo, g in enumerate(ass["grupos"]):
         if n_grupo:
-            story.append(Spacer(1, 10 * mm))   # só ENTRE os grupos: um espaço depois do último puxava uma página em branco
+            story.append(Spacer(1, 6 * mm))   # só ENTRE os grupos: um espaço depois do último puxava uma página em branco
         bloco = [CabecalhoPartes(g["titulo"]), Spacer(1, 1 * mm)]
         soltos = []   # pessoas seguidas: duas por linha
 
@@ -2170,8 +2171,15 @@ def pagina_assinaturas(laudo):
             else:
                 soltos.append(it)
         fechar()
-        # quebra de página: o grupo inteiro (título + linhas) fica junto; grupo maior que a página quebra entre linhas
-        story += [KeepTogether(bloco)]
+        # quebra de página: o grupo inteiro (título + linhas) fica junto; grupo maior que a página quebra entre linhas.
+        # O 1º grupo leva junto a data e o título ASSINATURAS (nada fica órfão no fim da página).
+        if not n_grupo:
+            # só até a 1ª linha de assinaturas fica colada à data e ao título; as demais linhas do grupo podem
+            # descer para a página seguinte (assim a assinatura sobe para logo depois da data)
+            topo = list(abertura or []) + story + bloco[:3]
+            story = [KeepTogether(topo)] + bloco[3:]
+        else:
+            story += [KeepTogether(bloco)]
     return story
 
 
@@ -2757,8 +2765,8 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
         story += [Paragraph(h, estilo_corrido) for h in txt["finais"] + txt["legal_finais"]]
     fecho = Paragraph(f"{laudo.get('cidade_emissao') or 'Sorocaba'}, {_data_extenso(agora)}.", estilo_fecho)
     story += cartao_contestacao(laudo.get("link_contestacao"), dias)   # no fim, antes das assinaturas
-    story += [Spacer(1, 6 * mm), fecho]
-    story += pagina_assinaturas(laudo)
+    ass_story = pagina_assinaturas(laudo, abertura=[Spacer(1, 6 * mm), fecho])
+    story += ass_story if ass_story else [Spacer(1, 6 * mm), fecho]
 
     a85 = rl_config.useA85
     rl_config.useA85 = 0   # JPEG entra cru (sem ASCII85, que incha 25%)

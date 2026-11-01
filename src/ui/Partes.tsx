@@ -64,12 +64,13 @@ export function partesParaSalvar(partes: Parte[]): Parte[] {
     const x: Parte = { papel: p.papel, tipo: p.tipo, nome: p.nome.trim() };
     if (p.papel === 'outro' && p.papel_livre?.trim()) x.papel_livre = p.papel_livre.trim();
     if (soDigitos(p.documento)) x.documento = soDigitos(p.documento);
+    if (p.cpf_completo && soDigitos(p.documento).length === 11) x.cpf_completo = true;
     if (p.email?.trim()) x.email = p.email.trim();
     if (soDigitos(p.whats)) x.whats = soDigitos(p.whats);
     if (p.papel === 'procurador' && p.procurador_de?.trim()) x.procurador_de = p.procurador_de.trim();
     if (p.tipo === 'pj') {
       const socios = (p.socios ?? []).filter((s) => s.nome.trim()).slice(0, MAX_SOCIOS)
-        .map((s) => ({ nome: s.nome.trim(), ...(soDigitos(s.documento) ? { documento: soDigitos(s.documento) } : {}), ...(s.cargo?.trim() ? { cargo: s.cargo.trim() } : {}) }));
+        .map((s) => ({ nome: s.nome.trim(), ...(soDigitos(s.documento) ? { documento: soDigitos(s.documento) } : {}), ...(s.cargo?.trim() ? { cargo: s.cargo.trim() } : {}), ...(s.cpf_completo && soDigitos(s.documento).length === 11 ? { cpf_completo: true } : {}) }));
       if (socios.length) x.socios = socios;
     }
     return x;
@@ -89,13 +90,20 @@ export function resumoPartes(partes: Parte[] | null | undefined): string {
   return base.join(' · ') + (resto > 0 ? ` (+${resto})` : '');
 }
 
-function CampoDocumento({ valor, aoMudar, rotulo }: { valor: string | null | undefined; aoMudar: (v: string) => void; rotulo: string }) {
+function CampoDocumento({ valor, aoMudar, rotulo, completo, aoCompleto }: { valor: string | null | undefined; aoMudar: (v: string) => void; rotulo: string; completo?: boolean; aoCompleto?: (v: boolean) => void }) {
   const mascarado = (valor ?? '').includes('*');
+  const eCpf = soDigitos(valor).length === 11 && !mascarado;
   return (
     <label className="campo ped-doc">
       <span>{rotulo}</span>
       <input inputMode="numeric" value={mascarado ? valor ?? '' : formatarDocumento(valor)} placeholder="opcional"
         onChange={(e) => aoMudar(soDigitos(e.target.value).slice(0, 14))} />
+      {aoCompleto && eCpf && (
+        <span className="ped-cpf-ck">
+          <input type="checkbox" checked={!!completo} onChange={(e) => aoCompleto(e.target.checked)} aria-label="Mostrar o CPF completo no laudo" />
+          <span>Mostrar completo no laudo</span>
+        </span>
+      )}
     </label>
   );
 }
@@ -104,7 +112,7 @@ function EditorSocio({ s, aoMudar, aoRemover, n }: { s: SocioParte; aoMudar: (s:
   return (
     <div className="ped-socio">
       <label className="campo ped-nome"><span>Sócio / representante {n}</span><input value={s.nome} onChange={(e) => aoMudar({ ...s, nome: e.target.value })} placeholder="Nome completo" /></label>
-      <CampoDocumento rotulo="CPF" valor={s.documento} aoMudar={(documento) => aoMudar({ ...s, documento })} />
+      <CampoDocumento rotulo="CPF" valor={s.documento} aoMudar={(documento) => aoMudar({ ...s, documento })} completo={s.cpf_completo} aoCompleto={(cpf_completo) => aoMudar({ ...s, cpf_completo })} />
       <label className="campo ped-cargo"><span>Cargo</span><input value={s.cargo ?? ''} onChange={(e) => aoMudar({ ...s, cargo: e.target.value })} placeholder="Sócio" /></label>
       <button type="button" className="btn btn-fantasma btn-p ped-x" onClick={aoRemover} aria-label={`Tirar ${s.nome || 'sócio'}`} title="Tirar"><Icone nome="fechar" tam={16} /></button>
     </div>
@@ -135,7 +143,7 @@ function EditorParte({ p, outras, aoMudar, aoRemover, contato }: { p: Parte; out
           </div>
         </div>
         <label className="campo ped-nome"><span>{pj ? 'Razão social' : 'Nome completo'}</span><input value={p.nome} onChange={(e) => aoMudar({ ...p, nome: e.target.value })} /></label>
-        <CampoDocumento rotulo={pj ? 'CNPJ' : 'CPF'} valor={p.documento} aoMudar={(documento) => aoMudar({ ...p, documento })} />
+        <CampoDocumento rotulo={pj ? 'CNPJ' : 'CPF'} valor={p.documento} aoMudar={(documento) => aoMudar({ ...p, documento })} completo={p.cpf_completo} aoCompleto={pj ? undefined : (cpf_completo) => aoMudar({ ...p, cpf_completo })} />
         <button type="button" className="btn btn-fantasma btn-p ped-x" onClick={aoRemover} aria-label={`Tirar ${p.nome || rotuloPapel(p)}`} title="Tirar esta parte"><Icone nome="lixo" tam={16} /></button>
       </div>
       {(p.papel === 'procurador' || (contato && !pj)) && (

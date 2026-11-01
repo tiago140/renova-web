@@ -643,15 +643,18 @@ def _digitos(v):
     return re.sub(r"\D", "", _txt(v))
 
 
-def mascarar_documento(doc):
+def mascarar_documento(doc, completo=False):
     """CPF -> ***.456.789-** ; CNPJ por inteiro (12.345.678/0001-90); outro número: só o final. Já mascarado
-    (painel-laudo-dados mascara para quem não é gestor): fica como veio."""
+    (painel-laudo-dados mascara para quem não é gestor): fica como veio. `completo` (a parte pediu "mostrar CPF
+    completo no laudo"): o CPF sai por inteiro (123.456.789-09)."""
     s = _txt(doc)
     if not s:
         return ""
     if "*" in s:
         return s
     d = _digitos(s)
+    if len(d) == 11 and completo:
+        return f"{d[:3]}.{d[3:6]}.{d[6:9]}-{d[9:]}"
     if len(d) == 11:
         return f"***.{d[3:6]}.{d[6:9]}-**"
     if len(d) == 14:
@@ -659,10 +662,10 @@ def mascarar_documento(doc):
     return f"***{d[-3:]}" if len(d) > 3 else ("***" if d else "")
 
 
-def rotulo_documento(doc):
-    """'CPF ***.456.789-**' | 'CNPJ 12.345.678/0001-90' | 'Doc. ***123' | ''."""
+def rotulo_documento(doc, completo=False):
+    """'CPF ***.456.789-**' | 'CPF 123.456.789-09' (completo) | 'CNPJ 12.345.678/0001-90' | 'Doc. ***123' | ''."""
     s = _txt(doc)
-    m = mascarar_documento(s)
+    m = mascarar_documento(s, completo)
     if not m:
         return ""
     d = _digitos(s)
@@ -732,7 +735,7 @@ def assinaturas_do_laudo(partes):
         itens = []
         for p in sel:
             nome, papel = _txt(p.get("nome")), _papel_rotulo(p)
-            doc = rotulo_documento(p.get("documento"))
+            doc = rotulo_documento(p.get("documento"), p.get("cpf_completo") is True)
             socios = [s for s in (p.get("socios") or []) if isinstance(s, dict) and _txt(s.get("nome"))]
             if _sem_acento(p.get("tipo")) == "pj" and socios:
                 texto = "Pessoa jurídica, representada pelos sócios abaixo"
@@ -742,7 +745,7 @@ def assinaturas_do_laudo(partes):
                               "texto": texto, "assinado": _assinado(p.get("assinado_em")),
                               "socios": [_pessoa(_txt(s.get("nome")),
                                                  " · ".join(x for x in [_txt(s.get("cargo")) or "Sócio",
-                                                                        rotulo_documento(s.get("documento"))] if x),
+                                                                        rotulo_documento(s.get("documento"), s.get("cpf_completo") is True)] if x),
                                                  s.get("assinado_em")) for s in socios]})
             else:
                 itens.append(_pessoa(nome, " · ".join(x for x in [papel, doc] if x), p.get("assinado_em")))
