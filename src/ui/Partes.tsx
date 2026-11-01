@@ -92,7 +92,7 @@ export function resumoPartes(partes: Parte[] | null | undefined): string {
 function CampoDocumento({ valor, aoMudar, rotulo }: { valor: string | null | undefined; aoMudar: (v: string) => void; rotulo: string }) {
   const mascarado = (valor ?? '').includes('*');
   return (
-    <label className="campo pt-doc">
+    <label className="campo ped-doc">
       <span>{rotulo}</span>
       <input inputMode="numeric" value={mascarado ? valor ?? '' : formatarDocumento(valor)} placeholder="opcional"
         onChange={(e) => aoMudar(soDigitos(e.target.value).slice(0, 14))} />
@@ -102,11 +102,11 @@ function CampoDocumento({ valor, aoMudar, rotulo }: { valor: string | null | und
 
 function EditorSocio({ s, aoMudar, aoRemover, n }: { s: SocioParte; aoMudar: (s: SocioParte) => void; aoRemover: () => void; n: number }) {
   return (
-    <div className="pt-socio">
-      <label className="campo pt-nome"><span>Sócio / representante {n}</span><input value={s.nome} onChange={(e) => aoMudar({ ...s, nome: e.target.value })} placeholder="Nome completo" /></label>
+    <div className="ped-socio">
+      <label className="campo ped-nome"><span>Sócio / representante {n}</span><input value={s.nome} onChange={(e) => aoMudar({ ...s, nome: e.target.value })} placeholder="Nome completo" /></label>
       <CampoDocumento rotulo="CPF" valor={s.documento} aoMudar={(documento) => aoMudar({ ...s, documento })} />
-      <label className="campo pt-cargo"><span>Cargo</span><input value={s.cargo ?? ''} onChange={(e) => aoMudar({ ...s, cargo: e.target.value })} placeholder="Sócio" /></label>
-      <button type="button" className="btn btn-fantasma btn-p pt-x" onClick={aoRemover} aria-label={`Tirar ${s.nome || 'sócio'}`} title="Tirar"><Icone nome="fechar" tam={16} /></button>
+      <label className="campo ped-cargo"><span>Cargo</span><input value={s.cargo ?? ''} onChange={(e) => aoMudar({ ...s, cargo: e.target.value })} placeholder="Sócio" /></label>
+      <button type="button" className="btn btn-fantasma btn-p ped-x" onClick={aoRemover} aria-label={`Tirar ${s.nome || 'sócio'}`} title="Tirar"><Icone nome="fechar" tam={16} /></button>
     </div>
   );
 }
@@ -116,32 +116,32 @@ function EditorParte({ p, outras, aoMudar, aoRemover, contato }: { p: Parte; out
   const socios = p.socios ?? [];
   const mudarSocio = (i: number, s: SocioParte | null) => aoMudar({ ...p, socios: s ? socios.map((x, k) => (k === i ? s : x)) : socios.filter((_, k) => k !== i) });
   return (
-    <div className="pt-parte">
-      <div className="pt-linha">
-        <label className="campo pt-papel">
+    <div className="ped-parte">
+      <div className="ped-linha">
+        <label className="campo ped-papel">
           <span>Papel</span>
           <select value={p.papel} onChange={(e) => aoMudar({ ...p, papel: e.target.value as PapelParte })}>
             {PAPEIS.map(([v, r]) => <option key={v} value={v}>{r}</option>)}
           </select>
         </label>
         {p.papel === 'outro' && (
-          <label className="campo pt-livre"><span>Qual?</span><input value={p.papel_livre ?? ''} onChange={(e) => aoMudar({ ...p, papel_livre: e.target.value })} placeholder="Ex.: Corretor" /></label>
+          <label className="campo ped-livre"><span>Qual?</span><input value={p.papel_livre ?? ''} onChange={(e) => aoMudar({ ...p, papel_livre: e.target.value })} placeholder="Ex.: Corretor" /></label>
         )}
-        <div className="campo pt-tipo">
+        <div className="campo ped-tipo">
           <span>Pessoa</span>
-          <div className="pt-seg" role="group" aria-label="Pessoa física ou empresa">
+          <div className="ped-seg" role="group" aria-label="Pessoa física ou empresa">
             <button type="button" aria-pressed={!pj} onClick={() => aoMudar({ ...p, tipo: 'pf' })}>Física</button>
             <button type="button" aria-pressed={pj} onClick={() => aoMudar({ ...p, tipo: 'pj', socios: socios.length ? socios : [{ nome: '', cargo: 'Sócio' }] })}>Empresa</button>
           </div>
         </div>
-        <label className="campo pt-nome"><span>{pj ? 'Razão social' : 'Nome completo'}</span><input value={p.nome} onChange={(e) => aoMudar({ ...p, nome: e.target.value })} /></label>
+        <label className="campo ped-nome"><span>{pj ? 'Razão social' : 'Nome completo'}</span><input value={p.nome} onChange={(e) => aoMudar({ ...p, nome: e.target.value })} /></label>
         <CampoDocumento rotulo={pj ? 'CNPJ' : 'CPF'} valor={p.documento} aoMudar={(documento) => aoMudar({ ...p, documento })} />
-        <button type="button" className="btn btn-fantasma btn-p pt-x" onClick={aoRemover} aria-label={`Tirar ${p.nome || rotuloPapel(p)}`} title="Tirar esta parte"><Icone nome="lixo" tam={16} /></button>
+        <button type="button" className="btn btn-fantasma btn-p ped-x" onClick={aoRemover} aria-label={`Tirar ${p.nome || rotuloPapel(p)}`} title="Tirar esta parte"><Icone nome="lixo" tam={16} /></button>
       </div>
       {(p.papel === 'procurador' || (contato && !pj)) && (
-        <div className="pt-linha pt-linha-2">
+        <div className="ped-linha ped-linha-2">
           {p.papel === 'procurador' && (
-            <label className="campo pt-de">
+            <label className="campo ped-de">
               <span>Procurador de</span>
               <select value={p.procurador_de ?? ''} onChange={(e) => aoMudar({ ...p, procurador_de: e.target.value || null })}>
                 <option value="">Escolha a parte representada</option>
@@ -151,17 +151,17 @@ function EditorParte({ p, outras, aoMudar, aoRemover, contato }: { p: Parte; out
           )}
           {contato && !pj && (
             <>
-              <label className="campo pt-email"><span>E-mail</span><input type="email" value={p.email ?? ''} onChange={(e) => aoMudar({ ...p, email: e.target.value })} placeholder="opcional" /></label>
-              <label className="campo pt-whats"><span>WhatsApp</span><input inputMode="tel" value={p.whats ?? ''} onChange={(e) => aoMudar({ ...p, whats: e.target.value })} placeholder="opcional" /></label>
+              <label className="campo ped-email"><span>E-mail</span><input type="email" value={p.email ?? ''} onChange={(e) => aoMudar({ ...p, email: e.target.value })} placeholder="opcional" /></label>
+              <label className="campo ped-whats"><span>WhatsApp</span><input inputMode="tel" value={p.whats ?? ''} onChange={(e) => aoMudar({ ...p, whats: e.target.value })} placeholder="opcional" /></label>
             </>
           )}
         </div>
       )}
       {pj && (
-        <div className="pt-socios">
+        <div className="ped-socios">
           {socios.map((s, i) => <EditorSocio key={i} n={i + 1} s={s} aoMudar={(x) => mudarSocio(i, x)} aoRemover={() => mudarSocio(i, null)} />)}
           {socios.length < MAX_SOCIOS && (
-            <button type="button" className="btn btn-fantasma btn-p pt-mais" onClick={() => aoMudar({ ...p, socios: [...socios, { nome: '', cargo: 'Sócio' }] })}><Icone nome="mais_" tam={14} />Sócio / representante</button>
+            <button type="button" className="btn btn-fantasma btn-p ped-mais" onClick={() => aoMudar({ ...p, socios: [...socios, { nome: '', cargo: 'Sócio' }] })}><Icone nome="mais_" tam={14} />Sócio / representante</button>
           )}
         </div>
       )}
@@ -179,15 +179,15 @@ export function EditorPartes({ valor, aoMudar, contato = true }: { valor: Parte[
     return 'fiador';
   }
   return (
-    <div className="pt">
-      {valor.length === 0 && <p className="suave pequeno pt-vazio">Nenhuma parte informada. No laudo impresso, a folha de assinaturas sai com linhas em branco para o locador e o locatário.</p>}
+    <div className="ped">
+      {valor.length === 0 && <p className="suave pequeno ped-vazio">Nenhuma parte informada. No laudo impresso, a folha de assinaturas sai com linhas em branco para o locador e o locatário.</p>}
       {valor.map((p, i) => (
         <EditorParte key={i} p={p} outras={nomes(i)} contato={contato}
           aoMudar={(x) => aoMudar(valor.map((y, k) => (k === i ? x : y)))}
           aoRemover={() => aoMudar(valor.filter((_, k) => k !== i))} />
       ))}
       {valor.length < MAX_PARTES && (
-        <button type="button" className="btn btn-p pt-adicionar" onClick={() => aoMudar([...valor, parteVazia(proximoPapel())])}><Icone nome="mais_" tam={14} />Adicionar parte</button>
+        <button type="button" className="btn btn-p ped-adicionar" onClick={() => aoMudar([...valor, parteVazia(proximoPapel())])}><Icone nome="mais_" tam={14} />Adicionar parte</button>
       )}
     </div>
   );

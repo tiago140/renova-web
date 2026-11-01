@@ -692,6 +692,9 @@ def _pessoa(nome, linha, assinado_em=None):
     return {"tipo": "pessoa", "nome": nome, "linha": linha, "assinado": _assinado(assinado_em)}
 
 
+LIMITE_PARTES_CABECALHO = 7   # a partir daqui o cabeçalho mostra só locadores e locatários
+
+
 def partes_cabecalho(partes):
     """Partes no começo do laudo (Tiago, 30/10/2026 — como no padrão antigo dele): [(rótulo, nomes)] para a 1ª faixa do
     cartão do cabeçalho: Locador(es), Locatário(s), Fiador(es) e Outras partes (com o papel). Só os nomes; os
@@ -707,6 +710,11 @@ def partes_cabecalho(partes):
             grupos["outras"].append(f"{_txt(p.get('nome'))} ({_papel_rotulo(p)})")
     rot = {"locador": ("Locador", "Locadores"), "locatario": ("Locatário", "Locatários"),
            "fiador": ("Fiador", "Fiadores"), "outras": ("Outra parte", "Outras partes")}
+    # Muitas partes (Tiago, 01/11/2026): com LIMITE_PARTES_CABECALHO ou mais assinantes, o cabeçalho traz só locadores
+    # e locatários; fiadores, testemunhas e as demais partes ficam na folha de assinaturas (que lista todos).
+    total = sum(len(v) for v in grupos.values())
+    if total >= LIMITE_PARTES_CABECALHO:
+        grupos["fiador"], grupos["outras"] = [], []
     return [(rot[k][len(v) > 1], ", ".join(v)) for k, v in grupos.items() if v]
 
 

@@ -1,30 +1,30 @@
 /* Editor das partes do contrato (ui/Partes.tsx): compacto, no padrão dos campos do painel (estilo.css › .campo). */
-.pt { display: flex; flex-direction: column; gap: 10px; }
-.pt-vazio { margin: 0; }
-.pt-parte { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
-.pt-parte:first-child { border-top: 0; padding-top: 0; }
-.pt-linha { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: flex-end; }
-.pt-linha .campo input, .pt-linha .campo select, .pt-socio .campo input { min-height: 36px; padding-top: 6px; padding-bottom: 6px; font-size: 14px; }
-.pt-papel { flex: 0 0 150px; }
-.pt-livre { flex: 0 1 150px; }
-.pt-tipo { flex: none; }
-.pt-nome { flex: 1 1 220px; }
-.pt-doc { flex: 0 1 170px; }
-.pt-cargo { flex: 0 1 120px; }
-.pt-de { flex: 1 1 260px; }
-.pt-email { flex: 1 1 220px; }
-.pt-whats { flex: 0 1 170px; }
-.pt-x { flex: none; height: 36px; color: var(--muted); }
-.pt-x:hover { color: var(--bad); background: var(--bad-soft); }
-.pt-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; height: 36px; }
-.pt-seg button { border: 0; background: transparent; padding: 0 11px; font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
-.pt-seg button + button { border-left: 1px solid var(--line); }
-.pt-seg button[aria-pressed='true'] { background: var(--brand); color: #fff; }
-.pt-seg button:focus-visible { outline: 2px solid var(--brand-3); outline-offset: -2px; }
-.pt-socios { display: flex; flex-direction: column; gap: 6px; margin-left: 18px; padding-left: 12px; border-left: 2px solid var(--line); }
-.pt-socio { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: flex-end; }
-.pt-mais, .pt-adicionar { align-self: flex-start; }
+.ped { display: flex; flex-direction: column; gap: 10px; }
+.ped-vazio { margin: 0; }
+.ped-parte { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.ped-parte:first-child { border-top: 0; padding-top: 0; }
+.ped-linha { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: flex-end; }
+.ped-linha .campo input, .ped-linha .campo select, .ped-socio .campo input { min-height: 36px; padding-top: 6px; padding-bottom: 6px; font-size: 14px; }
+.ped-papel { flex: 0 0 150px; }
+.ped-livre { flex: 0 1 150px; }
+.ped-tipo { flex: none; }
+.ped-nome { flex: 1 1 220px; }
+.ped-doc { flex: 0 1 170px; }
+.ped-cargo { flex: 0 1 120px; }
+.ped-de { flex: 1 1 260px; }
+.ped-email { flex: 1 1 220px; }
+.ped-whats { flex: 0 1 170px; }
+.ped-x { flex: none; height: 36px; color: var(--muted); }
+.ped-x:hover { color: var(--bad); background: var(--bad-soft); }
+.ped-seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; height: 36px; }
+.ped-seg button { border: 0; background: transparent; padding: 0 11px; font: inherit; font-size: 13px; font-weight: 600; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.ped-seg button + button { border-left: 1px solid var(--line); }
+.ped-seg button[aria-pressed='true'] { background: var(--brand); color: #fff; }
+.ped-seg button:focus-visible { outline: 2px solid var(--brand-3); outline-offset: -2px; }
+.ped-socios { display: flex; flex-direction: column; gap: 6px; margin-left: 18px; padding-left: 12px; border-left: 2px solid var(--line); }
+.ped-socio { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: flex-end; }
+.ped-mais, .ped-adicionar { align-self: flex-start; }
 @media (max-width: 640px) {
-  .pt-papel, .pt-doc, .pt-whats, .pt-cargo { flex: 1 1 140px; }
-  .pt-socios { margin-left: 4px; }
+  .ped-papel, .ped-doc, .ped-whats, .ped-cargo { flex: 1 1 140px; }
+  .ped-socios { margin-left: 4px; }
 }
