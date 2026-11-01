@@ -2116,7 +2116,9 @@ def pagina_assinaturas(laudo):
         story += [Paragraph(escape(unescape(ass["subtitulo"])), estilo_ass_sub)]
     # sem a declaração e sem o rodapé (pedido do Tiago, 28/10/2026): só as partes e as linhas para assinar
     story += [Spacer(1, 6 * mm)]
-    for g in ass["grupos"]:
+    for n_grupo, g in enumerate(ass["grupos"]):
+        if n_grupo:
+            story.append(Spacer(1, 10 * mm))   # só ENTRE os grupos: um espaço depois do último puxava uma página em branco
         bloco = [CabecalhoPartes(g["titulo"]), Spacer(1, 1 * mm)]
         soltos = []   # pessoas seguidas: duas por linha
 
@@ -2135,7 +2137,7 @@ def pagina_assinaturas(laudo):
                 soltos.append(it)
         fechar()
         # quebra de página: o grupo inteiro (título + linhas) fica junto; grupo maior que a página quebra entre linhas
-        story += [KeepTogether(bloco), Spacer(1, 10 * mm)]
+        story += [KeepTogether(bloco)]
     return story
 
 
