@@ -602,7 +602,6 @@ function GradeFotos({ fotos, ambiente, tipo, abrir, inicioAnteriores }: { fotos:
             <button type="button" onClick={() => abrir(fotos, k)} aria-label={`Abrir ${f.video ? 'vídeo' : 'foto'} ${f.seq ? `#${String(f.seq).padStart(4, '0')} ` : ''}${f.nome}`}>
               <div className={`lw-img${f.video ? ' lw-video' : ''}`}>
                 <MidiaDaFoto f={f} />
-                {f.iguais > 0 && <span className="lw-iguais">+{f.iguais} {f.iguais === 1 ? 'igual' : 'iguais'}</span>}
               </div>
             </button>
             <figcaption className="lw-leg">

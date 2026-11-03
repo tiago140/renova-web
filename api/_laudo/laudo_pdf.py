@@ -12,7 +12,7 @@ Ordem do PDF:
 3. CONSIDERAÇÕES INICIAIS (prazo por extenso em negrito) + "CUIDE COMO SE FOSSE SEU!" + aviso das telas;
 4. AMBIENTES: barra escura "nº + nome" e itens em texto corrido justificado "1.1 - Teto: ..." (nº em mono
    azul; subitens 3.2.1 recuados 8 mm) — ou a tabela ITEM | DESCRIÇÃO com estilo_itens="tabela" —
-   seguidos da grade de fotos (3 por linha, legenda de 1 linha, "#0001" e selo "+N iguais") e, na mesma grade,
+   seguidos da grade de fotos (3 por linha, legenda de 1 linha, "#0001"; repetidas agrupadas, sem selo) e, na mesma grade,
    os VÍDEOS do ambiente (quadro_video): quadro do tamanho de uma foto com o poster frame (ou fundo escuro), ▶,
    "VÍDEO n · 0:42" e a data; o quadro inteiro é link e o QR no canto leva ao mesmo lugar — a página web do laudo
    aberta já no vídeo (link_video: `<link_externo>?v=fotos&m=<8 primeiros caracteres do id>`). Sem link_externo,
@@ -683,17 +683,7 @@ class LinhaDeFotos(Flowable):
                 c.setFont(SANS_I, _f(6.5))
                 c.setFillColor(CINZA)
                 c.drawCentredString(fx + fw / 2, fy + fh / 2, "foto indisponível")
-            # selo de repetidas (pequeno, no canto)
-            if iguais:
-                selo = f"+{_num(iguais)} {'igual' if iguais == 1 else 'iguais'}"
-                sw = c.stringWidth(selo, SANS_X, _f(5.6)) + 2.4 * mm
-                c.setFillColor(colors.white)
-                c.setStrokeColor(LINHA)
-                c.setLineWidth(0.4)
-                c.roundRect(ix + w - sw - 1 * mm, iy + h - 4 * mm, sw, 3 * mm, 1.5 * mm, stroke=1, fill=1)
-                c.setFont(SANS_X, _f(5.6))
-                c.setFillColor(ESCURO)
-                c.drawCentredString(ix + w - sw / 2 - 1 * mm, iy + h - 3.1 * mm, selo)
+            # sem selo "+N iguais" sobre a foto (Tiago, 03/11/2026): as repetidas seguem agrupadas, só não aparecem
             # legenda: #0001 · SAÍDA · 1.2 Paredes (a data e a hora vão sobre a foto, em branco)
             yb = y0 + 1.7 * mm
             xl = x + 0.4 * mm
