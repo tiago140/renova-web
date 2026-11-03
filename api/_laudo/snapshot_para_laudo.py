@@ -121,17 +121,15 @@ def cidade_bonita(nome):
 
 
 def cidade_do_imovel(cidade_agenda, endereco):
-    """Cidade do imóvel para o fecho do laudo: a do agendamento; sem ela, a última parte do endereço que o app monta
-    ("Rua X, 21, Bairro, PIRACICABA"), se for só nome (sem número, sem "SP" solto)."""
-    c = cidade_bonita(cidade_agenda)
-    if c:
-        return c
+    """Cidade do fecho (local da assinatura): a que estava cadastrada quando a vistoria nasceu (Tiago, 03/11/2026) —
+    a do endereço gravado na vistoria, que o app monta com rua, bairro e cidade do agendamento ("…, Bairro,
+    PIRACICABA"). Só sem ela vale a cidade atual do agendamento (vistoria antiga ou endereço digitado sem cidade)."""
     partes = [x.strip() for x in str(endereco or "").split(",") if x.strip()]
     if len(partes) >= 3:
         ult = re.sub(r"\s*[-/]\s*[A-Za-z]{2}$", "", partes[-1]).strip()
         if ult and not re.search(r"\d", ult) and len(ult) > 2:
             return cidade_bonita(ult)
-    return ""
+    return cidade_bonita(cidade_agenda)
 
 def _txt(v):
     return "" if v is None else str(v).strip()
