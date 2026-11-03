@@ -87,6 +87,52 @@ class NaoLiberada(ValueError):
 
 # ---------------------------------------------------------------- utilidades
 
+
+# Cidades da região sem acento no cadastro (o painel guarda "PAULINIA", "TIETE"): como escrever no laudo.
+_CIDADES = {
+    "PAULINIA": "Paulínia", "TIETE": "Tietê", "COSMOPOLIS": "Cosmópolis", "SAO PAULO": "São Paulo", "JUNDIAI": "Jundiaí",
+    "SUMARE": "Sumaré", "HORTOLANDIA": "Hortolândia", "SANTA BARBARA D'OESTE": "Santa Bárbara d'Oeste",
+    "SANTA BARBARA DOESTE": "Santa Bárbara d'Oeste", "SAO PEDRO": "São Pedro", "AGUAS DE SAO PEDRO": "Águas de São Pedro",
+    "IRACEMAPOLIS": "Iracemápolis", "TATUI": "Tatuí", "ARACOIABA DA SERRA": "Araçoiaba da Serra", "IPERO": "Iperó",
+    "SAO ROQUE": "São Roque", "ALUMINIO": "Alumínio", "CESARIO LANGE": "Cesário Lange", "JAGUARIUNA": "Jaguariúna",
+    "MOGI GUACU": "Mogi Guaçu", "IPEUNA": "Ipeúna", "CORUMBATAI": "Corumbataí", "CORDEIROPOLIS": "Cordeirópolis",
+    "ITUPEVA": "Itupeva", "SALTO DE PIRAPORA": "Salto de Pirapora", "BOITUVA": "Boituva", "MONTE MOR": "Monte Mor",
+    "SAO JOSE DOS CAMPOS": "São José dos Campos", "SAO CARLOS": "São Carlos", "ARARAQUARA": "Araraquara",
+    "SAO JOAO DA BOA VISTA": "São João da Boa Vista", "ANHEMBI": "Anhembi", "SALTINHO": "Saltinho",
+}
+_MINUSCULAS = {"de", "da", "do", "das", "dos", "e"}
+
+
+def cidade_bonita(nome):
+    """"PIRACICABA" -> "Piracicaba", "RIO DAS PEDRAS" -> "Rio das Pedras", "PAULINIA" -> "Paulínia".
+    Já escrita com minúsculas (como o cadastro mandou) fica como está."""
+    t = re.sub(r"\s+", " ", str(nome or "")).strip(" ,.-")
+    if not t:
+        return ""
+    if t != t.upper():
+        return t
+    chave = "".join(ch for ch in unicodedata.normalize("NFD", t.upper()) if unicodedata.category(ch) != "Mn")
+    if chave in _CIDADES:
+        return _CIDADES[chave]
+    partes = []
+    for i, w in enumerate(t.lower().split(" ")):
+        partes.append(w if i and w in _MINUSCULAS else w[:1].upper() + w[1:])
+    return " ".join(partes)
+
+
+def cidade_do_imovel(cidade_agenda, endereco):
+    """Cidade do imóvel para o fecho do laudo: a do agendamento; sem ela, a última parte do endereço que o app monta
+    ("Rua X, 21, Bairro, PIRACICABA"), se for só nome (sem número, sem "SP" solto)."""
+    c = cidade_bonita(cidade_agenda)
+    if c:
+        return c
+    partes = [x.strip() for x in str(endereco or "").split(",") if x.strip()]
+    if len(partes) >= 3:
+        ult = re.sub(r"\s*[-/]\s*[A-Za-z]{2}$", "", partes[-1]).strip()
+        if ult and not re.search(r"\d", ult) and len(ult) > 2:
+            return cidade_bonita(ult)
+    return ""
+
 def _txt(v):
     return "" if v is None else str(v).strip()
 
@@ -602,7 +648,8 @@ def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_r
         "faxinado": _bool(v.get("faxinado")),
         "duracao": _duracao(ini, fim),
         "info": info,
-        "cidade_emissao": _txt(imob.get("cidade")) or "Sorocaba",
+        # fecho "Piracicaba, 3 de novembro de 2026": a cidade do imóvel (Tiago, 03/11/2026); sem ela, a da imobiliária
+        "cidade_emissao": cidade_do_imovel(ag.get("cidade"), v.get("endereco")) or _txt(imob.get("cidade")) or "Sorocaba",
         "link_externo": _txt(links.get("externo")) or None,
         "link_contestacao": _txt(links.get("contestacao")) or None,
         "revisao": texto_rev,
