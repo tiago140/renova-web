@@ -531,7 +531,7 @@ export interface ContestacaoQuadro extends ContestacaoResumo {
   imobiliaria: string | null;
   /** fim do prazo do link de contestação (rv_links.expira_em) */
   prazo: string | null;
-  itens: { ambiente: string | null; item: string | null; texto: string; respondido: boolean }[];
+  itens: { id: string; ambiente: string | null; item: string | null; texto: string; respondido: boolean; editado?: boolean }[];
 }
 
 export interface ContestacaoCompleta extends ContestacaoResumo {

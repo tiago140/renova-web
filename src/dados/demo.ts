@@ -895,7 +895,7 @@ export const dadosDemo: Dados = {
         ...c, endereco: vistorias.find((v) => v.id === c.vistoria_id)?.endereco ?? '', total: aps.length,
         respondidos: aps.filter((a) => a.resposta_situacao).length, codigo_rv: `RV-2026-0004${n}`, imob_id: null, imobiliaria: 'Imobiliária Demonstração',
         prazo: new Date(Date.now() + (n + 2) * 86400000).toISOString(),
-        itens: aps.map((a) => ({ ambiente: a.ambiente, item: a.item, texto: a.texto, respondido: !!a.resposta_situacao })),
+        itens: aps.map((a) => ({ id: a.id, ambiente: a.ambiente, item: a.item, texto: a.texto, respondido: !!a.resposta_situacao, editado: !!a.texto_editado_em })),
       };
     });
   },

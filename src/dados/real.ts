@@ -759,7 +759,7 @@ export const real: Dados = {
     const vids = [...new Set(cs.map((c) => c.vistoria_id))];
     const links = [...new Set(cs.map((c) => c.link_id).filter((x): x is string => !!x))];
     const [aps, vs, revs, lks, imobs] = await Promise.all([
-      sb().from('rv_apontamentos').select('contestacao_id,ambiente,item,texto,resposta_situacao,criado_em').in('contestacao_id', cs.map((c) => c.id)).is('substituido_em', null).order('criado_em'),
+      sb().from('rv_apontamentos').select('*').in('contestacao_id', cs.map((c) => c.id)).is('substituido_em', null).order('criado_em'),
       sb().from('app_vistorias').select('id,endereco').in('id', vids),
       sb().from('rv_revisoes').select('vistoria_id,codigo_rv,imob_id').in('vistoria_id', vids),
       links.length ? sb().from('rv_links').select('id,expira_em').in('id', links) : Promise.resolve({ data: [] }),
@@ -770,9 +770,9 @@ export const real: Dados = {
     const prazo = new Map(((lks.data ?? []) as { id: string; expira_em: string | null }[]).map((l) => [l.id, l.expira_em]));
     const nomeImob = new Map(imobs.map((i) => [i.id, i.nome]));
     const porC = new Map<string, ContestacaoQuadro['itens']>();
-    for (const a of (aps.data ?? []) as { contestacao_id: string; ambiente: string | null; item: string | null; texto: string; resposta_situacao: string | null }[]) {
+    for (const a of (aps.data ?? []) as { id: string; contestacao_id: string; ambiente: string | null; item: string | null; texto: string; resposta_situacao: string | null; texto_editado_em?: string | null }[]) {
       const l = porC.get(a.contestacao_id) ?? [];
-      l.push({ ambiente: a.ambiente, item: a.item, texto: a.texto ?? '', respondido: !!a.resposta_situacao });
+      l.push({ id: a.id, ambiente: a.ambiente, item: a.item, texto: a.texto ?? '', respondido: !!a.resposta_situacao, editado: !!a.texto_editado_em });
       porC.set(a.contestacao_id, l);
     }
     return cs

@@ -9,8 +9,10 @@ import { dados } from '../dados';
 import type { ContestacaoQuadro } from '../dados/tipos';
 import { Topo } from '../ui/Layout';
 import { Icone } from '../ui/Icone';
-import { Carregando, Erro, FalhaAtualizar, useCarregar } from '../ui/comum';
-import { ROTULO_PAPEL, dataBr, dataHoraBr } from '../util';
+import { Carregando, Erro, FalhaAtualizar, useAviso, useCarregar } from '../ui/comum';
+import { ROTULO_PAPEL, dataBr, dataHoraBr, mensagemErro } from '../util';
+
+const MOTIVOS_EDICAO = ['Correção de português', 'Conteúdo indevido / ofensivo', 'Dados pessoais expostos', 'Outro'];
 
 type Sit = ContestacaoQuadro['situacao'];
 const COLUNAS: [Sit, string, string][] = [
@@ -110,7 +112,7 @@ export default function ContestacoesQuadro() {
                   <span className="selo">{lista.length}</span>
                 </div>
                 {lista.length === 0 && <p className="suave pequeno" style={{ margin: 4 }}>Nenhuma contestação aqui.</p>}
-                {lista.map((c) => <Cartao key={c.id} c={c} gestor={conta.gestor} />)}
+                {lista.map((c) => <Cartao key={c.id} c={c} gestor={conta.gestor} aoMudar={r.recarregar} />)}
               </section>
             );
           })}
@@ -120,7 +122,7 @@ export default function ContestacoesQuadro() {
   );
 }
 
-function Cartao({ c, gestor }: { c: ContestacaoQuadro; gestor: boolean }) {
+function Cartao({ c, gestor, aoMudar }: { c: ContestacaoQuadro; gestor: boolean; aoMudar: () => void }) {
   const d = diasAte(c.prazo);
   const urgente = c.situacao === 'aberta' && d !== null && d <= 3;
   const [todos, setTodos] = useState(false);
@@ -139,17 +141,7 @@ function Cartao({ c, gestor }: { c: ContestacaoQuadro; gestor: boolean }) {
         {c.enviada_em ? ` · enviada em ${dataBr(c.enviada_em)}` : ''}
       </div>
       <div className="pilha" style={{ gap: 6 }}>
-        {itens.map((i, k) => (
-          <div key={k} style={{ background: 'var(--fundo, #F4F5F9)', borderRadius: 8, padding: '6px 8px' }}>
-            <div className="pequeno forte linha" style={{ gap: 6 }}>
-              {i.respondido ? <Icone nome="ok" tam={12} /> : <Icone nome="contestacao" tam={12} />}
-              {[i.ambiente, i.item].filter(Boolean).join(' › ') || 'Vistoria inteira'}
-            </div>
-            <div className="pequeno" style={{ display: '-webkit-box', WebkitLineClamp: todos ? undefined : 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
-              “{i.texto}”
-            </div>
-          </div>
-        ))}
+        {itens.map((i) => <ItemCartao key={i.id} i={i} todos={todos} gestor={gestor} aoMudar={aoMudar} />)}
         {c.itens.length > 3 && (
           <button className="btn btn-fantasma btn-p" onClick={() => setTodos((x) => !x)}>
             {todos ? 'Mostrar menos' : `Ver os ${c.itens.length} itens`}
@@ -168,5 +160,59 @@ function Cartao({ c, gestor }: { c: ContestacaoQuadro; gestor: boolean }) {
         </span>
       </div>
     </article>
+  );
+}
+
+/** Um item contestado no cartão. A equipe Renova edita o texto ali mesmo (português ou conteúdo indevido);
+ *  o original fica no histórico, que só a equipe vê (tela da contestação › "ver o original"). */
+function ItemCartao({ i, todos, gestor, aoMudar }: { i: ContestacaoQuadro['itens'][number]; todos: boolean; gestor: boolean; aoMudar: () => void }) {
+  const aviso = useAviso();
+  const [editar, setEditar] = useState(false);
+  const [texto, setTexto] = useState(i.texto);
+  const [motivo, setMotivo] = useState('');
+  const [salvando, setSalvando] = useState(false);
+  async function salvar() {
+    setSalvando(true);
+    try {
+      const r = await dados.editarApontamento(i.id, texto.trim(), motivo);
+      aviso(r.mudou ? 'Texto editado. O original ficou guardado.' : 'O texto já era esse.');
+      setEditar(false);
+      aoMudar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return (
+    <div style={{ background: 'var(--fundo, #F4F5F9)', borderRadius: 8, padding: '6px 8px' }}>
+      <div className="pequeno forte linha" style={{ gap: 6, justifyContent: 'space-between' }}>
+        <span className="linha" style={{ gap: 6 }}>
+          {i.respondido ? <Icone nome="ok" tam={12} /> : <Icone nome="contestacao" tam={12} />}
+          {[i.ambiente, i.item].filter(Boolean).join(' › ') || 'Vistoria inteira'}
+        </span>
+        {gestor && !editar && (
+          <button className="btn btn-fantasma btn-p" style={{ minHeight: 22, padding: '0 6px' }} onClick={() => { setTexto(i.texto); setEditar(true); }}
+            title="Editar o texto (português ou conteúdo indevido); o original fica guardado"><Icone nome="lapis" tam={12} />Editar</button>
+        )}
+      </div>
+      {editar ? (
+        <div className="pilha" style={{ gap: 6, marginTop: 4 }}>
+          <textarea className="entrada" rows={3} value={texto} onChange={(e) => setTexto(e.target.value)} />
+          <select value={motivo} onChange={(e) => setMotivo(e.target.value)} aria-label="Motivo da edição">
+            <option value="">Motivo da edição…</option>
+            {MOTIVOS_EDICAO.map((m) => <option key={m} value={m}>{m}</option>)}
+          </select>
+          <div className="linha" style={{ gap: 6 }}>
+            <button className="btn btn-marinho btn-p" disabled={salvando || !motivo || !texto.trim() || texto.trim() === i.texto.trim()} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar'}</button>
+            <button className="btn btn-p" onClick={() => setEditar(false)}>Cancelar</button>
+          </div>
+        </div>
+      ) : (
+        <div className="pequeno" style={{ display: '-webkit-box', WebkitLineClamp: todos ? undefined : 3, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>
+          “{i.texto}”{i.editado && <span className="suave mini"> (editado pela Renova)</span>}
+        </div>
+      )}
+    </div>
   );
 }
