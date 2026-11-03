@@ -110,7 +110,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
     if (!dia) return setErro('Informe a data.');
     const h = horarioParaSalvar(tipo, horario);
     if (h.erro) return setErro(h.erro);
-    const ep = erroPartes(partes);
+    const ep = erroPartes(partes, garantia);
     if (ep) return setErro(ep);
     if (salvando) return;
     setSalvando(true);
@@ -210,7 +210,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
             <h2>4. Partes do contrato <span className="suave" style={{ fontWeight: 500 }}>(opcional)</span></h2>
             <p className="suave pequeno" style={{ margin: '4px 0 0' }}>Locadores, locatários, fiador, procurador… Só o nome é obrigatório. Os dados ficam só neste agendamento e no laudo (não há cadastro de pessoas) e saem na folha de assinaturas.</p>
           </div>
-          <EditorPartes valor={partes} aoMudar={setPartes} />
+          <EditorPartes valor={partes} aoMudar={setPartes} garantia={garantia} />
         </section>
 
         <section className="card pilha">

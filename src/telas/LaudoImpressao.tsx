@@ -91,6 +91,8 @@ const ORIGEM: Record<PartesVistoria['origem'], string> = {
  *  (rv_vistoria_partes_salvar) e o PDF sai novo (as partes entram no código do PDF). */
 function PartesParaAssinatura({ vistoriaId, acao, aoFim }: { vistoriaId: string; acao: 'pdf' | 'imprimir'; aoFim: (r: 'seguir' | 'mudou' | null) => void }) {
   const carga = useCarregar(() => dados.partesVistoria(vistoriaId), [vistoriaId]);
+  // garantia do contrato (só a equipe Renova lê; para a imobiliária vem nula e não trava): fiador só com Fiador
+  const gar = useCarregar(() => dados.garantiaDaVistoria(vistoriaId).catch(() => null), [vistoriaId]);
   const [partes, setPartes] = useState<Parte[] | null>(null);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -105,7 +107,7 @@ function PartesParaAssinatura({ vistoriaId, acao, aoFim }: { vistoriaId: string;
   async function salvarEGerar() {
     if (semServidor) return aoFim('seguir');
     if (!partes) return;
-    const e = erroPartes(partes);
+    const e = erroPartes(partes, gar.dados);
     if (e) return setErro(e);
     if (!mudou) return aoFim('seguir');
     setSalvando(true);
@@ -135,7 +137,7 @@ function PartesParaAssinatura({ vistoriaId, acao, aoFim }: { vistoriaId: string;
       </p>
       {carga.erro ? <Erro erro={carga.erro} tentar={carga.recarregar} />
         : semServidor ? <div className="aviso aviso-info pequeno"><Icone nome="info" />O servidor ainda não guarda as partes do laudo: o laudo sai com as linhas de assinatura em branco.</div>
-        : partes ? <EditorPartes valor={partes} aoMudar={setPartes} contato={false} />
+        : partes ? <EditorPartes valor={partes} aoMudar={setPartes} contato={false} garantia={gar.dados} />
         : <Carregando texto="Lendo as partes…" />}
       {erro && <div className="aviso aviso-erro" role="alert" style={{ marginTop: 10 }}><Icone nome="alerta" />{erro}</div>}
     </Modal>

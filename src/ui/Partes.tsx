@@ -1,7 +1,7 @@
 // Partes do contrato (locador, locatário, fiador, caucionante, procurador, testemunha, administradora, outro) — sem
 // cadastro de pessoas: os dados ficam só no agendamento (portal_agenda.partes) e na vistoria (rv_revisoes.partes).
 // Cada parte é pessoa física ou empresa (com sócios / representantes); só o nome é obrigatório.
-import type { PapelParte, Parte, SocioParte } from '../dados/tipos';
+import type { Garantia, PapelParte, Parte, SocioParte } from '../dados/tipos';
 import { cpfValido, formatarDocumento, soDigitos } from '../util';
 import { Icone } from './Icone';
 import './partes.css';
@@ -10,7 +10,38 @@ export const PAPEIS: [PapelParte, string][] = [
   ['locador', 'Locador'], ['locatario', 'Locatário'], ['fiador', 'Fiador'], ['caucionante', 'Caucionante'],
   ['procurador', 'Procurador'], ['testemunha', 'Testemunha'], ['administradora', 'Administradora'], ['outro', 'Outro'],
 ];
-const ROTULO = Object.fromEntries(PAPEIS) as Record<PapelParte, string>;
+const ROTULO = { ...Object.fromEntries(PAPEIS), '': 'Parte' } as Record<PapelParte, string>;
+
+const NOME_GARANTIA: Record<string, string> = {
+  fianca: 'Seguro fiança', caucao: 'Caução', fiador: 'Fiador', titulo: 'Título de capitalização',
+  credaluga: 'Credaluga', garantidora: 'Garantidora', sem: 'Sem garantia',
+};
+
+/** Papel que não combina com a garantia do contrato (Tiago, 03/11/2026: laudo com "Seguro fiança" e um fiador).
+ *  Fiador só com garantia Fiador; caucionante só com Caução. Sem garantia informada, não trava. */
+export function papelForaDaGarantia(papel: PapelParte, garantia?: Garantia | string | null): string {
+  const g = (garantia ?? '').trim();
+  if (!g) return '';
+  if (papel === 'fiador' && g !== 'fiador') return `A garantia deste contrato é ${NOME_GARANTIA[g] ?? g}: não tem fiador. Troque a garantia para Fiador ou mude o papel.`;
+  if (papel === 'caucionante' && g !== 'caucao') return `A garantia deste contrato é ${NOME_GARANTIA[g] ?? g}: não tem caucionante. Troque a garantia para Caução ou mude o papel.`;
+  return '';
+}
+
+/** A mesma pessoa em dois papéis do contrato (mesmo CPF/CNPJ ou mesmo nome): locatário que também é fiador… */
+export function pessoaRepetida(partes: Parte[]): string {
+  const principais = partes.filter((p) => p.nome?.trim() && ['locador', 'locatario', 'fiador', 'caucionante'].includes(p.papel));
+  for (let i = 0; i < principais.length; i++) {
+    for (let k = i + 1; k < principais.length; k++) {
+      const a = principais[i], b = principais[k];
+      if (a.papel === b.papel) continue;
+      const da = soDigitos(a.documento), db = soDigitos(b.documento);
+      const mesmoDoc = da.length >= 11 && da === db;
+      const mesmoNome = a.nome.trim().toLowerCase().replace(/\s+/g, ' ') === b.nome.trim().toLowerCase().replace(/\s+/g, ' ');
+      if (mesmoDoc || mesmoNome) return `${a.nome.trim()} aparece como ${rotuloPapel(a)} e como ${rotuloPapel(b)}. Confira se está certo.`;
+    }
+  }
+  return '';
+}
 const MAX_PARTES = 40;
 const MAX_SOCIOS = 20;
 
@@ -43,9 +74,12 @@ function erroDocumento(doc: string | null | undefined, quem: string): string {
 }
 
 /** Primeira coisa errada nas partes ('' = pode salvar). Linhas totalmente vazias são ignoradas. */
-export function erroPartes(partes: Parte[]): string {
+export function erroPartes(partes: Parte[], garantia?: Garantia | string | null): string {
   for (const p of partes.filter(temAlgo)) {
     const quem = p.nome.trim() || rotuloPapel(p);
+    if (!p.papel) return `Escolha o papel de ${p.nome.trim() || 'cada parte'} (locador, locatário, fiador…).`;
+    const fora = papelForaDaGarantia(p.papel, garantia);
+    if (fora) return `${quem}: ${fora}`;
     if (!p.nome.trim()) return `Informe o nome ${p.tipo === 'pj' ? '(razão social) ' : ''}de cada parte (${rotuloPapel(p)}).`;
     const e = erroDocumento(p.documento, quem);
     if (e) return e;
@@ -119,7 +153,8 @@ function EditorSocio({ s, aoMudar, aoRemover, n }: { s: SocioParte; aoMudar: (s:
   );
 }
 
-function EditorParte({ p, outras, aoMudar, aoRemover, contato }: { p: Parte; outras: string[]; aoMudar: (p: Parte) => void; aoRemover: () => void; contato: boolean }) {
+function EditorParte({ p, outras, aoMudar, aoRemover, contato, garantia }: { p: Parte; outras: string[]; aoMudar: (p: Parte) => void; aoRemover: () => void; contato: boolean; garantia?: Garantia | string | null }) {
+  const fora = papelForaDaGarantia(p.papel, garantia);
   const pj = p.tipo === 'pj';
   const socios = p.socios ?? [];
   const mudarSocio = (i: number, s: SocioParte | null) => aoMudar({ ...p, socios: s ? socios.map((x, k) => (k === i ? s : x)) : socios.filter((_, k) => k !== i) });
@@ -128,8 +163,12 @@ function EditorParte({ p, outras, aoMudar, aoRemover, contato }: { p: Parte; out
       <div className="ped-linha">
         <label className="campo ped-papel">
           <span>Papel</span>
-          <select value={p.papel} onChange={(e) => aoMudar({ ...p, papel: e.target.value as PapelParte })}>
-            {PAPEIS.map(([v, r]) => <option key={v} value={v}>{r}</option>)}
+          <select value={p.papel} onChange={(e) => aoMudar({ ...p, papel: e.target.value as PapelParte })} aria-invalid={!p.papel || !!fora}>
+            {!p.papel && <option value="" disabled>Escolha o papel</option>}
+            {PAPEIS.map(([v, r]) => {
+              const bloqueado = !!papelForaDaGarantia(v, garantia) && v !== p.papel;
+              return <option key={v} value={v} disabled={bloqueado}>{r}{bloqueado ? ' (não combina com a garantia)' : ''}</option>;
+            })}
           </select>
         </label>
         {p.papel === 'outro' && (
@@ -146,6 +185,7 @@ function EditorParte({ p, outras, aoMudar, aoRemover, contato }: { p: Parte; out
         <CampoDocumento rotulo={pj ? 'CNPJ' : 'CPF'} valor={p.documento} aoMudar={(documento) => aoMudar({ ...p, documento })} completo={p.cpf_completo} aoCompleto={pj ? undefined : (cpf_completo) => aoMudar({ ...p, cpf_completo })} />
         <button type="button" className="btn btn-fantasma btn-p ped-x" onClick={aoRemover} aria-label={`Tirar ${p.nome || rotuloPapel(p)}`} title="Tirar esta parte"><Icone nome="lixo" tam={16} /></button>
       </div>
+      {fora && <div className="aviso aviso-erro pequeno" role="alert">{fora}</div>}
       {(p.papel === 'procurador' || (contato && !pj)) && (
         <div className="ped-linha ped-linha-2">
           {p.papel === 'procurador' && (
@@ -179,21 +219,22 @@ function EditorParte({ p, outras, aoMudar, aoRemover, contato }: { p: Parte; out
 
 /** Editor livre das partes: "+ Adicionar parte", papel (com "Outro" livre), física/empresa, sócios, procurador de quem.
  *  `contato` mostra e-mail e WhatsApp da pessoa física (no agendamento; na impressão não precisa). */
-export function EditorPartes({ valor, aoMudar, contato = true }: { valor: Parte[]; aoMudar: (p: Parte[]) => void; contato?: boolean }) {
+export function EditorPartes({ valor, aoMudar, contato = true, garantia }: { valor: Parte[]; aoMudar: (p: Parte[]) => void; contato?: boolean; garantia?: Garantia | string | null }) {
   const nomes = (i: number) => valor.filter((x, k) => k !== i && x.papel !== 'procurador' && x.nome.trim()).map((x) => x.nome.trim());
   function proximoPapel(): PapelParte {
     if (!valor.some((p) => p.papel === 'locador')) return 'locador';
     if (!valor.some((p) => p.papel === 'locatario')) return 'locatario';
-    return 'fiador';
+    return '';   // da 3ª em diante o papel é escolhido (antes nascia "Fiador" sozinho)
   }
   return (
     <div className="ped">
       {valor.length === 0 && <p className="suave pequeno ped-vazio">Nenhuma parte informada. No laudo impresso, a folha de assinaturas sai com linhas em branco para o locador e o locatário.</p>}
       {valor.map((p, i) => (
-        <EditorParte key={i} p={p} outras={nomes(i)} contato={contato}
+        <EditorParte key={i} p={p} outras={nomes(i)} contato={contato} garantia={garantia}
           aoMudar={(x) => aoMudar(valor.map((y, k) => (k === i ? x : y)))}
           aoRemover={() => aoMudar(valor.filter((_, k) => k !== i))} />
       ))}
+      {pessoaRepetida(valor) && <div className="aviso pequeno">{pessoaRepetida(valor)}</div>}
       {valor.length < MAX_PARTES && (
         <button type="button" className="btn btn-p ped-adicionar" onClick={() => aoMudar([...valor, parteVazia(proximoPapel())])}><Icone nome="mais_" tam={14} />Adicionar parte</button>
       )}

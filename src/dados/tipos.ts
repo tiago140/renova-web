@@ -98,7 +98,7 @@ export interface Pessoa {
 
 // ---------- Partes do contrato (sem cadastro de pessoas: vivem só no agendamento e na vistoria) ----------
 
-export type PapelParte = 'locador' | 'locatario' | 'fiador' | 'caucionante' | 'procurador' | 'testemunha' | 'administradora' | 'outro';
+export type PapelParte = 'locador' | 'locatario' | 'fiador' | 'caucionante' | 'procurador' | 'testemunha' | 'administradora' | 'outro' | ''; // '' = ainda não escolhido (a 3ª parte em diante nasce assim)
 
 /** Sócio / representante de uma parte pessoa jurídica. */
 export interface SocioParte {

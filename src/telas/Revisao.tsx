@@ -20,6 +20,7 @@ import { EquipeDaVistoria } from './EquipeVistoria';
 import { BuscaCtx, PainelBusca, TextoDestacado, type AbaBusca } from './LocalizarSubstituir';
 import { BotaoDataLaudo } from './DataLaudo';
 import { BotaoGarantia } from '../ui/Garantia';
+import { papelForaDaGarantia, pessoaRepetida, rotuloPapel } from '../ui/Partes';
 import { BotaoMedidores } from '../ui/Medidores';
 import { DocumentoTexto } from './DocumentoTexto';
 
@@ -42,6 +43,16 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
   const ia = useRevisaoIa(id, r.recarregar);
   const autoIniciada = useRef(false);
   const [liberar, setLiberar] = useState(false);
+  // Partes x garantia (Tiago, 03/11/2026): fiador com "Seguro fiança" trava o Liberar; a mesma pessoa em dois papéis avisa.
+  const [versaoPartes, setVersaoPartes] = useState(0);
+  const conf = useCarregar(async () => {
+    if (!conta.gestor) return { trava: [] as string[], aviso: '' };
+    const [p, g] = await Promise.all([dados.partesVistoria(id).catch(() => null), dados.garantiaDaVistoria(id).catch(() => null)]);
+    const partes = p?.partes ?? [];
+    const trava = partes.map((x) => (papelForaDaGarantia(x.papel, g) ? `${x.nome} (${rotuloPapel(x)}): ${papelForaDaGarantia(x.papel, g)}` : '')).filter(Boolean);
+    return { trava, aviso: pessoaRepetida(partes) };
+  }, [id, conta.gestor, versaoPartes]);
+  const travaPartes = conf.dados?.trava ?? [];
   const [ver, setVer] = useState<{ fotos: FotoVer[]; i: number } | null>(null);
   // Localizar e substituir (Ctrl+F): painel ao lado; a busca destaca as ocorrências no texto dos itens
   const [painelBusca, setBuscaPainel] = useState<{ aba: AbaBusca; foco: number } | null>(null);
@@ -123,10 +134,12 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
             title="Procurar e trocar palavras em todos os itens, e revisar o português (Ctrl+F)"><Icone nome="busca" />Localizar e corrigir</button>
         )}
         {conta.gestor && revisao.situacao === 'em_revisao' && (
-          <button className="btn btn-ok" disabled={ia.progresso.rodando} title={ia.progresso.rodando ? 'A IA ainda está revisando: espere terminar (ou pause) para liberar' : undefined}
+          <button className="btn btn-ok" disabled={ia.progresso.rodando || travaPartes.length > 0}
+            title={ia.progresso.rodando ? 'A IA ainda está revisando: espere terminar (ou pause) para liberar'
+              : travaPartes.length ? 'As partes não combinam com a garantia: corrija antes de liberar' : undefined}
             onClick={() => setLiberar(true)}><Icone nome="ok" />{ia.progresso.rodando ? 'IA revisando…' : 'Liberar'}</button>
         )}
-        {conta.gestor && <BotaoGarantia vistoriaId={id} aoMudar={r.recarregar} />}
+        {conta.gestor && <BotaoGarantia vistoriaId={id} aoMudar={() => { r.recarregar(); setVersaoPartes((n) => n + 1); }} />}
         {conta.gestor && <BotaoMedidores vistoriaId={id} aoMudar={r.recarregar} />}
         {conta.gestor && liberada && <AcoesSituacao id={id} situacao={revisao.situacao} recarregar={r.recarregar} />}
         {/* só o administrador da imobiliária muda a data do laudo (registrado; o master vê em Ajustes) */}
@@ -134,6 +147,18 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
       </Topo>
       <FalhaAtualizar erro={r.erro} dados={rc} tentar={r.recarregar} />
       <AvisoFotos f={fotosUrls} />
+      {travaPartes.length > 0 && (
+        <div className="aviso aviso-erro" role="alert" style={{ marginBottom: 14 }}>
+          <Icone nome="alerta" />
+          <span>
+            <b>Partes x garantia: </b>{travaPartes.join(' ')} Corrija em <b>Garantia</b> ou nas partes (Laudo para imprimir › Partes)
+            {revisao.situacao === 'em_revisao' ? '; o Liberar fica travado até lá.' : ' e gere o PDF de novo.'}
+          </span>
+        </div>
+      )}
+      {conf.dados?.aviso && (
+        <div className="aviso" style={{ marginBottom: 14 }}><Icone nome="info" /><span>{conf.dados.aviso}</span></div>
+      )}
 
       {liberada && revisao.liberada_em && (
         <div className={`aviso ${revisao.revisor_email === 'IA' ? 'aviso-info' : 'aviso-ok'}`} style={{ marginBottom: 14 }}>
