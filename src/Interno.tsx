@@ -21,6 +21,7 @@ const Vistorias = lazy(() => import('./telas/Vistorias'));
 const Revisao = lazy(() => import('./telas/Revisao'));
 const LaudoImpressao = lazy(() => import('./telas/LaudoImpressao'));
 const ContestacaoTela = lazy(() => import('./telas/Contestacao'));
+const ContestacoesQuadro = lazy(() => import('./telas/ContestacoesQuadro'));
 const Imobiliarias = lazy(() => import('./telas/Imobiliarias'));
 const ImobiliariaFicha = lazy(() => import('./telas/ImobiliariaFicha'));
 const Ajustes = lazy(() => import('./telas/Ajustes'));
@@ -159,6 +160,8 @@ export default function Interno() {
             <Route path="/rescisoes" element={<Rescisoes />} />
             <Route path="/rescisoes/:id/agendar" element={<AgendarRescisao />} />
             <Route path="/busca" element={<Busca />} />
+            {/* todas as contestações num quadro (equipe Renova: todas; imobiliária: as dela) */}
+            <Route path="/contestacoes" element={<ContestacoesQuadro />} />
             {/* "Inquilinos e locadores" saiu (por segurança as partes não ficam em cadastro): o link antigo cai em Vistorias */}
             <Route path="/pessoas" element={<Navigate to="/vistorias" replace />} />
             {!gestor && conta.imob && (
@@ -170,7 +173,6 @@ export default function Interno() {
             {gestor && (
               <>
                 <Route path="/operacao" element={<Operacao />} />
-                <Route path="/contestacoes" element={<Navigate to="/vistorias?etapa=contestacao" replace />} />
                 <Route path="/contestacoes/:id" element={<ContestacaoTela />} />
                 <Route path="/imobiliarias" element={<Imobiliarias />} />
                 <Route path="/imobiliarias/:id" element={<ImobiliariaFicha />} />

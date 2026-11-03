@@ -1,7 +1,7 @@
 // Contrato de acesso a dados do painel. Toda leitura/escrita passa por aqui:
 // real.ts (Supabase) e demo.ts (dados fictícios) implementam a mesma interface.
 import type {
-  AcessoImob, Agendamento, Ajustes, BloqueiosLiberacao, Rescisao, ResultadoBusca, Vaga, AgendamentoForm, Assinatura, ContestacaoCompleta, ContestacaoResumo, EventoLinha,
+  AcessoImob, Agendamento, Ajustes, BloqueiosLiberacao, Rescisao, ResultadoBusca, Vaga, AgendamentoForm, Assinatura, ContestacaoCompleta, ContestacaoQuadro, ContestacaoResumo, EventoLinha,
   Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Papel, Parte, PartesVistoria, PedidoImob, Perfil, Pessoa, RespostaSituacao,
   RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia, MedidoresDoLaudo,
   AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador, ModoAtribuicao, ResultadoAtribuicao, EquipeRegioes, LimiteRegiao, ResultadoTroca, TrocaTexto,
@@ -192,6 +192,8 @@ export interface Dados {
 
   // Contestações
   contestacoes(escopo?: Escopo): Promise<ContestacaoResumo[]>;
+  /** Todas as contestações com código, imobiliária, prazo e o texto de cada item (tela Contestações). */
+  contestacoesQuadro(escopo?: Escopo): Promise<ContestacaoQuadro[]>;
   contestacao(id: string): Promise<ContestacaoCompleta>;
   /**
    * Resposta ao apontamento (rv_responder_apontamento_v2; sem ela no servidor, a antiga + o mesmo efeito daqui):

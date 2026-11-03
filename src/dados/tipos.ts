@@ -520,6 +520,16 @@ export interface ContestacaoResumo {
   email_mascarado?: string | null;
 }
 
+/** Quadro de contestações (todas de uma vez, Tiago 03/11/2026): o resumo + o que precisa para decidir sem abrir. */
+export interface ContestacaoQuadro extends ContestacaoResumo {
+  codigo_rv: string | null;
+  imob_id: string | null;
+  imobiliaria: string | null;
+  /** fim do prazo do link de contestação (rv_links.expira_em) */
+  prazo: string | null;
+  itens: { ambiente: string | null; item: string | null; texto: string; respondido: boolean }[];
+}
+
 export interface ContestacaoCompleta extends ContestacaoResumo {
   /** CPF e e-mail completos de quem contestou: só a equipe Renova recebe (rv_contestacao_identidade). */
   identidade?: { cpf: string; email: string } | null;

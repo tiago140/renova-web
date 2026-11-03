@@ -31,6 +31,7 @@ export const MENU_GESTOR: ItemMenu[] = [
   { para: '/agenda', nome: 'Agenda', icone: 'calendar' },
   // Vistorias: uma entrada só (Lista, Revisão/correções, Laudos e Contestações são etapas da mesma tela)
   { para: '/vistorias', nome: 'Vistorias', icone: 'list-check' },
+  { para: '/contestacoes', nome: 'Contestações', icone: 'message-report' },
   // Clientes
   { para: '/imobiliarias', nome: 'Imobiliárias', icone: 'building-community' },
   { para: '/imoveis', nome: 'Imóveis', icone: 'home' },
@@ -43,6 +44,7 @@ export const MENU_GESTOR: ItemMenu[] = [
 export const MENU_IMOB: ItemMenu[] = [
   // uma entrada só: a lista e a agenda são abas da mesma tela (AbasMinhasVistorias)
   { para: '/vistorias', nome: 'Minhas vistorias', icone: 'list-check' },
+  { para: '/contestacoes', nome: 'Contestações', icone: 'message-report' },
   { para: '/imoveis', nome: 'Imóveis', icone: 'home' },
   { para: '/personalizacao', nome: 'Personalização do laudo', icone: 'adjustments' },
 ];
@@ -90,7 +92,7 @@ export function Layout() {
   const menu = conta.gestor ? MENU_GESTOR : MENU_IMOB;
   const imobs = conta.perfil.tipo === 'imob' ? conta.perfil.imobs : [];
   // a ficha da contestação pertence a Vistorias (a lista de contestações virou a etapa "Contestação")
-  const atual = itemAtivo(menu, local.pathname.startsWith('/contestacoes') || (!conta.gestor && local.pathname.startsWith('/agenda')) ? '/vistorias' : local.pathname, local.pathname.startsWith('/contestacoes') || (!conta.gestor && local.pathname.startsWith('/agenda')) ? '' : local.search);
+  const atual = itemAtivo(menu, !conta.gestor && local.pathname.startsWith('/agenda') ? '/vistorias' : local.pathname, !conta.gestor && local.pathname.startsWith('/agenda') ? '' : local.search);
 
   // dentro do portal: avisa a rota atual (o portal marca a seção no menu dele e guarda no endereço)
   useEffect(() => {

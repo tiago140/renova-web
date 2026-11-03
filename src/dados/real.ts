@@ -8,7 +8,7 @@ import { sb } from './supabase';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config';
 import type {
   AcessoImob, AchadoIa, Agendamento, AgendamentoForm, Apontamento, Assinatura, AtribuicaoCfg, AtribuicaoInfo, Bloqueio, BloqueiosLiberacao, CandidatoVistoriador,
-  ContestacaoResumo, Correcao, EventoLinha, ExecucaoIa, ResultadoAtribuicao, IaPendentes, Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, SituacaoRevisao, Vaga, VistoriaResumo,
+  ContestacaoQuadro, ContestacaoResumo, Correcao, EventoLinha, ExecucaoIa, ResultadoAtribuicao, IaPendentes, Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, SituacaoRevisao, Vaga, VistoriaResumo,
   EquipeRegioes, LimiteRegiao, ResultadoTroca, SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada, Garantia, MedidoresDoLaudo,
 } from './tipos';
 import { dataBr, enderecoLinha, linkDaRescisao, rotuloSituacao, rotuloTipo, soDigitos } from '../util';
@@ -747,6 +747,40 @@ export const real: Dados = {
     ]);
     const end = new Map(((vs.data ?? []) as { id: string; endereco: string }[]).map((v) => [v.id, v.endereco]));
     return cs.map((c) => ({ ...c, endereco: end.get(c.vistoria_id) ?? '', total: contagem.get(c.id)?.t ?? 0, respondidos: contagem.get(c.id)?.r ?? 0 }));
+  },
+  async contestacoesQuadro(escopo) {
+    const cs = lista(await sb().from('rv_contestacoes').select('*').not('enviada_em', 'is', null).order('enviada_em', { ascending: false }).limit(500), 'ler as contestações') as (ContestacaoResumo & { link_id: string | null })[];
+    if (!cs.length) return [];
+    const vids = [...new Set(cs.map((c) => c.vistoria_id))];
+    const links = [...new Set(cs.map((c) => c.link_id).filter((x): x is string => !!x))];
+    const [aps, vs, revs, lks, imobs] = await Promise.all([
+      sb().from('rv_apontamentos').select('contestacao_id,ambiente,item,texto,resposta_situacao,criado_em').in('contestacao_id', cs.map((c) => c.id)).is('substituido_em', null).order('criado_em'),
+      sb().from('app_vistorias').select('id,endereco').in('id', vids),
+      sb().from('rv_revisoes').select('vistoria_id,codigo_rv,imob_id').in('vistoria_id', vids),
+      links.length ? sb().from('rv_links').select('id,expira_em').in('id', links) : Promise.resolve({ data: [] }),
+      real.imobiliarias().catch(() => [] as Imobiliaria[]),
+    ]);
+    const end = new Map(((vs.data ?? []) as { id: string; endereco: string }[]).map((v) => [v.id, v.endereco]));
+    const rev = new Map(((revs.data ?? []) as { vistoria_id: string; codigo_rv: string | null; imob_id: string | null }[]).map((r) => [r.vistoria_id, r]));
+    const prazo = new Map(((lks.data ?? []) as { id: string; expira_em: string | null }[]).map((l) => [l.id, l.expira_em]));
+    const nomeImob = new Map(imobs.map((i) => [i.id, i.nome]));
+    const porC = new Map<string, ContestacaoQuadro['itens']>();
+    for (const a of (aps.data ?? []) as { contestacao_id: string; ambiente: string | null; item: string | null; texto: string; resposta_situacao: string | null }[]) {
+      const l = porC.get(a.contestacao_id) ?? [];
+      l.push({ ambiente: a.ambiente, item: a.item, texto: a.texto ?? '', respondido: !!a.resposta_situacao });
+      porC.set(a.contestacao_id, l);
+    }
+    return cs
+      .map((c) => {
+        const r = rev.get(c.vistoria_id);
+        const itens = porC.get(c.id) ?? [];
+        return {
+          ...c, endereco: end.get(c.vistoria_id) ?? '', total: itens.length, respondidos: itens.filter((i) => i.respondido).length,
+          codigo_rv: r?.codigo_rv ?? null, imob_id: r?.imob_id ?? null, imobiliaria: (r?.imob_id && nomeImob.get(r.imob_id)) || null,
+          prazo: (c.link_id && prazo.get(c.link_id)) || null, itens,
+        };
+      })
+      .filter((c) => !escopo?.imobId || c.imob_id === escopo.imobId);
   },
   async contestacao(id) {
     const c = ok(await sb().from('rv_contestacoes').select('*').eq('id', id).maybeSingle(), 'ler a contestação') as ContestacaoResumo | null;
