@@ -878,6 +878,15 @@ export const dadosDemo: Dados = {
       return { ...c, endereco: vistorias.find((v) => v.id === c.vistoria_id)?.endereco ?? '', total: aps.length, respondidos: aps.filter((a) => a.resposta_situacao).length };
     });
   },
+  async editarApontamento(id, texto, motivo) {
+    await espera();
+    const a = apontamentos.find((x) => x.id === id);
+    if (!a || a.texto === texto.trim()) return { mudou: false };
+    (a.edicoes ??= []).push({ texto_antes: a.texto, texto_depois: texto.trim(), motivo, por: 'revisor@renovavistoria.com.br', em: new Date().toISOString() });
+    a.texto = texto.trim();
+    a.texto_editado_em = new Date().toISOString();
+    return { mudou: true };
+  },
   async contestacoesQuadro() {
     await espera();
     return contestacoes.map((c, n) => {

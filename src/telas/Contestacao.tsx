@@ -8,6 +8,9 @@ import { Carregando, Erro, FalhaAtualizar, Visualizador, useAviso, useCarregar, 
 import { ROTULO_PAPEL, dataHoraBr, formatarDocumento, mensagemErro } from '../util';
 import { SIT_CONTESTACAO } from '../ui/Selos';
 
+// Motivos para a equipe Renova editar o texto que a pessoa escreveu (Tiago, 03/11/2026).
+const MOTIVOS_EDICAO = ['Correção de português', 'Conteúdo indevido / ofensivo', 'Dados pessoais expostos', 'Outro'];
+
 // Cada resposta promete só o que acontece ao gravar (rv_responder_apontamento_v2).
 const RESPOSTAS: { k: RespostaSituacao; t: string; d: string }[] = [
   { k: 'mantido', t: 'Mantido', d: 'O laudo continua como está. Explique o motivo abaixo.' },
@@ -58,6 +61,25 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
   const [salvando, setSalvando] = useState(false);
   const [editar, setEditar] = useState(!a.resposta_situacao);
   const fotos: FotoVer[] = (a.fotosUrl ?? []).map((u, k) => ({ url: u, legenda: `Foto enviada ${k + 1}` }));
+  const [editTexto, setEditTexto] = useState(false);
+  const [novoTexto, setNovoTexto] = useState(a.texto);
+  const [motivo, setMotivo] = useState('');
+  const [salvandoTexto, setSalvandoTexto] = useState(false);
+
+  async function salvarTexto() {
+    if (salvandoTexto) return;
+    setSalvandoTexto(true);
+    try {
+      const r = await dados.editarApontamento(a.id, novoTexto.trim(), motivo);
+      aviso(r.mudou ? 'Texto da contestação editado. O original ficou guardado.' : 'O texto já era esse.');
+      setEditTexto(false);
+      aoSalvar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setSalvandoTexto(false);
+    }
+  }
 
   async function salvar() {
     if (!sit || salvando) return;
@@ -91,8 +113,38 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
           {item && <Link className="pequeno" to={`/vistorias/${vistoriaId}#item-${item.id}`}>Ver fotos do laudo ({item.fotos.length})</Link>}
         </div>
         <div>
-          <div className="rotulo-sec" style={{ marginTop: 0 }}>O que a pessoa contestou</div>
-          <p className="item-texto" style={{ marginTop: 0 }}>{a.texto}</p>
+          <div className="linha-entre">
+            <div className="rotulo-sec" style={{ marginTop: 0 }}>O que a pessoa contestou</div>
+            {!editTexto && <button className="btn btn-fantasma btn-p" onClick={() => setEditTexto(true)} title="Corrigir o português ou tirar conteúdo indevido (o original fica guardado)"><Icone nome="lapis" tam={14} />Editar texto</button>}
+          </div>
+          {editTexto ? (
+            <div className="pilha" style={{ gap: 8 }}>
+              <textarea className="entrada" rows={4} value={novoTexto} onChange={(e) => setNovoTexto(e.target.value)} />
+              <div className="opcoes">
+                {MOTIVOS_EDICAO.map((m) => (
+                  <button key={m} type="button" className="opcao" aria-pressed={motivo === m} onClick={() => setMotivo(m)}>{m}</button>
+                ))}
+              </div>
+              <div className="linha">
+                <button className="btn btn-marinho btn-p" disabled={salvandoTexto || !motivo || !novoTexto.trim() || novoTexto.trim() === a.texto.trim()} onClick={salvarTexto}>{salvandoTexto ? 'Salvando…' : 'Salvar o texto'}</button>
+                <button className="btn btn-p" onClick={() => { setEditTexto(false); setNovoTexto(a.texto); setMotivo(''); }}>Cancelar</button>
+              </div>
+              <span className="suave mini">A imobiliária passa a ver o texto editado. O original fica guardado e só a equipe Renova vê.</span>
+            </div>
+          ) : (
+            <p className="item-texto" style={{ marginTop: 0 }}>{a.texto}</p>
+          )}
+          {!editTexto && a.edicoes && a.edicoes.length > 0 && (
+            <details className="pequeno" style={{ marginBottom: 8 }}>
+              <summary className="suave">Editado pela Renova em {dataHoraBr(a.edicoes[a.edicoes.length - 1].em)} ({a.edicoes[a.edicoes.length - 1].motivo}) · ver o original</summary>
+              {a.edicoes.map((e, k) => (
+                <div key={k} style={{ marginTop: 6 }}>
+                  <div className="suave mini">{dataHoraBr(e.em)} · {e.por} · {e.motivo}</div>
+                  <div>Antes: “{e.texto_antes}”</div>
+                </div>
+              ))}
+            </details>
+          )}
           {fotos.length > 0 && (
             <div className="fotos">
               {fotos.map((f, k) => (

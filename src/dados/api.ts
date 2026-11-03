@@ -200,6 +200,8 @@ export interface Dados {
    * 'corrigido' grava `textoCorrigido` como correção do item no laudo; 'revistoria' abre um pedido para refazer.
    */
   responderApontamento(id: string, situacao: RespostaSituacao, resposta: string, extra?: RespostaExtra): Promise<void>;
+  /** Equipe Renova edita o texto que a pessoa contestou; o original fica no histórico (rv_editar_apontamento). */
+  editarApontamento(id: string, texto: string, motivo: string): Promise<{ mudou: boolean }>;
 
   // Ajustes (rv_ajustes; só gestor)
   ajustes(): Promise<Ajustes>;

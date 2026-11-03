@@ -748,6 +748,11 @@ export const real: Dados = {
     const end = new Map(((vs.data ?? []) as { id: string; endereco: string }[]).map((v) => [v.id, v.endereco]));
     return cs.map((c) => ({ ...c, endereco: end.get(c.vistoria_id) ?? '', total: contagem.get(c.id)?.t ?? 0, respondidos: contagem.get(c.id)?.r ?? 0 }));
   },
+  async editarApontamento(id, texto, motivo) {
+    const r = await sb().rpc('rv_editar_apontamento', { p_id: id, p_texto: texto, p_motivo: motivo });
+    if (r.error && semFuncao(r.error)) throw new ErroDados('O servidor ainda não permite editar o texto da contestação (falta rodar o SQL contestacao_editar_texto.sql).');
+    return (ok(r, 'editar o texto da contestação') as { mudou: boolean } | null) ?? { mudou: false };
+  },
   async contestacoesQuadro(escopo) {
     const cs = lista(await sb().from('rv_contestacoes').select('*').not('enviada_em', 'is', null).order('enviada_em', { ascending: false }).limit(500), 'ler as contestações') as (ContestacaoResumo & { link_id: string | null })[];
     if (!cs.length) return [];
@@ -794,6 +799,15 @@ export const real: Dados = {
       sb().from('rv_contestacao_identidade').select('cpf,email').eq('contestacao_id', id).maybeSingle(),
     ]);
     const apontamentos = ok(aps, 'ler os apontamentos') as Apontamento[];
+    // histórico das edições do texto (só a equipe Renova lê; sem a tabela ainda, segue sem)
+    if (apontamentos.length) {
+      const ed = await sb().from('rv_apontamentos_edicoes').select('apontamento_id,texto_antes,texto_depois,motivo,por,em')
+        .in('apontamento_id', apontamentos.map((a) => a.id)).order('em');
+      for (const e of (ed.error ? [] : ed.data ?? []) as (NonNullable<Apontamento['edicoes']>[number] & { apontamento_id: string })[]) {
+        const a = apontamentos.find((x) => x.id === e.apontamento_id);
+        if (a) (a.edicoes ??= []).push(e);
+      }
+    }
     const { urls } = await urlsAssinadas('contestacoes', apontamentos.flatMap((a) => a.fotos ?? []));
     for (const a of apontamentos) a.fotosUrl = (a.fotos ?? []).map((f) => urls[f]).filter(Boolean);
     const vist = v.data as { endereco: string; snapshot: unknown } | null;

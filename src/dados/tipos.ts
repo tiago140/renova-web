@@ -503,6 +503,10 @@ export interface Apontamento {
   resposta_situacao: RespostaSituacao | null;
   respondido_por: string | null;
   respondido_em: string | null;
+  /** texto editado pela equipe Renova (português ou conteúdo indevido) */
+  texto_editado_em?: string | null;
+  /** histórico das edições: só a equipe Renova recebe (rv_apontamentos_edicoes) */
+  edicoes?: { texto_antes: string; texto_depois: string; motivo: string; por: string; em: string }[];
 }
 
 export interface ContestacaoResumo {
