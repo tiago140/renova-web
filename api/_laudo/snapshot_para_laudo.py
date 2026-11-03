@@ -1306,7 +1306,7 @@ def _web_laudo(web, laudo, L, dias, pers):
             n_video += 1
             vids.append(_video_web(v, laudo["tipo"].upper(), n_video))
         itens = a.get("itens", [])
-        fotos = L.intercalar_videos(fotos, vids, itens, lambda x: x.get("item"))   # como no PDF
+        fotos = L.videos_no_fim(fotos, vids, itens, lambda x: x.get("item"))   # como no PDF: vídeos por último
         n_fotos_amb = sum(1 + f.repetidas for f in a.get("fotos", [])) + int(a.get("videos", 0))
         amb_web.append({"numero": a["numero"], "nome": a["nome"], "id": a.get("id"),
                         "resumo": L.resumo_ambiente(len(itens), n_fotos_amb),

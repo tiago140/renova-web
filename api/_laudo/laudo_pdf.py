@@ -770,6 +770,15 @@ def intercalar_videos(fotos, videos, itens, item_de):
     return saida
 
 
+def videos_no_fim(fotos, videos, itens, item_de):
+    """Vídeos por último no ambiente (Tiago, 03/11/2026): todas as fotos primeiro, na ordem de sempre, e depois os
+    vídeos na ordem dos itens (1.1 Teto, 1.2 Paredes…). Vídeo de item desconhecido vai para o fim. PDF e web usam."""
+    ordem = {str(it.get("numero")): i for i, it in enumerate(itens or [])}
+    fim = len(ordem)
+    vids = sorted(enumerate(videos), key=lambda t: (ordem.get(str(item_de(t[1])), fim), t[0]))
+    return list(fotos) + [v for _, v in vids]
+
+
 def cartao_video(v, numero, chaves, link_externo, tipo=None):
     """Cartão de LinhaDeFotos para um vídeo: poster (se veio em v.imagem e foi preparado em `chaves`) e o link
     que abre o vídeo na web (link_video; None sem link_externo)."""
@@ -2696,11 +2705,11 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
         for f in amb.get("fotos", []):
             if id(f) not in seq_por_id and f.grupo in seq_grupo:
                 seq_por_id[id(f)] = seq_grupo[f.grupo]
-        cart_vid = []   # vídeos na mesma grade, logo depois das fotos do seu item (vazio sem fotos_no_pdf)
+        cart_vid = []   # vídeos na mesma grade, no fim do ambiente, na ordem dos itens (vazio sem fotos_no_pdf)
         for v in vids:
             n_video += 1
             cart_vid.append(cartao_video(v, n_video, chaves, laudo.get("link_externo")))
-        cartoes = intercalar_videos(cartoes, cart_vid, itens,
+        cartoes = videos_no_fim(cartoes, cart_vid, itens,
                                     lambda c: getattr(c[1] if c[0] == "video" else c[0], "item", ""))
         if fotos_no_pdf:
             linhas = [LinhaDeFotos(cartoes[i:i + colunas], tipo, amb["nome"], colunas, prontas)
