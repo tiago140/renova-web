@@ -897,3 +897,17 @@ nav.side .sel-imob option { color: #000; }
 /* Fotos do item abertas no próprio texto corrido */
 .doc-fotos { margin-top: 6px; padding: 8px 10px; background: var(--fundo); border-radius: 10px; }
 .doc-fotos .fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 150px)); gap: 8px; }
+
+/* Agenda (Tiago, 03/11/2026): cartão legível, frustrada apagada, colunas por vistoriador. */
+.ag-card .duas-linhas { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.3; }
+.ag-card .ag-bairro { font-weight: 600; font-size: 0.78rem; }
+.ag-card .ag-vist { font-size: 0.75rem; font-weight: 600; line-height: 1.25; word-break: break-word; }
+.ag-card .ag-vist.sem-vist { color: var(--bad, #c0392b); }
+.ag-card.frustrada { opacity: .6; filter: grayscale(1); border-left-color: #9aa1ad !important; background: #f1f2f4; }
+.ag-card.frustrada:hover { opacity: .85; }
+.ag-card[draggable='true'] { cursor: grab; }
+.agenda-cel.alvo-soltar, .agenda-cab.alvo-soltar { outline: 2px dashed var(--laranja, #e8742c); outline-offset: -3px; background: rgba(232, 116, 44, .06); }
+.agenda-cab.sem-vist { color: var(--bad, #c0392b); }
+/* Região numa linha e a lotação na outra: o nome da região não some ("PI…"). */
+.agenda-cel:not(.largo) .ocup { grid-template-columns: minmax(0, 1fr); }
+.agenda-cel:not(.largo) .ocup .cortar { white-space: normal; overflow: visible; text-overflow: clip; }

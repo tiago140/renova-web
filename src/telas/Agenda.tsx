@@ -1,4 +1,4 @@
-import { createContext, useContext, useMemo, useState } from 'react';
+import { Fragment, createContext, useContext, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useConta } from '../conta';
 import { dados } from '../dados';
@@ -32,6 +32,8 @@ export default function Agenda() {
   const [qs, setQs] = useSearchParams();
   const dia = qs.get('d') ?? hojeIso();
   const modo = (qs.get('v') as 'semana' | 'dia') ?? 'semana';
+  // Dia por vistoriador (Tiago, 03/11/2026): uma coluna por pessoa, para ver a rota e os buracos; arrastar atribui.
+  const porVist = modo === 'dia' && qs.get('por') === 'vist' && conta.gestor;
   const [fVist, setFVist] = useState('');
   const [fImob, setFImob] = useState('');
   const [fTipo, setFTipo] = useState('');
@@ -52,7 +54,22 @@ export default function Agenda() {
 
   const regiaoDe = (a: Agendamento) => a.grupo ?? '';
   const regioes = useMemo(() => [...new Set([...(lista ?? []).map(regiaoDe), ...(imobs.dados ?? []).map((i) => i.regiao ?? '')].filter(Boolean))].sort(), [lista, imobs.dados]);
-  const ir = (d: string, v = modo) => setQs({ d, v }, { replace: true });
+  const ir = (d: string, v = modo, por: 'hora' | 'vist' = porVist ? 'vist' : 'hora') =>
+    setQs(v === 'dia' && por === 'vist' ? { d, v, por } : { d, v }, { replace: true });
+  async function soltar(agendaId: string, email: string | null) {
+    const a = (lista ?? []).find((x) => x.id === agendaId);
+    if (!a || (a.vist_email ?? '').toLowerCase() === (email ?? '')) return;
+    const nome = email ? (membros.dados ?? []).find((m) => m.email.toLowerCase() === email)?.nome ?? email : null;
+    if (!confirm(email ? `Passar ${a.codigo_rv ?? 'a vistoria'} (${a.imovel ?? ''}) para ${nome}?` : `Tirar o vistoriador de ${a.codigo_rv ?? 'a vistoria'}?`)) return;
+    try {
+      await dados.atribuirVistoriador(agendaId, email);
+      aviso(email ? `Atribuída a ${nome}. Já aparece no app.` : 'Vistoriador retirado.');
+      recarregar();
+      infos.recarregar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    }
+  }
   const filtrados = useMemo(
     () => (lista ?? []).filter((a) =>
       (!fVist || (fVist === SEM_VIST ? !a.vist_email : (a.vist_email ?? '').toLowerCase() === fVist)) &&
@@ -138,7 +155,8 @@ export default function Agenda() {
           {/* Dentro do portal a agenda é uma só: "Lista do dia" é a tela do portal (planilha, filtros e roteiros). */}
           {conta.gestor && listaPortal && <button aria-pressed={false} onClick={() => irListaDoPortal(dia)}>Lista do dia</button>}
           <button aria-pressed={modo === 'semana'} onClick={() => ir(dia, 'semana')}>Semana</button>
-          <button aria-pressed={modo === 'dia'} onClick={() => ir(dia, 'dia')}>Dia</button>
+          <button aria-pressed={modo === 'dia' && !porVist} onClick={() => ir(dia, 'dia', 'hora')}>Dia</button>
+          {conta.gestor && !celular && <button aria-pressed={porVist} onClick={() => ir(dia, 'dia', 'vist')} title="Uma coluna por vistoriador; arraste uma vistoria para atribuir">Dia por vistoriador</button>}
         </div>
       </div>
 
@@ -172,6 +190,9 @@ export default function Agenda() {
       <FalhaAtualizar erro={erro} dados={lista} tentar={recarregar} />
       {erro && !lista ? <Erro erro={erro} tentar={recarregar} /> : carregando && !lista ? <Carregando /> : filtrados.length === 0 && !conta.gestor ? (
         <div className="card"><Vazio texto={modo === 'semana' ? 'Nada marcado nesta semana.' : 'Nada marcado neste dia.'} icone="agenda" /></div>
+      ) : porVist ? (
+        <PorVistoriador dia={dia} itens={filtrados} membros={(membros.dados ?? []).filter((m) => !fRegiao || !m.regiao || m.regiao === fRegiao)}
+          abrir={abrir} recusadas={recusadas} aoSoltar={soltar} />
       ) : celular ? (
         <ListaCelular dias={dias} itens={filtrados} ocupacao={ocupacao} abrir={abrir} recusadas={recusadas} />
       ) : (
@@ -199,6 +220,13 @@ export default function Agenda() {
   );
 }
 
+/** "3 de 1 vaga · excedido" em vez de "Lotado 3/1" (Tiago, 03/11/2026). */
+export function textoLotacao(n: number, lim: number): string {
+  if (lim === 0) return 'Sem vistoriador';
+  const vagas = `${n} de ${lim} ${lim === 1 ? 'vaga' : 'vagas'}`;
+  return n > lim ? `${vagas} · excedido` : n === lim ? `${vagas} · lotado` : vagas;
+}
+
 /** Limite por região da agenda (grupo → vistorias acompanhadas por horário); sem a região no mapa vale o limite fixo antigo. */
 const LimitesCtx = createContext<Map<string, number>>(new Map());
 
@@ -212,7 +240,7 @@ function Ocupacao({ m }: { m?: Map<string, number> }) {
         const cheio = n >= lim;
         return (
           <div key={r} className={`ocup${cheio ? ' cheio' : ''}`} title={lim === 0 ? `${r}: sem vistoriador na região — fale com o administrador da Renova` : `${r}: ${n} de ${lim} (vistoriadores da região menos 1 de folga)`}>
-            <span className="cortar">{r}</span><b>{lim === 0 ? 'Sem vistoriador' : cheio ? `Lotado ${n}/${lim}` : `${n}/${lim}`}</b>
+            <span className="cortar">{r}</span><b>{textoLotacao(n, lim)}</b>
             <i className="barra-ocup"><i style={{ width: `${lim ? Math.min(100, (n / lim) * 100) : 100}%` }} /></i>
           </div>
         );
@@ -221,8 +249,13 @@ function Ocupacao({ m }: { m?: Map<string, number> }) {
   );
 }
 
+function frustradasNoFim(l: Agendamento[], frs: Map<string, VisitaFrustrada>): Agendamento[] {
+  return [...l.filter((a) => !frs.has(a.id)), ...l.filter((a) => frs.has(a.id))];
+}
+
 function Faixa({ f, dias, itens, ocupacao, hoje, abrir, largo, recusadas }: { f: string; dias: string[]; itens: Agendamento[]; ocupacao: Map<string, Map<string, number>>; hoje: string; abrir?: (a: Agendamento) => void; largo: boolean; recusadas?: Map<string, string> }) {
   const periodo = !HORARIOS.includes(f);
+  const frs = useContext(FrustradasCtx);
   return (
     <>
       <div className={`agenda-vist${periodo ? ' faixa-periodo' : ''}`}>
@@ -232,7 +265,7 @@ function Faixa({ f, dias, itens, ocupacao, hoje, abrir, largo, recusadas }: { f:
       {dias.map((d) => (
         <div key={d} className={`agenda-cel${d === hoje ? ' hoje' : ''}${largo ? ' largo' : ''}`}>
           <Ocupacao m={ocupacao.get(`${d}|${f}`)} />
-          {itens.filter((a) => a.dia === d && faixaDe(a) === f).map((a) => <Cartao key={a.id} a={a} abrir={abrir} completo={largo} recusadaPor={recusadas?.get(a.id)} />)}
+          {frustradasNoFim(itens.filter((a) => a.dia === d && faixaDe(a) === f), frs).map((a) => <Cartao key={a.id} a={a} abrir={abrir} completo={largo} recusadaPor={recusadas?.get(a.id)} />)}
         </div>
       ))}
     </>
@@ -249,16 +282,73 @@ function Cartao({ a, abrir, completo, recusadaPor }: { a: Agendamento; abrir?: (
       <div className="linha-entre" style={{ gap: 4 }}><b>{rotuloTipo(a.tipo)}</b>{a.codigo_rv && <span className="codigo-mini">{a.codigo_rv}</span>}</div>
       {recusadaPor && conta.gestor && <ChipRecusada nome={recusadaPor} />}
       {frustrada && <ChipFrustrada f={frustrada} />}
-      <div className="cortar" title={a.imovel ?? ''}>{a.imovel}</div>
+      {/* Bairro primeiro (cabe na coluna estreita) e a rua em até duas linhas; o endereço inteiro no balão. */}
+      {a.bairro && !completo && <div className="ag-bairro cortar" title={[a.imovel, a.bairro, a.cidade].filter(Boolean).join(' · ')}>{a.bairro}</div>}
+      <div className="duas-linhas" title={[a.imovel, a.bairro, a.cidade].filter(Boolean).join(' · ')}>{a.imovel}</div>
       {conta.gestor
-        ? <div className={`cortar mini${a.vist_nome ? ' suave' : ' sem-vist'}`}>{a.vist_nome || 'Sem vistoriador'}{a.empresa ? ` · ${a.empresa}` : ''}</div>
-        : <div className="suave cortar mini">{a.vist_nome || 'Vistoriador a definir'}</div>}
+        ? <>
+            <div className={`ag-vist${a.vist_nome ? '' : ' sem-vist'}`} title={a.vist_nome || 'Sem vistoriador'}>{a.vist_nome || 'Sem vistoriador'}</div>
+            {a.empresa && <div className="suave cortar mini" title={a.empresa}>{a.empresa}</div>}
+          </>
+        : <div className="suave mini">{a.vist_nome || 'Vistoriador a definir'}</div>}
       {completo && a.bairro && <div className="suave cortar mini">{a.bairro}</div>}
     </>
   );
-  const cls = `ag-card t-${(a.tipo ?? '').toUpperCase()}`;
+  const cls = `ag-card t-${(a.tipo ?? '').toUpperCase()}${frustrada ? ' frustrada' : ''}`;
+  const arrastar = conta.gestor && !frustrada
+    ? { draggable: true, onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData('text/rv-agenda', a.id); e.dataTransfer.effectAllowed = 'move'; } }
+    : {};
   if (abrir) return <a href="#" className={cls} onClick={(e) => { e.preventDefault(); abrir(a); }}>{corpo}</a>;
-  return <Link className={cls} to={`/agenda/${encodeURIComponent(a.id)}`}>{corpo}</Link>;
+  return <Link className={cls} to={`/agenda/${encodeURIComponent(a.id)}`} {...arrastar}>{corpo}</Link>;
+}
+
+/** Dia por vistoriador: colunas = pessoas (e "Sem vistoriador"), linhas = horários. Arrastar um cartão para outra
+ *  coluna atribui a vistoria a essa pessoa (pede confirmação). */
+function PorVistoriador({ dia, itens, membros, abrir, recusadas, aoSoltar }: {
+  dia: string; itens: Agendamento[]; membros: Membro[]; abrir?: (a: Agendamento) => void; recusadas?: Map<string, string>;
+  aoSoltar: (agendaId: string, email: string | null) => void;
+}) {
+  const frs = useContext(FrustradasCtx);
+  const [alvo, setAlvo] = useState<string | null>(null);
+  const doDia = itens.filter((a) => a.dia === dia);
+  const comAlguma = new Set(doDia.map((a) => (a.vist_email ?? '').toLowerCase()).filter(Boolean));
+  const colunas: { email: string; nome: string }[] = [
+    { email: '', nome: 'Sem vistoriador' },
+    ...membros
+      .map((m) => ({ email: m.email.toLowerCase(), nome: m.nome }))
+      .sort((x, y) => Number(comAlguma.has(y.email)) - Number(comAlguma.has(x.email)) || x.nome.localeCompare(y.nome)),
+  ];
+  // quem está na agenda mas não na lista de membros (ex.: de outra região) também ganha coluna
+  for (const e of comAlguma) if (!colunas.some((c) => c.email === e)) colunas.push({ email: e, nome: doDia.find((a) => (a.vist_email ?? '').toLowerCase() === e)?.vist_nome ?? e });
+  const faixas = FAIXAS.filter((f) => HORARIOS.includes(f) || doDia.some((a) => faixaDe(a) === f));
+  const soltarEm = (email: string) => ({
+    onDragOver: (e: React.DragEvent) => { if (e.dataTransfer.types.includes('text/rv-agenda')) { e.preventDefault(); setAlvo(email); } },
+    onDragLeave: () => setAlvo((x) => (x === email ? null : x)),
+    onDrop: (e: React.DragEvent) => { e.preventDefault(); setAlvo(null); const id = e.dataTransfer.getData('text/rv-agenda'); if (id) aoSoltar(id, email || null); },
+  });
+  return (
+    <div style={{ overflowX: 'auto' }}>
+      <p className="suave pequeno" style={{ margin: '0 0 8px' }}>Arraste uma vistoria para a coluna de outro vistoriador para atribuir. Quem está sem vistoria no dia aparece no fim.</p>
+      <div className="agenda-grade" style={{ gridTemplateColumns: `110px repeat(${colunas.length}, minmax(190px, 1fr))`, minWidth: 110 + colunas.length * 190 }}>
+        <div className="agenda-cab">Horário</div>
+        {colunas.map((c) => {
+          const n = doDia.filter((a) => (a.vist_email ?? '').toLowerCase() === c.email).length;
+          return <div key={c.email || '-'} className={`agenda-cab${c.email ? '' : ' sem-vist'}`} title={c.nome} {...soltarEm(c.email)}>{c.nome} · {n}</div>;
+        })}
+        {faixas.map((f) => (
+          <Fragment key={f}>
+            <div className="agenda-vist"><span>{rotuloFaixa(f)}</span></div>
+            {colunas.map((c) => (
+              <div key={c.email || '-'} className={`agenda-cel largo${alvo === c.email ? ' alvo-soltar' : ''}`} {...soltarEm(c.email)}>
+                {frustradasNoFim(doDia.filter((a) => faixaDe(a) === f && (a.vist_email ?? '').toLowerCase() === c.email), frs)
+                  .map((a) => <Cartao key={a.id} a={a} abrir={abrir} recusadaPor={recusadas?.get(a.id)} />)}
+              </div>
+            ))}
+          </Fragment>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 /** Chip vermelho "Recusada por X" (o vistoriador devolveu pelo app; falta atribuir outro). */

@@ -12,7 +12,8 @@ import { irNoPortal, usePodeNoPortal } from '../ui/portal';
 import { Icone } from '../ui/Icone';
 import { Carregando, Erro, FalhaAtualizar, useAviso, useCarregar } from '../ui/comum';
 import { dataBr, mensagemErro, rotuloTipo } from '../util';
-import { Alertas, Esteira } from './vistorias/Esteira';
+import { Esteira } from './vistorias/Esteira';
+import { VisoesSalvas } from './vistorias/Visoes';
 import { Pivos } from './vistorias/Pivos';
 import { Lista, Vazio } from './vistorias/Lista';
 import { Tabela } from './vistorias/Tabela';
@@ -20,6 +21,13 @@ import { ProvedorBalao } from './vistorias/kit';
 import { ROTULO_PERIODO, useEstadoVistorias, type Periodo } from './vistorias/estado';
 import { nomeImob, nomeLugar } from './vistorias/rotulos';
 import './vistorias/vistorias.css';
+
+function lerPref(k: string): string | null {
+  try { return localStorage.getItem(k); } catch { return null; }
+}
+function gravarPref(k: string, v: string) {
+  try { localStorage.setItem(k, v); } catch { /* sem armazenamento */ }
+}
 
 export default function Vistorias() {
   const conta = useConta();
@@ -34,6 +42,11 @@ export default function Vistorias() {
   const membros = useCarregar(() => (conta.gestor ? dados.membros() : Promise.resolve([])), [conta.gestor]);
   const imobs = useCarregar(() => (conta.gestor ? dados.imobiliarias() : Promise.resolve([])), [conta.gestor]);
   const [liberando, setLiberando] = useState<string | null>(null);
+  // Gráficos (visão geral) e filtros extras recolhidos: a lista aparece já na primeira tela (Tiago, 03/11/2026).
+  const [graficos, setGraficos] = useState(() => lerPref('rv.vt.graficos') === '1');
+  const [maisFiltros, setMaisFiltros] = useState(() => lerPref('rv.vt.filtros') === '1');
+  const trocarGraficos = () => setGraficos((v) => { gravarPref('rv.vt.graficos', v ? '0' : '1'); return !v; });
+  const trocarFiltros = () => setMaisFiltros((v) => { gravarPref('rv.vt.filtros', v ? '0' : '1'); return !v; });
 
   // busca com folga (não recarrega a cada tecla)
   const [busca, setBusca] = useState(filtros.busca ?? '');
@@ -58,6 +71,8 @@ export default function Vistorias() {
   }
 
   const etapas = imob ? ETAPAS_IMOB : ETAPAS_V;
+  const extras = [filtros.tipo, filtros.vistoriador, filtros.imob, filtros.cidade, filtros.regiao].filter(Boolean).length;
+  const filtrosAbertos = maisFiltros || extras > 0;
   const nomeImobSel = (id: string) => (id === '-' ? 'Sem imobiliária' : nomeImob(imobs.dados?.find((i) => i.id === id)?.nome ?? p?.grupos.imob.find((g) => g.chave === id)?.nome ?? id));
   const nomeVist = (e: string) => membros.dados?.find((m) => m.email.toLowerCase() === e)?.nome ?? e;
   const ativos = useMemo(() => {
@@ -109,6 +124,12 @@ export default function Vistorias() {
             <option value="">Todas as etapas</option>
             {etapas.map((x) => <option key={x} value={x}>{rotuloEtapa(x, imob)}</option>)}
           </select>
+          <button type="button" className={`btn${filtrosAbertos ? ' ativo' : ''}`} aria-expanded={filtrosAbertos} onClick={trocarFiltros}>
+            <Icone nome="filtro" tam={16} />Filtros{extras ? ` (${extras})` : ''}
+          </button>
+        </div>
+        {filtrosAbertos && (
+        <div className="vt-barra vt-barra-extra" aria-label="Mais filtros">
           <select className="entrada" value={filtros.tipo ?? ''} onChange={(e) => mudar({ tipo: e.target.value || null })} aria-label="Tipo">
             <option value="">Todos os tipos</option>
             {['ENTRADA', 'SAIDA', 'REVISTORIA', 'CONSTATACAO'].map((t) => <option key={t} value={t}>{rotuloTipo(t)}</option>)}
@@ -140,6 +161,8 @@ export default function Vistorias() {
             {(p?.grupos.regiao ?? []).filter((g) => g.chave !== '-').map((g) => <option key={g.chave} value={g.chave}>{nomeLugar(g.nome)} ({g.total})</option>)}
           </select>
         </div>
+        )}
+        <VisoesSalvas imob={imob} />
 
         {ativos.length > 0 && (
           <div className="vt-filtros-ativos" aria-label="Filtros ativos">
@@ -152,12 +175,22 @@ export default function Vistorias() {
       {erro && !p ? <Erro erro={erro} tentar={recarregar} /> : !p ? <Carregando texto="Carregando as vistorias…" /> : (
           <div className={carregando ? 'vt-recarregando' : ''}>
             {p.aviso && <div className="aviso aviso-info" style={{ marginBottom: 12 }}><Icone nome="info" />{p.aviso}</div>}
-            {!imob && <Alertas p={p} sel={filtros.alerta} aoEscolher={(a) => mudar({ alerta: a })} />}
-            <Esteira p={p} sel={filtros.etapa} imob={imob} aoEscolher={(x) => mudar({ etapa: x, alerta: null })} />
-            <Pivos p={p} vista={est.vista} cor={est.cor} imob={imob} carregando={false}
-              sel={{ imob: filtros.imob, cidade: filtros.cidade, regiao: filtros.regiao }}
-              aoVista={(v) => mudar({ vista: v === 'tudo' ? null : v })} aoCor={(c) => mudar({ cor: c === 'etapa' ? null : c })}
-              aoGrupo={(dim, c) => mudar({ [dim]: c })} />
+            <Esteira p={p} sel={filtros.etapa} selAlerta={filtros.alerta} imob={imob} aoEscolher={(x) => mudar({ etapa: x, alerta: null })}
+              aoAlerta={imob ? undefined : (a) => mudar({ alerta: a })} />
+            {filtros.alerta && !imob && (
+              <div className="vt-filtros-ativos" style={{ marginTop: -4 }}>
+                <button className="vt-filtro" onClick={() => mudar({ alerta: null })} title="Tirar este filtro">{ROTULO_ALERTA[filtros.alerta]}<Icone nome="fechar" tam={14} /></button>
+              </div>
+            )}
+            <button type="button" className="vt-graficos-bt" aria-expanded={graficos} onClick={trocarGraficos}>
+              <Icone nome={graficos ? 'fechar' : 'grafico'} tam={16} />{graficos ? 'Esconder a visão geral' : 'Visão geral (gráficos, por imobiliária, cidade e região)'}
+            </button>
+            {graficos && (
+              <Pivos p={p} vista={est.vista} cor={est.cor} imob={imob} carregando={false}
+                sel={{ imob: filtros.imob, cidade: filtros.cidade, regiao: filtros.regiao }}
+                aoVista={(v) => mudar({ vista: v === 'tudo' ? null : v })} aoCor={(c) => mudar({ cor: c === 'etapa' ? null : c })}
+                aoGrupo={(dim, c) => mudar({ [dim]: c })} />
+            )}
             {est.agrupar === 'tabela'
               ? <Tabela p={p} imob={imob} visao="tabela" aoVisao={(a) => mudar({ agrupar: a === 'tabela' ? null : a })} aoLiberar={liberar} liberando={liberando}
                   titulo={filtros.alerta ? ROTULO_ALERTA[filtros.alerta] : filtros.etapa ? rotuloEtapa(filtros.etapa, imob) : 'Todas as vistorias'}

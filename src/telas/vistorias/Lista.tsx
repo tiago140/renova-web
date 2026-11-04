@@ -99,6 +99,7 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
           {destino ? <Link to={destino} style={{ color: 'inherit' }}>{l.endereco || 'Sem endereço'}</Link> : (l.endereco || 'Sem endereço')}
           {l.cidade && <small> · {nomeLugar(l.cidade)}</small>}
         </div>
+        {imob && <CicloImob l={l} />}
         <div className="vt-item-l3">
           {!imob && <span><Icone nome="predio" tam={14} />{nomeImob(l.imobiliaria)}</span>}
           <span title={l.vistoriador_email ?? ''}><span className={`vt-av${l.vistoriador ? '' : ' sem'}`} aria-hidden="true">{l.vistoriador ? iniciais(l.vistoriador) : '?'}</span>{l.vistoriador ?? 'Sem vistoriador'}</span>
@@ -110,10 +111,28 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
       <div className="vt-item-acoes">
         {!imob && l.vistoria_id && <Link className="btn btn-p btn-primario" to={`/vistorias/${l.vistoria_id}`}>Abrir revisão</Link>}
         {!imob && !l.vistoria_id && l.agenda_id && <Link className="btn btn-p" to={`/agenda/${l.agenda_id}`}>Abrir agendamento</Link>}
-        {laudoPronto && l.vistoria_id && <Link className="btn btn-p" to={imob ? `/vistorias/${l.vistoria_id}` : `/vistorias/${l.vistoria_id}/laudo`}>Ver laudo</Link>}
+        {laudoPronto && l.vistoria_id && <Link className={`btn btn-p${imob ? ' btn-primario' : ''}`} to={imob ? `/vistorias/${l.vistoria_id}` : `/vistorias/${l.vistoria_id}/laudo`}>Ver laudo</Link>}
         {!imob && l.alerta === 'prontas' && <button className="btn btn-p btn-ok" disabled={liberando} onClick={() => aoLiberar(l)}>{liberando ? 'Liberando…' : 'Liberar'}</button>}
       </div>
     </article>
+  );
+}
+
+/** Imobiliária: a vistoria numa linha do tempo curta — agendada → feita → em revisão → laudo pronto (→ contestação). */
+function CicloImob({ l }: { l: LinhaV }) {
+  const passos: [string, string][] = [['agendada', 'Agendada'], ['campo', 'Feita'], ['revisao', 'Em revisão'], ['liberada', 'Laudo pronto']];
+  if (l.etapa === 'contestacao') passos.push(['contestacao', 'Contestação']);
+  const ordem = ['agendada', 'campo', 'recebida', 'revisao', 'ajustes', 'liberada', 'contestacao'];
+  const pos = (e: string) => (e === 'recebida' || e === 'ajustes' ? ordem.indexOf('revisao') : ordem.indexOf(e));
+  const atual = pos(l.etapa);
+  return (
+    <ol className="vt-mini-ciclo" aria-label="Andamento">
+      {passos.map(([k, t]) => {
+        const i = pos(k);
+        const est = i < atual ? 'feito' : i === atual ? 'atual' : 'futuro';
+        return <li key={k} className={est} aria-current={est === 'atual' ? 'step' : undefined}><i aria-hidden="true" />{t}</li>;
+      })}
+    </ol>
   );
 }
 

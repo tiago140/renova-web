@@ -133,7 +133,7 @@ export function Layout() {
         {/* sem faixa de seções: no celular o ☰ do portal mostra o mesmo menu único */}
         <main className="conteudo">
           {seletorImob && <div style={{ marginBottom: 12 }}>{seletorImob}</div>}
-          <BuscaGlobal />
+          {local.pathname !== '/vistorias' && <BuscaGlobal />}
           <Outlet />
         </main>
       </div>
@@ -141,9 +141,8 @@ export function Layout() {
   }
 
   const nome = conta.gestor ? conta.perfil.email : conta.imob?.nome ?? conta.perfil.email;
-  const ferramentas: [string, string, NomeIconePortal, boolean][] = conta.gestor
-    ? [[PORTAL.inicio, 'Portal', 'layout-dashboard', false], ['', 'Operação', 'list-check', true], [PORTAL.comparativo, 'Comparativo', 'arrows-diff', false], [PORTAL.sistema, 'Sistema', 'external-link', false], [PORTAL.universidade, 'Universidade', 'school', false]]
-    : [];
+  // Igual ao portal (menu único): Portal, Comparativo e Universidade ficam só no menu lateral, sem repetir na barra de cima.
+  const ferramentas: [string, string, NomeIconePortal, boolean][] = [];
 
   return (
     <div className={`app portal${aberto ? ' aberto' : ''}`}>
@@ -189,7 +188,7 @@ export function Layout() {
       <div className="scrim" onClick={() => setAberto(false)} />
 
       <main className="conteudo">
-        <BuscaGlobal />
+        {local.pathname !== '/vistorias' && <BuscaGlobal />}
         <Outlet />
       </main>
     </div>

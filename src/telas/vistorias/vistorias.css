@@ -263,3 +263,34 @@
   .vtt-c-and { max-width: 260px; }
   .vtt-sub.mini { display: block; }
 }
+
+/* Lista na primeira tela (Tiago, 03/11/2026): gráficos e filtros extras recolhidos, visões rápidas. */
+.vt-barra-extra { margin-top: -6px; padding: 10px; border-radius: 12px; background: var(--fundo-2, rgba(24, 47, 80, .04)); }
+.vt-barra .btn.ativo { border-color: var(--marinho, #182f50); color: var(--marinho, #182f50); font-weight: 600; }
+.vt-visoes { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
+.vt-visao { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--borda, #dfe3ea); background: var(--cartao, #fff);
+  border-radius: 999px; padding: 4px 11px; font: 600 12.5px/1.4 inherit; color: inherit; cursor: pointer; }
+.vt-visao[aria-pressed='true'] { background: var(--marinho, #182f50); border-color: var(--marinho, #182f50); color: #fff; }
+.vt-visao.salva { padding: 0 4px 0 0; }
+.vt-visao.salva button { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; padding: 4px 4px 4px 11px; }
+.vt-visao.salva button.tirar { padding: 4px; opacity: .6; display: inline-flex; }
+.vt-visao.nova { border-style: dashed; }
+.vt-etapa-flag.clicavel { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 2px; }
+.vt-etapa-flag.clicavel:hover { filter: brightness(.92); }
+.vt-etapa-flag.sel { outline: 2px solid currentColor; outline-offset: 1px; }
+.vt-graficos-bt { display: flex; align-items: center; gap: 8px; width: 100%; margin: 4px 0 14px; padding: 9px 12px; border-radius: 10px;
+  border: 1px dashed var(--borda, #dfe3ea); background: transparent; color: var(--suave, #5b6475); font: 600 13px inherit; cursor: pointer; text-align: left; }
+.vt-graficos-bt:hover { background: var(--fundo-2, rgba(24, 47, 80, .04)); }
+@media (max-width: 640px) {
+  .vt-visoes { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 4px; }
+  .vt-visao { white-space: nowrap; }
+}
+/* Imobiliária: andamento da vistoria numa linha curta. */
+.vt-mini-ciclo { display: flex; flex-wrap: wrap; gap: 4px 14px; list-style: none; margin: 4px 0 2px; padding: 0; font-size: 12px; }
+.vt-mini-ciclo li { display: inline-flex; align-items: center; gap: 5px; color: var(--suave, #5b6475); }
+.vt-mini-ciclo li i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid currentColor; display: inline-block; }
+.vt-mini-ciclo li.feito { color: var(--ok, #1e8e5a); }
+.vt-mini-ciclo li.feito i { background: currentColor; }
+.vt-mini-ciclo li.atual { color: var(--marinho, #182f50); font-weight: 700; }
+.vt-mini-ciclo li.atual i { background: var(--laranja, #e8742c); border-color: var(--laranja, #e8742c); }
+.vt-mini-ciclo li.futuro { opacity: .55; }

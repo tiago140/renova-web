@@ -30,15 +30,18 @@ export function Alertas({ p, sel, aoEscolher }: { p: PainelV; sel?: AlertaV; aoE
   );
 }
 
-export function Esteira({ p, sel, imob, aoEscolher }: { p: PainelV; sel?: EtapaV; imob: boolean; aoEscolher: (e: EtapaV | null) => void }) {
+export function Esteira({ p, sel, selAlerta, imob, aoEscolher, aoAlerta }: {
+  p: PainelV; sel?: EtapaV; selAlerta?: AlertaV; imob: boolean; aoEscolher: (e: EtapaV | null) => void; aoAlerta?: (a: AlertaV | null) => void;
+}) {
   const etapas = imob ? ETAPAS_IMOB : ETAPAS_V;
-  const flag = (e: EtapaV): { t: string; cls: string } | null => {
+  // O aviso do cartão é o próprio filtro do alerta (Tiago, 03/11/2026: sem a linha de alertas repetindo os números).
+  const flag = (e: EtapaV): { t: string; cls: string; alerta?: AlertaV } | null => {
     if (imob) return null;
     const a = p.alertas;
     if (e === 'agendada' && p.sem_registro) return { t: `${p.sem_registro} sem registro no app`, cls: 'mudo' };
-    if (e === 'campo' && a.parada_app) return { t: `${plural(a.parada_app, 'parada', 'paradas')} > 2 dias`, cls: 'bad' };
-    if (e === 'recebida' && a.aguardando_24h) return { t: `${a.aguardando_24h} há > 24 h`, cls: 'warn' };
-    if (e === 'revisao' && a.prontas) return { t: `${plural(a.prontas, 'pronta', 'prontas')} p/ liberar`, cls: 'ok' };
+    if (e === 'campo' && a.parada_app) return { t: `${plural(a.parada_app, 'parada', 'paradas')} > 2 dias`, cls: 'bad', alerta: 'parada_app' };
+    if (e === 'recebida' && a.aguardando_24h) return { t: `${a.aguardando_24h} há > 24 h`, cls: 'warn', alerta: 'aguardando_24h' };
+    if (e === 'revisao' && a.prontas) return { t: `${plural(a.prontas, 'pronta', 'prontas')} p/ liberar`, cls: 'ok', alerta: 'prontas' };
     if (e === 'contestacao' && p.etapas.contestacao) return { t: 'Responder', cls: 'bad' };
     return null;
   };
@@ -58,7 +61,14 @@ export function Esteira({ p, sel, imob, aoEscolher }: { p: PainelV; sel?: EtapaV
                 {d === 0 ? '= anterior' : `${d > 0 ? '▲' : '▼'} ${Math.abs(d)} vs. anterior`}
               </span>
             )}
-            {f && <span className={`vt-etapa-flag ${f.cls}`}>{f.t}</span>}
+            {f && (f.alerta && aoAlerta
+              ? <span role="button" tabIndex={0} className={`vt-etapa-flag ${f.cls} clicavel${selAlerta === f.alerta ? ' sel' : ''}`}
+                  title={`${ROTULO_ALERTA[f.alerta]} — mostrar só estas (em qualquer data)`}
+                  onClick={(ev) => { ev.stopPropagation(); aoAlerta(selAlerta === f.alerta ? null : f.alerta!); }}
+                  onKeyDown={(ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); ev.stopPropagation(); aoAlerta(selAlerta === f.alerta ? null : f.alerta!); } }}>
+                  {f.t}
+                </span>
+              : <span className={`vt-etapa-flag ${f.cls}`}>{f.t}</span>)}
           </button>
         );
       })}
