@@ -6,6 +6,8 @@ import type { Agendamento as Ag, ChavesLocal, Garantia, Imovel, Mobilia, Parte, 
 import { Topo } from '../ui/Layout';
 import { useVoltar } from '../ui/navegacao';
 import { EquipeDoAgendamento } from './EquipeVistoria';
+import { VistoriaDoApp } from './VistoriaDoApp';
+import { useConta } from '../conta';
 import { Icone } from '../ui/Icone';
 import { EscolhaMobilia, EscolherImovel, ResumoImovel } from '../ui/Imovel';
 import { EditorPartes, assinaturaPartes, erroPartes, partesParaSalvar } from '../ui/Partes';
@@ -44,6 +46,7 @@ export default function Agendamento() {
 
 function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial = null }: { existente: { a: Ag; imovel: Imovel | null; locacao: Awaited<ReturnType<typeof dados.locacao>>; vistoria: VistoriaResumo | null } | null; diaInicial: string; imovelInicial?: Imovel | null; tipoInicial?: TipoAgenda | null }) {
   const aviso = useAviso();
+  const conta = useConta();
   const a = existente?.a;
   const im0 = existente?.imovel ?? imovelInicial;
   const [imovel, setImovel] = useState<Imovel | null>(im0);
@@ -145,6 +148,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
             {existente?.vistoria && <Link className="btn btn-p" style={{ marginTop: 10 }} to={`/vistorias/${existente.vistoria.id}`}><Icone nome="vistoria" tam={16} />Abrir a vistoria</Link>}
           </section>
         )}
+        {a && conta.gestor && <VistoriaDoApp agendaId={a.id} />}
         <section className="card pilha">
           <h2>1. Imóvel</h2>
           {imovel ? (

@@ -7,6 +7,7 @@ import {
   ETAPAS_IMOB, ETAPAS_V, ROTULO_ALERTA, corEtapaV, rotuloEtapa, type EtapaV, type FiltrosV, type LinhaV, type PainelV,
 } from '../../dados/painelVistorias';
 import { corDoTipo, corTipo, diaLongo, hojeIso, rotuloTipo, somarDias } from '../../util';
+import { BotaoReenviar } from '../VistoriaDoApp';
 import { iniciais, nomeImob, nomeLugar } from './rotulos';
 
 const H = 3600000;
@@ -112,6 +113,7 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
         {!imob && l.vistoria_id && <Link className="btn btn-p btn-primario" to={`/vistorias/${l.vistoria_id}`}>Abrir revisão</Link>}
         {!imob && !l.vistoria_id && l.agenda_id && <Link className="btn btn-p" to={`/agenda/${l.agenda_id}`}>Abrir agendamento</Link>}
         {laudoPronto && l.vistoria_id && <Link className={`btn btn-p${imob ? ' btn-primario' : ''}`} to={imob ? `/vistorias/${l.vistoria_id}` : `/vistorias/${l.vistoria_id}/laudo`}>Ver laudo</Link>}
+        {!imob && l.vistoria_id && ['campo', 'recebida', 'revisao', 'ajustes'].includes(l.etapa) && <BotaoReenviar vistoriaId={l.vistoria_id} />}
         {!imob && l.alerta === 'prontas' && <button className="btn btn-p btn-ok" disabled={liberando} onClick={() => aoLiberar(l)}>{liberando ? 'Liberando…' : 'Liberar'}</button>}
       </div>
     </article>
