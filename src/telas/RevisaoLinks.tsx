@@ -8,6 +8,7 @@ import type { LinkExterno, Papel, RevisaoCompleta, TipoLink } from '../dados/tip
 import { Icone } from '../ui/Icone';
 import { Modal, copiar, useAviso } from '../ui/comum';
 import { SIT_CONTESTACAO } from '../ui/Selos';
+import { sb } from '../dados/supabase';
 import { ROTULO_PAPEL, dataHoraBr, formatarDocumento, liberadaOuDepois, mensagemErro, prazoRestante, situacaoLink, urlDoLink } from '../util';
 
 const OPCOES: { chave: string; tipo: TipoLink; papel: Papel; titulo: string; texto: string }[] = [
@@ -138,6 +139,7 @@ function LinhaLink({ l, recarregar }: { l: LinkExterno; recarregar: () => void }
   const [diasR, setDiasR] = useState(10);
   const [motivo, setMotivo] = useState('');
   const [confirma, setConfirma] = useState('');
+  const [prazo, setPrazo] = useState<'prorrogar' | 'reabrir' | null>(null);
   const sit = situacaoLink(l);
   async function confirmarReinicio() {
     if (ocupado || confirma.trim().toUpperCase() !== 'REINICIAR') return;
@@ -202,10 +204,13 @@ function LinhaLink({ l, recarregar }: { l: LinkExterno; recarregar: () => void }
           {sit === 'ativo' && <div className="cresce" style={{ minWidth: 200 }}><UrlLink l={l} /></div>}
           {sit === 'ativo' && <button className="btn btn-perigo btn-p" onClick={cancelar} disabled={ocupado}><Icone nome="cancelar" tam={16} />Cancelar</button>}
           <button className="btn btn-p" onClick={() => setRefazer(true)}><Icone nome="refazer" tam={16} />Refazer</button>
+          {l.tipo === 'contestacao' && sit !== 'cancelado' && <button className="btn btn-p" onClick={() => setPrazo('prorrogar')} title="Renova ADM: estende o prazo sem apagar nada"><Icone nome="relogio" tam={16} />Dar mais prazo</button>}
+          {l.tipo === 'contestacao' && sit !== 'ativo' && <button className="btn btn-p" onClick={() => setPrazo('reabrir')} title="Renova ADM: reabre o mesmo link (venceu ou foi enviado errado), sem apagar nada"><Icone nome="link" tam={16} />Reabrir link</button>}
           {conta.master && l.tipo === 'contestacao' && <button className="btn btn-p" onClick={() => setReiniciar(true)} title="Só ADM master: limpa e reabre este mesmo link"><Icone nome="refazer" tam={16} />Reiniciar contestação</button>}
         </div>
       )}
       {!!l.reaberturas && <div className="suave pequeno">Reiniciada pelo ADM master {l.reaberturas} {l.reaberturas === 1 ? 'vez' : 'vezes'}{l.reaberto_em ? ` · última em ${dataHoraBr(l.reaberto_em)}` : ''}</div>}
+      {prazo && <ModalPrazo l={l} modo={prazo} aoFechar={() => setPrazo(null)} aoSalvar={() => { setPrazo(null); recarregar(); }} />}
       {reiniciar && (
         <Modal titulo="Reiniciar contestação" aoFechar={() => !ocupado && setReiniciar(false)}
           rodape={<><button className="btn" onClick={() => setReiniciar(false)} disabled={ocupado}>Voltar</button><button className="btn btn-perigo" onClick={confirmarReinicio} disabled={ocupado || confirma.trim().toUpperCase() !== 'REINICIAR'}>{ocupado ? 'Reiniciando…' : 'Limpar e reabrir'}</button></>}>
@@ -262,3 +267,37 @@ export function PainelContestacoes({ rc }: { rc: RevisaoCompleta }) {
     </section>
   );
 }
+
+/** Prazo de contestação (Tiago, 04/11/2026): só Renova ADM (Master ou Administrativo) dá mais prazo ou reabre o link.
+ *  Nada é apagado; quem fez e o motivo ficam no histórico (rv_master_acoes). */
+function ModalPrazo({ l, modo, aoFechar, aoSalvar }: { l: LinkExterno; modo: 'prorrogar' | 'reabrir'; aoFechar: () => void; aoSalvar: () => void }) {
+  const aviso = useAviso();
+  const [dias, setDias] = useState(5);
+  const [motivo, setMotivo] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const base = modo === 'prorrogar' ? Math.max(Date.now(), +new Date(l.expira_em)) : Date.now();
+  const nova = new Date(base + dias * 864e5).toISOString();
+  async function salvar() {
+    setOcupado(true);
+    try {
+      const { error } = await sb().rpc(modo === 'prorrogar' ? 'rv_link_prorrogar' : 'rv_link_reabrir', { p_link: l.id, p_dias: dias, p_motivo: motivo.trim() });
+      if (error) throw new Error(/could not find the function|PGRST202/i.test(`${error.message} ${error.code}`) ? 'Falta rodar o SQL do prazo de contestação no banco.' : error.message);
+      aviso(modo === 'prorrogar' ? `Prazo estendido até ${dataHoraBr(nova)}.` : `Link reaberto até ${dataHoraBr(nova)}.`);
+      aoSalvar();
+    } catch (e) { aviso(mensagemErro(e), true); } finally { setOcupado(false); }
+  }
+  return (
+    <Modal titulo={modo === 'prorrogar' ? 'Dar mais prazo para contestar' : 'Reabrir o link de contestação'} aoFechar={() => !ocupado && aoFechar()} sujo={!!motivo}
+      rodape={<><button className="btn" onClick={aoFechar} disabled={ocupado}>Voltar</button><button className="btn btn-primario" onClick={salvar} disabled={ocupado || motivo.trim().length < 3}>{ocupado ? 'Salvando…' : modo === 'prorrogar' ? 'Dar mais prazo' : 'Reabrir'}</button></>}>
+      <p style={{ margin: 0 }}>{modo === 'prorrogar'
+        ? <>Só a Renova ADM (Master ou Administrativo). O mesmo link continua valendo; nada do que já foi enviado é apagado.</>
+        : <>Só a Renova ADM (Master ou Administrativo). Use quando o prazo venceu ou o link foi cancelado/enviado errado. O <b>mesmo</b> link volta a abrir; nada do que já foi enviado é apagado.</>}</p>
+      <div className="linha" style={{ gap: 8, margin: '10px 0' }}>
+        {[5, 10, 15].map((d) => <button key={d} type="button" className={`btn ${dias === d ? 'btn-primario' : ''}`} onClick={() => setDias(d)}>{modo === 'prorrogar' ? '+' : ''}{d} dias</button>)}
+      </div>
+      <p className="suave pequeno" style={{ margin: 0 }}>{sitTexto(l)} · passa a valer até <b>{dataHoraBr(nova)}</b></p>
+      <label className="campo"><span>Motivo (fica no histórico)</span><input className="entrada" value={motivo} maxLength={500} onChange={(e) => setMotivo(e.target.value)} placeholder={modo === 'prorrogar' ? 'Ex.: inquilino viajando, pediu mais tempo' : 'Ex.: link foi enviado para o contato errado'} /></label>
+    </Modal>
+  );
+}
+const sitTexto = (l: LinkExterno) => { const s = situacaoLink(l); return s === 'ativo' ? `Hoje vale até ${dataHoraBr(l.expira_em)}` : s === 'cancelado' ? `Cancelado em ${dataHoraBr(l.cancelado_em)}` : `Venceu em ${dataHoraBr(l.expira_em)}`; };
