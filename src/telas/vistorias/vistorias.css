@@ -193,8 +193,8 @@
 .vtt-legenda ul { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 7px; }
 .vtt-legenda li { display: flex; align-items: center; gap: 10px; }
 .vtt-leg-tons .vtt-and { width: 64px; flex: none; }
-.vtt-caixa { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; box-shadow: var(--sombra); }
-.vtt { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+.vtt-caixa { background: #fff; border: 1px solid var(--line); border-radius: 12px; overflow-x: auto; box-shadow: var(--sombra); }
+.vtt { width: 100%; min-width: 860px; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
 .vtt thead th { text-align: left; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--muted);
   padding: 10px 14px; border-bottom: 1px solid var(--line); background: #fafaf8; white-space: nowrap; }
 .vtt .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
@@ -207,8 +207,8 @@
 .vtt tbody td:first-child { box-shadow: inset 4px 0 0 var(--tipo); padding-left: 18px; }
 .vtt tbody tr.clicavel { cursor: pointer; }
 .vtt tbody tr:not(.vtt-dia):hover td { background: #f8f9fb; }
-.vtt-c-vist { width: 150px; }
-.vtt-cod { font-weight: 700; font-size: 13px; margin-bottom: 4px; white-space: nowrap; }
+.vtt-c-vist { width: 186px; }
+.vtt-cod { font-weight: 700; font-size: 13px; margin-bottom: 4px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .vtt-cod a { color: var(--brand); }
 .vtt-c-vist .selo { display: inline-flex; align-items: center; gap: 4px; }
 .vtt-end { font-weight: 600; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -241,14 +241,14 @@
 .vtt-c-acao > div { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
 
 /* telas médias: colunas mais estreitas e sem a linha "Atualizada há…" */
-@media (max-width: 1380px) { .vtt-c-vist { width: 135px; } .vtt-c-quem { width: 175px; } .vtt-c-quando { width: 140px; } .vtt-c-and { width: 150px; }
+@media (max-width: 1380px) { .vtt-c-vist { width: 172px; } .vtt-c-quem { width: 175px; } .vtt-c-quando { width: 140px; } .vtt-c-and { width: 150px; }
   .vtt-c-acao { width: 140px; } .vtt-sub.mini { display: none; } .vtt tbody td, .vtt thead th { padding-left: 10px; padding-right: 10px; } }
 
 /* celular: cada linha vira um cartão */
 @media (max-width: 860px) {
   .vtt-caixa { background: transparent; border: 0; box-shadow: none; overflow: visible; }
   .vtt thead { display: none; }
-  .vtt, .vtt tbody, .vtt tr, .vtt td, .vtt th { display: block; width: auto; }
+  .vtt, .vtt tbody, .vtt tr, .vtt td, .vtt th { display: block; width: auto; min-width: 0; }
   .vtt-dia th { background: transparent; border: 0; padding: 12px 2px 6px; }
   .vtt tbody tr:not(.vtt-dia) { background: #fff; border: 1px solid var(--line); border-left: 4px solid var(--tipo); border-radius: 10px;
     margin-bottom: 8px; display: grid; grid-template-columns: 1fr auto; padding: 4px 0; }
