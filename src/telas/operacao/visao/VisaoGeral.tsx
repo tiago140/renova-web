@@ -20,8 +20,8 @@ export type Pivo = 'imob' | 'dia' | 'vist';
 const PIVOS: [Pivo, string, Parameters<typeof Icone>[0]['nome']][] = [
   ['imob', 'Por imobiliária', 'predio'], ['dia', 'Por dia', 'agenda'], ['vist', 'Por vistoriador', 'pessoas'],
 ];
-const MODOS: [ModoPeriodo, string][] = [['hoje', 'Hoje'], ['semana', 'Semana'], ['mes', 'Mês'], ['custom', 'Personalizado']];
-const ANTERIOR: Record<ModoPeriodo, string> = { hoje: 'ontem', semana: 'semana passada', mes: 'mês passado', custom: 'período anterior' };
+const MODOS: [ModoPeriodo, string][] = [['ontem', 'Ontem'], ['hoje', 'Hoje'], ['amanha', 'Amanhã'], ['semana', 'Semana'], ['mes', 'Mês'], ['custom', 'Personalizado']];
+const ANTERIOR: Record<ModoPeriodo, string> = { ontem: 'anteontem', hoje: 'ontem', amanha: 'hoje', semana: 'semana passada', mes: 'mês passado', custom: 'período anterior' };
 export const TIPOS_FILTRO = ['ENTRADA', 'SAIDA', 'REVISTORIA', 'CONSTATACAO'];
 
 /** O que cada visão recebe. */

@@ -239,7 +239,7 @@ export function diasEntre(de: string, ate: string) {
 // ---------------------------------------------------------------------------
 // Período
 // ---------------------------------------------------------------------------
-export type ModoPeriodo = 'hoje' | 'semana' | 'mes' | 'custom';
+export type ModoPeriodo = 'ontem' | 'hoje' | 'amanha' | 'semana' | 'mes' | 'custom';
 export const fimDoMes = (iso: string) => {
   const [a, m] = iso.split('-').map(Number);
   const d = new Date(a, m, 0, 12);
@@ -248,6 +248,8 @@ export const fimDoMes = (iso: string) => {
 export const inicioDoMes = (iso: string) => `${iso.slice(0, 7)}-01`;
 export function periodoDe(modo: ModoPeriodo, hoje: string, de?: string, ate?: string): [string, string] {
   if (modo === 'hoje') return [hoje, hoje];
+  if (modo === 'ontem') return [somarDias(hoje, -1), somarDias(hoje, -1)];
+  if (modo === 'amanha') return [somarDias(hoje, 1), somarDias(hoje, 1)];
   if (modo === 'semana') return [inicioSemana(hoje), somarDias(inicioSemana(hoje), 6)];
   if (modo === 'mes') return [inicioDoMes(hoje), fimDoMes(hoje)];
   return [de ?? hoje, ate ?? hoje];
