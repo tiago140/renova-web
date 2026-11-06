@@ -27,6 +27,7 @@ const ImobiliariaFicha = lazy(() => import('./telas/ImobiliariaFicha'));
 const Ajustes = lazy(() => import('./telas/Ajustes'));
 const Rescisoes = lazy(() => import('./telas/Rescisoes'));
 const AgendarRescisao = lazy(() => import('./telas/Rescisoes').then((m) => ({ default: m.AgendarRescisao })));
+const Orcamentos = lazy(() => import('./telas/Orcamentos'));
 const Busca = lazy(() => import('./telas/Busca'));
 const PersonalizacaoLaudo = lazy(() => import('./telas/PersonalizacaoLaudo'));
 
@@ -159,6 +160,7 @@ export default function Interno() {
             <Route path="/vistorias/:id" element={<Revisao />} />
             <Route path="/rescisoes" element={<Rescisoes />} />
             <Route path="/rescisoes/:id/agendar" element={<AgendarRescisao />} />
+            <Route path="/orcamentos" element={<Orcamentos />} />
             <Route path="/busca" element={<Busca />} />
             {/* todas as contestações num quadro (equipe Renova: todas; imobiliária: as dela) */}
             <Route path="/contestacoes" element={<ContestacoesQuadro />} />
