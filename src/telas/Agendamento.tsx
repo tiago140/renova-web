@@ -7,6 +7,7 @@ import { Topo } from '../ui/Layout';
 import { useVoltar } from '../ui/navegacao';
 import { EquipeDoAgendamento } from './EquipeVistoria';
 import { VistoriaDoApp } from './VistoriaDoApp';
+import { sb } from '../dados/supabase';
 import { useConta } from '../conta';
 import { Icone } from '../ui/Icone';
 import { EscolhaMobilia, EscolherImovel, ResumoImovel } from '../ui/Imovel';
@@ -107,8 +108,17 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
     if (i.imob_id) setImobId(i.imob_id);
   }
 
+  // Depois que a vistoria subiu do celular, só o Tiago altera o agendamento (o banco também trava; Tiago 05/11/2026).
+  const edicao = useCarregar(async () => {
+    if (!a?.id) return null;
+    const r = await sb().rpc('rv_agenda_edicao', { p_agenda: a.id });
+    return r.error ? null : (r.data as { subiu: boolean; pode: boolean } | null);
+  }, [a?.id]);
+  const travado = !!edicao.dados?.subiu && !edicao.dados?.pode;
+
   async function salvar() {
     setErro('');
+    if (travado) return setErro('Esta vistoria já subiu do celular. Só o Tiago pode alterar o agendamento.');
     if (!imovel) return setErro('Escolha ou cadastre o imóvel.');
     if (!dia) return setErro('Informe a data.');
     const h = horarioParaSalvar(tipo, horario);
@@ -223,9 +233,12 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
           <label className="campo"><span>Observações para o vistoriador</span><textarea value={obs} onChange={(e) => setObs(e.target.value)} /></label>
         </section>
 
+        {edicao.dados?.subiu && (travado
+          ? <div className="aviso aviso-erro" role="note"><Icone nome="alerta" />Esta vistoria já subiu do celular. Só o Tiago pode alterar o agendamento.</div>
+          : <div className="aviso" role="note"><Icone nome="alerta" />A vistoria já subiu do celular. Endereço, imobiliária, tipo e metragem alterados aqui vão para a vistoria e o laudo.</div>)}
         {erro && <div className="aviso aviso-erro" role="alert"><Icone nome="alerta" />{erro}</div>}
         <div className="linha">
-          <button className="btn btn-primario btn-g" onClick={salvar} disabled={salvando}>{salvando ? 'Salvando…' : a ? 'Salvar alterações' : 'Criar agendamento'}</button>
+          <button className="btn btn-primario btn-g" onClick={salvar} disabled={salvando || travado}>{salvando ? 'Salvando…' : a ? 'Salvar alterações' : 'Criar agendamento'}</button>
           <button className="btn btn-g" onClick={voltar.voltar}>Cancelar</button>
         </div>
       </div>
