@@ -2,6 +2,7 @@ import { Fragment, createContext, useContext, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useConta } from '../conta';
 import { dados } from '../dados';
+import { sb } from '../dados/supabase';
 import type { Agendamento, AtribuicaoInfo, VisitaFrustrada, CandidatoVistoriador, Membro } from '../dados/tipos';
 import { Topo } from '../ui/Layout';
 import { AbasMinhasVistorias } from '../ui/AbasMinhasVistorias';
@@ -108,6 +109,25 @@ export default function Agenda() {
   );
   const infoPorId = useMemo(() => new Map((infos.dados ?? []).map((i) => [i.agenda_id, i])), [infos.dados]);
   const sugeridas = semVist.filter((a) => infoPorId.get(a.id)?.situacao === 'sugerida').length;
+  // "ATRIBUIR AOS VISTORIADORES": confirma de uma vez todas as sugestões do período (rv_atribuir_sugeridas_dia).
+  const [atribuindoTodas, setAtribuindoTodas] = useState(false);
+  async function atribuirTodas() {
+    const ids = semVist.filter((a) => infoPorId.get(a.id)?.situacao === 'sugerida').map((a) => a.id);
+    if (!ids.length) return;
+    setAtribuindoTodas(true);
+    try {
+      const r = await sb().rpc('rv_atribuir_sugeridas_dia', { p_dia: null, p_ids: ids });
+      if (r.error) throw r.error;
+      const d = r.data as { atribuidas: number; sem_vistoriador: number };
+      aviso(`${d.atribuidas} ${d.atribuidas === 1 ? 'vistoria atribuída' : 'vistorias atribuídas'} e enviadas para o app.${d.sem_vistoriador ? ` ${d.sem_vistoriador} sem sugestão: atribua à mão.` : ''}`);
+      recarregar();
+      infos.recarregar();
+    } catch (e) {
+      aviso('Não foi possível atribuir: ' + mensagemErro(e), true);
+    } finally {
+      setAtribuindoTodas(false);
+    }
+  }
   // "Recusada por X": agendamentos devolvidos pelo vistoriador no app (aceite_vistoria.sql).
   const recusadas = useMemo(() => {
     const m = new Map<string, string>();
@@ -142,6 +162,15 @@ export default function Agenda() {
             {sugeridas > 0 ? <> <b>{sugeridas} com sugestão</b> para aprovar com um toque.</> : ' Toque para atribuir.'}
           </span>
         </button>
+      )}
+      {conta.gestor && sugeridas > 0 && (
+        <div className="linha" style={{ marginTop: -4, marginBottom: 12 }}>
+          <button className="btn btn-primario" disabled={atribuindoTodas} onClick={() => void atribuirTodas()}
+            title="Confirma o vistoriador sugerido em cada vistoria e envia de uma vez para o app de cada um">
+            <Icone nome="pessoas" />{atribuindoTodas ? 'Atribuindo…' : `ATRIBUIR AOS VISTORIADORES (${sugeridas})`}
+          </button>
+          <span className="suave pequeno">Até atribuir, a imobiliária vê "A definir" e nada vai para os celulares.</span>
+        </div>
       )}
 
       <div className="linha-entre" style={{ marginBottom: 12 }}>
@@ -287,7 +316,7 @@ function Cartao({ a, abrir, completo, recusadaPor }: { a: Agendamento; abrir?: (
       <div className="duas-linhas" title={[a.imovel, a.bairro, a.cidade].filter(Boolean).join(' · ')}>{a.imovel}</div>
       {conta.gestor
         ? <>
-            <div className={`ag-vist${a.vist_nome ? '' : ' sem-vist'}`} title={a.vist_nome || 'Sem vistoriador'}>{a.vist_nome || 'Sem vistoriador'}</div>
+            <div className={`ag-vist${a.vist_nome ? '' : ' sem-vist'}`} title={a.vist_nome || 'Sem vistoriador'}>{a.vist_nome || (conta.gestor ? 'Sem vistoriador' : 'A definir')}</div>
             {a.empresa && <div className="suave cortar mini" title={a.empresa}>{a.empresa}</div>}
           </>
         : <div className="suave mini">{a.vist_nome || 'Vistoriador a definir'}</div>}

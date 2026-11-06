@@ -152,7 +152,7 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
       <td className="vtt-c-quem" data-rot={imob ? 'Vistoriador' : 'Imobiliária e vistoriador'}>
         {!imob && <div className="vtt-imob">{nomeImob(l.imobiliaria)}</div>}
         <div className={`vtt-vist${l.vistoriador ? '' : ' sem'}`} title={l.vistoriador_email ?? ''}>
-          <span className="vtt-av" aria-hidden="true">{l.vistoriador ? iniciais(l.vistoriador) : '?'}</span>{l.vistoriador ?? 'Sem vistoriador'}
+          <span className="vtt-av" aria-hidden="true">{l.vistoriador ? iniciais(l.vistoriador) : '?'}</span>{l.vistoriador ?? (imob ? 'A definir' : 'Sem vistoriador')}
         </div>
       </td>
       <td className="vtt-c-quando" data-rot="Quando">

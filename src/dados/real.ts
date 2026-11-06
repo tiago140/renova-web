@@ -378,7 +378,7 @@ export const real: Dados = {
   async agendarDaRescisao(id, d) {
     const r = ok(await sb().rpc('rv_agendar_da_rescisao', {
       p_rescisao_id: id, p_dia: d.dia, p_inicio: d.hora, p_vistoriador_email: d.vist_email || null, p_obs: d.obs.trim() || null,
-      ...(d.garantia ? { p_garantia: d.garantia } : {}),
+      p_garantia: d.garantia ?? null, // sempre: a versão com garantia leva m², mobília e todas as partes da rescisão
     }), 'agendar a vistoria de saída') as { agenda_id: string; codigo_rv: string | null };
     return { id: r.agenda_id, codigo_rv: r.codigo_rv };
   },

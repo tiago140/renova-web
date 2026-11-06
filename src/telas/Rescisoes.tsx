@@ -1,5 +1,6 @@
 // Rescisões vindas do portal: agendar a vistoria de saída a partir delas.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { sb } from '../dados/supabase';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useConta } from '../conta';
 import { dados, type Agendado } from '../dados';
@@ -101,8 +102,48 @@ export function AgendarRescisao() {
   return <FormRescisao r={r.dados} />;
 }
 
+/** O que a tela de agendar precisa e rv_listar_rescisoes não traz (rv_rescisao_extras). */
+interface ExtrasRescisao {
+  m2: number | null; mobilia: 'sem' | 'semi' | 'mobiliado' | null; planejados: boolean | null;
+  partes_extra: { papel: string; nome: string }[];
+  entrada: { nome: string; path: string; bytes: number | null } | null;
+}
+const MOBILIA_LB = { sem: 'Sem mobília', semi: 'Semimobiliado', mobiliado: 'Mobiliado' } as const;
+
 function FormRescisao({ r }: { r: Rescisao }) {
   const conta = useConta();
+  const [extras, setExtras] = useState<ExtrasRescisao | null>(null);
+  const [enviandoEntrada, setEnviandoEntrada] = useState(false);
+  const [leitura, setLeitura] = useState('');
+  async function carregarExtras() {
+    try {
+      const x = await sb().rpc('rv_rescisao_extras', { p_id: r.id });
+      if (!x.error) setExtras((x.data as ExtrasRescisao | null) ?? null);
+    } catch { /* modo demonstração ou sem a função: segue sem os extras */ }
+  }
+  useEffect(() => { void carregarExtras(); }, [r.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** "Incluir vistoria de entrada": anexa o PDF na rescisão (mesmo lugar do portal). */
+  async function anexarEntrada(arq: File | undefined) {
+    if (!arq) return;
+    if (!/pdf$/i.test(arq.type) && !/\.pdf$/i.test(arq.name)) return setErro('Anexe o laudo de entrada em PDF.');
+    setEnviandoEntrada(true); setErro('');
+    try {
+      const nome = arq.name.normalize('NFD').replace(/[^\w.\-]+/g, '_').slice(-80);
+      const path = `${r.id}/docs/${Date.now()}-${nome}`;
+      const up = await sb().storage.from('rescisoes').upload(path, arq, { contentType: 'application/pdf' });
+      if (up.error) throw up.error;
+      const eu = (await sb().auth.getUser()).data.user?.email ?? null;
+      const ins = await sb().from('portal_resc_docs').insert({ rescisao_id: r.id, categoria: 'vist_entrada', nome: arq.name, path, tipo: 'application/pdf',
+        bytes: arq.size, partes_veem: true, enviado_tipo: conta.gestor ? 'renova' : 'imobiliaria', enviado_por: eu });
+      if (ins.error) throw ins.error;
+      await carregarExtras();
+    } catch (e) {
+      setErro('Não foi possível anexar a entrada: ' + mensagemErro(e));
+    } finally {
+      setEnviandoEntrada(false);
+    }
+  }
   const membros = useCarregar(() => (conta.gestor ? dados.membros() : Promise.resolve([])), [conta.gestor]);
   const sugerido = r.data_desocupacao && r.data_desocupacao >= hojeIso() ? r.data_desocupacao : hojeIso();
   const [dia, setDia] = useState(sugerido);
@@ -121,6 +162,19 @@ function FormRescisao({ r }: { r: Rescisao }) {
     setSalvando(true);
     try {
       const res = await dados.agendarDaRescisao(r.id, { dia, hora: h.hora, vist_email: conta.gestor ? vist || null : null, obs, garantia });
+      // Entrada em PDF: a Nova lê agora no servidor e o app do vistoriador recebe pronta (montar ou abrir o PDF).
+      if (extras?.entrada) {
+        setLeitura('Lendo a vistoria de entrada (até 1 minuto)…');
+        try {
+          const l = await sb().functions.invoke('entrada-agenda', { body: { agenda_id: res.id } });
+          const d = l.data as { laudo_lido_id?: string; ambientes?: number; itens?: number; aviso_endereco?: string; aviso_tipo?: string } | null;
+          setLeitura(d?.laudo_lido_id
+            ? `Entrada lida: ${d.ambientes} ambientes e ${d.itens} itens. O vistoriador recebe no app para montar a saída ou abrir o PDF.${d.aviso_endereco ? ' Atenção: ' + d.aviso_endereco : ''}${d.aviso_tipo ? ' Atenção: ' + d.aviso_tipo : ''}`
+            : 'A entrada não pôde ser lida agora; o vistoriador ainda pode abrir o PDF no app.');
+        } catch {
+          setLeitura('A entrada não pôde ser lida agora; o vistoriador ainda pode abrir o PDF no app.');
+        }
+      }
       setFeito({ ...res, dia, quando: h.hora });
     } catch (e) {
       setErro(mensagemErro(e));
@@ -129,7 +183,7 @@ function FormRescisao({ r }: { r: Rescisao }) {
     }
   }
 
-  if (feito) return <Confirmacao f={feito} endereco={r.imovel ?? ''} voltar="/agenda" texto="Vistoria de saída ligada à rescisão (o portal já recebeu a data e o código)." />;
+  if (feito) return <Confirmacao f={feito} endereco={r.imovel ?? ''} voltar="/agenda" texto={`Vistoria de saída ligada à rescisão (o portal já recebeu a data e o código).${leitura ? ' ' + leitura : extras && !extras.entrada ? ' Falta a vistoria de entrada: anexe na rescisão para o vistoriador receber.' : ''}`} />;
 
   return (
     <>
@@ -143,7 +197,32 @@ function FormRescisao({ r }: { r: Rescisao }) {
             <div><div className="suave pequeno">Locador</div><div>{r.loc_nome ?? '—'}</div></div>
             <div><div className="suave pequeno">Rescisão</div><div>nº {r.numero ?? '—'}{r.contrato ? ` · contrato ${r.contrato}` : ''}</div></div>
             <div><div className="suave pequeno">Desocupação</div><div>{r.data_desocupacao ? diaLongo(r.data_desocupacao) : '—'}</div></div>
+            {extras && (extras.m2 != null || extras.mobilia || extras.planejados != null) && (
+              <div><div className="suave pequeno">Imóvel</div><div>{[extras.m2 != null ? `${extras.m2} m²` : null, extras.mobilia ? MOBILIA_LB[extras.mobilia] : null,
+                extras.planejados == null ? null : extras.planejados ? 'com planejados' : 'sem planejados'].filter(Boolean).join(' · ')}</div></div>
+            )}
+            {extras && extras.partes_extra.length > 0 && (
+              <div><div className="suave pequeno">Outras partes</div><div>{extras.partes_extra.map((p) => `${p.nome} (${p.papel === 'locador' ? 'locador' : 'locatário'})`).join(', ')}</div></div>
+            )}
           </div>
+          <p className="ajuda" style={{ marginTop: 8 }}>Imóvel, m², mobília e todas as partes vão juntos para o agendamento e o laudo.</p>
+        </section>
+        <section className="card pilha">
+          <h2>Vistoria de entrada</h2>
+          {extras?.entrada ? (
+            <div className="aviso aviso-ok"><Icone nome="ok" />Anexada: <b>{extras.entrada.nome}</b>. Ao agendar, a Nova lê o PDF e o vistoriador recebe no app para <b>montar a saída pelo PDF</b> ou <b>abrir o PDF</b>.</div>
+          ) : (
+            <div className="aviso aviso-info" role="status">
+              <Icone nome="alerta" /><div className="cresce"><b>Incluir vistoria de entrada.</b> Sem ela o vistoriador começa a saída sem a entrada para comparar.
+                <div style={{ marginTop: 8 }}>
+                  <label className="btn btn-p">
+                    <Icone nome="mais" /> {enviandoEntrada ? 'Anexando…' : 'Anexar o PDF da entrada'}
+                    <input type="file" accept="application/pdf,.pdf" hidden disabled={enviandoEntrada} onChange={(e) => void anexarEntrada(e.target.files?.[0])} />
+                  </label>
+                </div>
+              </div>
+            </div>
+          )}
         </section>
         <section className="card pilha">
           <h2>Data e horário</h2>
@@ -173,7 +252,7 @@ function FormRescisao({ r }: { r: Rescisao }) {
         </section>
         {erro && <div className="aviso aviso-erro" role="alert"><Icone nome="alerta" />{erro}</div>}
         <div className="linha">
-          <button className="btn btn-primario btn-g" disabled={salvando} onClick={salvar}>{salvando ? 'Agendando…' : 'Agendar saída'}</button>
+          <button className="btn btn-primario btn-g" disabled={salvando} onClick={salvar}>{salvando ? (leitura || 'Agendando…') : 'Agendar saída'}</button>
           <Link className="btn btn-g" to="/rescisoes">Cancelar</Link>
         </div>
       </div>
