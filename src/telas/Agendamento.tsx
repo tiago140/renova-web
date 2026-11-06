@@ -82,6 +82,9 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
   });
   const [garantia, setGarantia] = useState<Garantia | null>(a?.garantia ?? existente?.locacao?.garantia ?? null);
   const [obs, setObs] = useState(a?.obs ?? '');
+  // Código interno do cliente (ex.: CA0028): o do agendamento ou, sem ele, o do cadastro do imóvel.
+  const codCliente0 = a?.codigo_cliente ?? im0?.codigo_imobiliaria ?? '';
+  const [codCliente, setCodCliente] = useState(codCliente0);
   // Locação já ligada ao agendamento (histórico do imóvel): continua se o imóvel não mudar. O formulário não cria mais
   // locação nem pessoa — as partes do contrato ficam no próprio agendamento.
   const locacao = a?.locacao_id && (existente?.locacao?.imovel_id ?? a.imovel_id) ? { id: a.locacao_id, imovelId: (existente?.locacao?.imovel_id ?? a.imovel_id)! } : null;
@@ -106,6 +109,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
     if (i.mobilia) setMobilia(i.mobilia);
     if (i.planejados != null) setPlanejados(i.planejados);
     if (i.imob_id) setImobId(i.imob_id);
+    if (i.codigo_imobiliaria && !codCliente.trim()) setCodCliente(i.codigo_imobiliaria);
   }
 
   // Depois que a vistoria subiu do celular, só o Tiago altera o agendamento (o banco também trava; Tiago 05/11/2026).
@@ -132,6 +136,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
       const r = await dados.salvarAgendamento({
         id: a?.id, imovel, tipo, dia, hora: h.hora, acompanhada: h.acompanhada, vist_email: vist, imob_id: imobId, m2, mobilia, planejados,
         chaves_local: chaves, chaves_contato: chavesContato,
+        ...(codCliente.trim() !== codCliente0.trim() || (!a && codCliente.trim()) ? { codigo_cliente: codCliente } : {}),
         locacao_id: locacao && locacao.imovelId === im.id ? locacao.id : null, garantia, obs,
         // só manda as partes quando mudaram (agendamento novo: quando há alguma)
         ...(assinaturaPartes(partes) !== assinaturaPartes(partesIniciais) ? { partes: partesParaSalvar(partes) } : {}),
@@ -198,6 +203,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
                 {(imobs.dados ?? []).map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
               </select>
             </label>
+            <label className="campo"><span>Código do cliente</span><input value={codCliente} onChange={(e) => setCodCliente(e.target.value.toUpperCase())} placeholder="Ex.: CA0028" maxLength={30} title="Código interno do imóvel na imobiliária. Aparece na lista de vistorias e no laudo (no lugar do REVIST)." /></label>
             <label className="campo"><span>Área (m²)</span><input inputMode="decimal" value={m2 ?? ''} onChange={(e) => setM2(e.target.value ? Number(e.target.value.replace(',', '.')) || null : null)} /></label>
           </div>
           <EscolhaHorario tipo={tipo} dia={dia} regiao={regiao} valor={horario} aoMudar={setHorario} atual={a ? { dia: a.dia, inicio: a.inicio, grupo: a.grupo } : null} />

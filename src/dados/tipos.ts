@@ -199,6 +199,8 @@ export interface Agendamento {
   origem_id?: string | null;
   /** Partes do contrato informadas no agendamento (portal_agenda.partes). */
   partes?: Parte[] | null;
+  /** Código interno do cliente/imobiliária (ex.: CA0028) — aparece na lista e no laudo no lugar do REVIST. */
+  codigo_cliente?: string | null;
 }
 
 /** O que o formulário de agendamento manda salvar. */
@@ -222,6 +224,8 @@ export interface AgendamentoForm {
   obs: string;
   /** Partes do contrato (opcional; undefined = não mexe). Gravadas por rv_agenda_partes_salvar. */
   partes?: Parte[];
+  /** Código interno do cliente (ex.: CA0028). Vazio = usa o do cadastro do imóvel. */
+  codigo_cliente?: string;
 }
 
 export interface VistoriaResumo {

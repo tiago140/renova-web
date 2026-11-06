@@ -294,3 +294,11 @@
 .vt-mini-ciclo li.atual { color: var(--marinho, #182f50); font-weight: 700; }
 .vt-mini-ciclo li.atual i { background: var(--laranja, #e8742c); border-color: var(--laranja, #e8742c); }
 .vt-mini-ciclo li.futuro { opacity: .55; }
+/* Código do cliente (ex.: CA0028) no lugar do número interno — Tiago 06/11/2026 */
+.vtt-cod { display: flex; align-items: center; gap: 4px; }
+.vtt-cod a.sem { color: var(--suave, #8a94a3); font-weight: 600; }
+.vtt-cod-lapis { border: 0; background: none; padding: 2px; color: var(--suave, #8a94a3); cursor: pointer; border-radius: 6px; line-height: 0; opacity: .55; }
+.vtt-cod-lapis:hover, .vtt-cod-lapis:focus-visible { opacity: 1; color: var(--brand); background: var(--fundo-suave, rgba(0,0,0,.05)); }
+.vtt-cli { font-size: 11.5px; color: var(--suave, #8a94a3); margin: -2px 0 4px; font-weight: 600; }
+.vtt-cod-ed { display: flex; gap: 6px; margin-bottom: 4px; }
+.vtt-cod-ed input { width: 110px; font: inherit; font-size: 13px; padding: 4px 6px; border: 1px solid var(--borda, #d5dbe3); border-radius: 6px; text-transform: uppercase; }

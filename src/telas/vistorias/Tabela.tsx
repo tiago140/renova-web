@@ -8,6 +8,7 @@ import { useConta } from '../../conta';
 import { Icone } from '../../ui/Icone';
 import { MenuMais, type ItemMenu } from '../../ui/MenuMais';
 import { copiar, useAviso } from '../../ui/comum';
+import { sb } from '../../dados/supabase';
 import { rotuloEtapa, type EtapaV, type LinhaV, type PainelV } from '../../dados/painelVistorias';
 import { corDoTipo, corTipo, diaLongo, hojeIso, rotuloTipo, somarDias } from '../../util';
 import { SegVisao, destinoLinha, haQuanto, textoFotos, type VisaoLista } from './Lista';
@@ -75,7 +76,19 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
   const { master } = useConta();
   const destino = destinoLinha(l, imob);
   const laudoPronto = l.etapa === 'liberada' || l.etapa === 'contestacao';
-  const cod = l.codigo_rv ?? `#${l.chave.replace(/^rv-/, '').slice(0, 8).toUpperCase()}`;
+  // Código do cliente (ex.: CA0028) no lugar do número interno; com REVIST, ele fica embaixo. Tiago 06/11/2026.
+  const [cli, setCli] = useState(l.codigo_imovel ?? '');
+  const [editCli, setEditCli] = useState<string | null>(null);
+  useEffect(() => setCli(l.codigo_imovel ?? ''), [l.codigo_imovel]);
+  const cod = l.codigo_rv ?? (cli || 'Sem código');
+  async function salvarCli() {
+    if (editCli === null || !l.agenda_id) return setEditCli(null);
+    const r = await sb().rpc('rv_definir_codigo_cliente', { p_agenda: l.agenda_id, p_codigo: editCli.trim() || null });
+    if (r.error) return aviso('Não foi possível salvar o código: ' + r.error.message, true);
+    setCli((r.data as string | null) ?? '');
+    setEditCli(null);
+    aviso('Código do cliente salvo. O laudo usa o código novo.');
+  }
   const v = l.vistoria_id;
   const agendada = l.agendada_para ?? (l.origem === 'agenda' ? l.data : null);
 
@@ -105,21 +118,34 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
   }
   menu.push({
     rotulo: 'Copiar código', ic: 'copiar',
-    ao: async () => { const ok = await copiar(cod); aviso(ok ? `Código ${cod} copiado.` : 'Não foi possível copiar.', !ok); },
+    ao: async () => { const c = cli || cod; const ok = await copiar(c); aviso(ok ? `Código ${c} copiado.` : 'Não foi possível copiar.', !ok); },
   });
+  if (!imob && l.agenda_id) menu.push({ rotulo: cli ? 'Trocar código do cliente' : 'Pôr código do cliente', ic: 'lapis', ao: () => setEditCli(cli) });
 
   return (
     <tr className={destino ? 'clicavel' : ''} style={{ ['--tipo' as string]: corDoTipo(l.tipo) }}
       onClick={(e) => { if (destino && !(e.target as HTMLElement).closest('a,button,[role=menu]')) navegar(destino); }}>
       <td className="vtt-c-vist" data-rot="Vistoria">
-        <div className="vtt-cod">{destino ? <Link to={destino}>{cod}</Link> : cod}</div>
+        {editCli !== null ? (
+          <div className="vtt-cod-ed" onClick={(e) => e.stopPropagation()}>
+            <input autoFocus value={editCli} maxLength={30} placeholder="Ex.: CA0028" aria-label="Código do cliente"
+              onChange={(e) => setEditCli(e.target.value.toUpperCase())}
+              onKeyDown={(e) => { if (e.key === 'Enter') void salvarCli(); if (e.key === 'Escape') setEditCli(null); }} />
+            <button type="button" className="btn btn-p" onClick={() => void salvarCli()}>Salvar</button>
+          </div>
+        ) : (
+          <div className="vtt-cod">
+            {destino ? <Link to={destino} className={!l.codigo_rv && !cli ? 'sem' : ''}>{cod}</Link> : cod}
+            {!imob && l.agenda_id && <button type="button" className="vtt-cod-lapis" title="Código do cliente (ex.: CA0028)" aria-label="Editar código do cliente" onClick={() => setEditCli(cli)}><Icone nome="lapis" tam={12} /></button>}
+          </div>
+        )}
+        {l.codigo_rv && cli && editCli === null && <div className="vtt-cli">Cliente {cli}</div>}
         <span className={`selo ${corTipo(l.tipo)}`}>{laudoPronto && <Icone nome="cadeado" tam={11} />}{rotuloTipo(l.tipo)}</span>
       </td>
       <td className="vtt-c-imovel" data-rot="Imóvel">
         <div className="vtt-end" title={l.endereco ?? ''}>{l.endereco || 'Sem endereço'}</div>
         <div className="vtt-sub">
           {l.cidade ? nomeLugar(l.cidade) : 'Sem cidade'}
-          {l.codigo_imovel && <> · cód. {l.codigo_imovel}</>}
         </div>
         {l.obs && <div className="vtt-obs" title={l.obs}><Icone nome="info" tam={12} />{l.obs}</div>}
       </td>

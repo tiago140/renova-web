@@ -251,7 +251,8 @@ export const real: Dados = {
       if (!atual || atual.imovel_id !== f.imovel.id) locacaoId = null;
     }
     // Cadastro único: guarda no imóvel o que foi informado agora (só as chaves preenchidas).
-    ok(await sb().rpc('rv_upsert_imovel', { dados: semVazios({ id: f.imovel.id, m2: f.m2, mobilia: f.mobilia, planejados: f.planejados, imob_id: f.imob_id }) }), 'atualizar o imóvel');
+    ok(await sb().rpc('rv_upsert_imovel', { dados: semVazios({ id: f.imovel.id, m2: f.m2, mobilia: f.mobilia, planejados: f.planejados, imob_id: f.imob_id,
+      ...(f.imovel.codigo_imobiliaria ? {} : { codigo_imobiliaria: f.codigo_cliente?.trim().toUpperCase() || null }) }) }), 'atualizar o imóvel');
     const id = ok(await sb().rpc('rv_salvar_agendamento', {
       dados: {
         id: f.id ?? null, imovel_id: f.imovel.id, dia: f.dia, hora: f.hora, tipo: f.tipo, acompanhada: f.acompanhada, imob_id: f.imob_id,
@@ -259,6 +260,11 @@ export const real: Dados = {
         chaves_local: f.chaves_local, chaves_contato: f.chaves_contato || null, locacao_id: locacaoId, garantia: f.garantia ?? null, obs: f.obs || null,
       },
     }), 'salvar o agendamento') as string;
+    // Código do cliente (ex.: CA0028): fica no agendamento; o banco também completa o cadastro do imóvel sem código.
+    if (f.codigo_cliente !== undefined) {
+      const r = await sb().rpc('rv_definir_codigo_cliente', { p_agenda: id, p_codigo: f.codigo_cliente.trim() || null });
+      if (r.error && !semFuncao(r.error)) ok(r, 'salvar o código do cliente');
+    }
     if (f.partes) {
       const r = await sb().rpc('rv_agenda_partes_salvar', { p_agenda_id: id, p_partes: f.partes });
       if (r.error && !semFuncao(r.error)) ok(r, 'salvar as partes do contrato');
