@@ -2,6 +2,8 @@
 // Três origens: o pedido do inquilino (fotos enviadas com o termo, pelo link da rescisão), a vistoria de saída (itens
 // com reparo) e o manual. Preço pela tabela da Fixin (rv_fixin_precos). O master revisa e envia ao inquilino, que vê
 // no link dele. Banco: backend/supabase/sql/orcamento_devolucao.sql · fotos: função devolucao (acao "fotos").
+// Fixin (07/11/2026): o pedido do inquilino vai sozinho para o App Fixin; o orçamento pronto lá volta como pré-orçamento
+// enviado ao inquilino (cron a cada 10 min, ou "Atualizar da Fixin"). SQL: rescisao_whatsapp_fixin.sql.
 import { useEffect, useMemo, useState } from 'react';
 import { sb } from '../dados/supabase';
 import { Topo } from '../ui/Layout';
@@ -9,7 +11,8 @@ import { Icone } from '../ui/Icone';
 import { Carregando, Erro, Vazio, useAviso, useCarregar } from '../ui/comum';
 import { dataBr, mensagemErro } from '../util';
 
-interface Pedido { id: string; rescisao_id: string; numero: number; imovel: string; imobiliaria: string | null; nome: string | null; texto: string | null; fotos: number; situacao: string; criado_em: string; termo_aceito_em: string; apagar_em: string }
+interface Fixin { id?: string; numero?: string | number; status?: string; status_txt?: string; total?: number | null; pdf_url?: string | null; erro?: string }
+interface Pedido { id: string; rescisao_id: string; numero: number; imovel: string; imobiliaria: string | null; nome: string | null; texto: string | null; fotos: number; situacao: string; criado_em: string; termo_aceito_em: string; apagar_em: string; termo_versao?: string; fixin?: Fixin | null }
 interface RescisaoAtiva { id: string; numero: number; imovel: string; imobiliaria: string | null; status: string; agenda_id: string | null; vistoria_saida: string | null }
 interface Linha { ambiente: string; item: string; descricao?: string | null; entrada?: string | null; servico: string; unidade: string; qtd: number; valor_unit: number | null; total: number | null }
 interface PreOrc { id: string; rescisao_id: string | null; pedido_id: string | null; vistoria_id: string | null; origem: 'pedido' | 'saida' | 'pre_saida' | 'manual'; itens: Linha[]; total: number; obs: string | null; situacao: 'rascunho' | 'enviado'; enviado_em: string | null; criado_em: string }
@@ -35,6 +38,19 @@ export default function Orcamentos() {
   }, []);
   const [aba, setAba] = useState<'pedidos' | 'rescisoes' | 'precos'>('pedidos');
   const [aberto, setAberto] = useState<{ resc: { id: string; numero: number; imovel: string }; pedido?: Pedido; pre?: PreOrc; vistoria?: string | null } | null>(null);
+  const [fx, setFx] = useState<string | null>(null);
+  const aviso = useAviso();
+  async function fixin(acao: 'fixin_sincronizar' | 'fixin_pedir', pedido_id?: string) {
+    setFx(pedido_id ?? 'todos');
+    try {
+      const r = await sb().functions.invoke('devolucao', { body: { acao, pedido_id } });
+      const j = r.data as { ok?: boolean; motivo?: string; enviados?: number; fixin?: Fixin } | null;
+      if (r.error || !j?.ok) throw new Error(j?.motivo ?? r.error?.message ?? 'A Fixin não respondeu.');
+      aviso(acao === 'fixin_pedir' ? (j.fixin?.erro ? `Fixin: ${j.fixin.erro}` : `Enviado à Fixin (nº ${j.fixin?.numero ?? '—'}).`)
+        : j.enviados ? `${j.enviados} orçamento(s) da Fixin enviado(s) ao inquilino.` : 'Nada novo na Fixin.');
+      d.recarregar();
+    } catch (e) { aviso(mensagemErro(e)); } finally { setFx(null); }
+  }
 
   if (d.erro && !d.dados) return <Erro erro={d.erro} tentar={d.recarregar} />;
   if (!d.dados) return <Carregando />;
@@ -48,7 +64,9 @@ export default function Orcamentos() {
 
   return (
     <>
-      <Topo titulo="Pré-orçamentos" sub="Pedidos do inquilino, saídas com reparo e a tabela de preços da Fixin" />
+      <Topo titulo="Pré-orçamentos" sub="Pedidos do inquilino (vão direto para o App Fixin), saídas com reparo e a tabela de preços" />
+      <div className="linha" style={{ marginBottom: 8 }}><button className="btn" disabled={fx !== null} onClick={() => void fixin('fixin_sincronizar')}><Icone nome="refazer" tam={14} />{fx === 'todos' ? 'Consultando a Fixin…' : 'Atualizar da Fixin'}</button>
+        <span className="suave pequeno">O orçamento feito no App Fixin volta sozinho a cada 10 minutos e vai para o inquilino.</span></div>
       <div className="linha" role="tablist" style={{ marginBottom: 12, flexWrap: 'wrap' }}>
         {([['pedidos', `Pedidos do inquilino (${pedidos.filter((p) => p.situacao === 'recebido').length})`], ['rescisoes', 'Rescisões ativas'], ['precos', `Tabela de preços${semPreco ? ` · ${semPreco} sem valor` : ''}`]] as const).map(([k, t]) => (
           <button key={k} role="tab" aria-selected={aba === k} className={`btn${aba === k ? ' btn-primario' : ''}`} onClick={() => setAba(k)}>{t}</button>
@@ -65,9 +83,14 @@ export default function Orcamentos() {
                   <div className="suave pequeno">Rescisão nº {p.numero}{p.imobiliaria ? ` · ${p.imobiliaria}` : ''} · {p.nome ?? 'inquilino'} · {dataBr(p.criado_em)} · {p.fotos} foto(s)</div>
                   {p.texto && <p style={{ margin: '6px 0 0' }}>{p.texto}</p>}
                   <div className="suave pequeno" style={{ marginTop: 4 }}><Icone nome="cadeado" tam={12} /> Termo aceito em {dataBr(p.termo_aceito_em)} · só para o orçamento · fotos apagadas em {dataBr(p.apagar_em)}</div>
+                  {p.fixin && (p.fixin.erro
+                    ? <div className="pequeno" style={{ marginTop: 4, color: 'var(--perigo, #A63A2D)' }}>Não foi para a Fixin: {p.fixin.erro}</div>
+                    : <div className="pequeno" style={{ marginTop: 4 }}>Fixin nº {String(p.fixin.numero ?? '—')} · {p.fixin.status_txt ?? 'recebido'}{p.fixin.total != null ? ` · ${brl(p.fixin.total)}` : ''}{p.fixin.pdf_url ? <> · <a href={p.fixin.pdf_url} target="_blank" rel="noopener noreferrer">PDF</a></> : null}</div>)}
                 </div>
                 <div className="linha">
-                  <span className={`selo ${p.situacao === 'enviado' ? 'selo-verde' : p.situacao === 'recebido' ? 'selo-laranja' : 'selo-azul'}`}>{p.situacao === 'recebido' ? 'A orçar' : p.situacao === 'orcado' ? 'Rascunho' : 'Enviado'}</span>
+                  <span className={`selo ${p.situacao === 'enviado' ? 'selo-verde' : p.situacao === 'recebido' ? 'selo-laranja' : 'selo-azul'}`}>{p.situacao === 'recebido' ? (p.fixin?.id ? 'Na Fixin' : 'A orçar') : p.situacao === 'orcado' ? 'Rascunho' : 'Enviado'}</span>
+                  {p.situacao !== 'enviado' && (!p.fixin?.id) && (p.termo_versao ?? '') >= 'orcamento-2026-11-07' && (
+                    <button className="btn" disabled={fx !== null} onClick={() => void fixin('fixin_pedir', p.id)}>{fx === p.id ? 'Enviando…' : 'Mandar para a Fixin'}</button>)}
                   <button className="btn btn-primario" onClick={() => setAberto({ resc: { id: p.rescisao_id, numero: p.numero, imovel: p.imovel }, pedido: p,
                     pre: pre_orcamentos.find((o) => o.pedido_id === p.id) })}>{p.situacao === 'recebido' ? 'Orçar' : 'Abrir'}</button>
                 </div>
