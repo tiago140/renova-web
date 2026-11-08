@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import type { Agendado } from '../dados';
 import { dados } from '../dados';
@@ -17,6 +17,7 @@ import { EscolhaHorario, horarioParaSalvar, type ValorHorario } from '../ui/Hora
 import { Ciclo, CodigoRV, etapaDe } from '../ui/Ciclo';
 import { Carregando, Erro, useAviso, useCarregar } from '../ui/comum';
 import { FrustradaCartao } from '../ui/FrustradaCartao';
+import { VistoriaInicial, enviarPdfInicial, origemParaSalvar, temVistoriaInicial, type ValorInicial } from '../ui/VistoriaInicial';
 import { HORARIOS, ROTULO_CHAVES, diaLongo, hojeIso, horaDe, mensagemErro, periodoDe, quandoTexto, rotuloTipo } from '../util';
 
 const TIPOS: TipoAgenda[] = ['ENTRADA', 'SAIDA', 'REVISTORIA', 'CONSTATACAO'];
@@ -63,7 +64,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
       periodo,
     };
   });
-  const [feito, setFeito] = useState<(Agendado & { dia: string; quando: string }) | null>(null);
+  const [feito, setFeito] = useState<(Agendado & { dia: string; quando: string; leitura?: string }) | null>(null);
   const [vist, setVist] = useState(a?.vist_email?.toLowerCase() ?? '');
   const [imobId, setImobId] = useState<string | null>(im0?.imob_id ?? null);
   const [m2, setM2] = useState<number | null>(a?.m2 ?? im0?.m2 ?? null);
@@ -88,6 +89,12 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
   // Locação já ligada ao agendamento (histórico do imóvel): continua se o imóvel não mudar. O formulário não cria mais
   // locação nem pessoa — as partes do contrato ficam no próprio agendamento.
   const locacao = a?.locacao_id && (existente?.locacao?.imovel_id ?? a.imovel_id) ? { id: a.locacao_id, imovelId: (existente?.locacao?.imovel_id ?? a.imovel_id)! } : null;
+  // Vistoria inicial (saída ← entrada; revistoria ← saída): do sistema, PDF anexado ou nenhuma. Tiago 08/11/2026.
+  // origem_id que não é uma vistoria (UUID) é o id externo de parceiro (api-integracao): esse não se troca daqui.
+  const origemExterna = !!a?.origem_id && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(a.origem_id);
+  const origemAtual = origemExterna ? null : a?.origem_id ?? null;
+  const [inicial, setInicialBruto] = useState<ValorInicial | null>(null);
+  const setInicial = useCallback((v: ValorInicial) => setInicialBruto(v), []);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
 
@@ -138,11 +145,15 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
         chaves_local: chaves, chaves_contato: chavesContato,
         ...(codCliente.trim() !== codCliente0.trim() || (!a && codCliente.trim()) ? { codigo_cliente: codCliente } : {}),
         locacao_id: locacao && locacao.imovelId === im.id ? locacao.id : null, garantia, obs,
+        ...(temVistoriaInicial(tipo) && !origemExterna ? { origem_id: origemParaSalvar(inicial, origemAtual) } : {}),
         // só manda as partes quando mudaram (agendamento novo: quando há alguma)
         ...(assinaturaPartes(partes) !== assinaturaPartes(partesIniciais) ? { partes: partesParaSalvar(partes) } : {}),
       });
       aviso(a ? 'Agendamento salvo.' : 'Agendamento criado.');
-      setFeito({ ...r, codigo_rv: r.codigo_rv ?? a?.codigo_rv ?? null, dia, quando: quandoTexto({ inicio: h.periodo ? h.hora : `${dia}T${h.hora}` }) });
+      // PDF da vistoria inicial: sobe agora (já com o id do agendamento) e a Nova lê no servidor.
+      const leitura = temVistoriaInicial(tipo) && inicial?.modo === 'pdf' && inicial.arquivo
+        ? await enviarPdfInicial(r.id, tipo, inicial.arquivo) : '';
+      setFeito({ ...r, codigo_rv: r.codigo_rv ?? a?.codigo_rv ?? null, dia, quando: quandoTexto({ inicio: h.periodo ? h.hora : `${dia}T${h.hora}` }), leitura });
     } catch (e) {
       setErro(mensagemErro(e));
     } finally {
@@ -150,7 +161,11 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
     }
   }
 
-  if (feito) return <Confirmacao f={feito} vist={membros.dados?.find((m) => m.email.toLowerCase() === vist)?.nome ?? null} endereco={imovel ? imovel.logradouro : ''} />;
+  if (feito) {
+    const nomeVist = membros.dados?.find((m) => m.email.toLowerCase() === vist)?.nome ?? null;
+    return <Confirmacao f={feito} vist={nomeVist} endereco={imovel ? imovel.logradouro : ''}
+      texto={feito.leitura ? `${nomeVist ? `Já aparece no app de ${nomeVist}.` : 'Sem vistoriador ainda: atribua pela agenda.'} ${feito.leitura}` : undefined} />;
+  }
 
   return (
     <>
@@ -209,6 +224,11 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
           <EscolhaHorario tipo={tipo} dia={dia} regiao={regiao} valor={horario} aoMudar={setHorario} atual={a ? { dia: a.dia, inicio: a.inicio, grupo: a.grupo } : null} />
           <EscolhaMobilia mobilia={mobilia} planejados={planejados} aoMudar={(m, p) => { setMobilia(m); setPlanejados(p); }} />
         </section>
+
+        {temVistoriaInicial(tipo) && (
+          <VistoriaInicial key={`${tipo}-${imovel?.id ?? ''}`} tipo={tipo} imovelId={imovel?.id ?? null} origemAtual={origemAtual}
+            pdfAtual={a?.entrada_pdf_path ?? null} valor={inicial} aoMudar={setInicial} />
+        )}
 
         {a && <EquipeDoAgendamento agendaId={a.id} vistEmail={a.vist_email ?? ''} />}
 

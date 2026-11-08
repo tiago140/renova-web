@@ -201,6 +201,8 @@ export interface Agendamento {
   partes?: Parte[] | null;
   /** Código interno do cliente/imobiliária (ex.: CA0028) — aparece na lista e no laudo no lugar do REVIST. */
   codigo_cliente?: string | null;
+  /** PDF da vistoria inicial (bucket rescisoes). */
+  entrada_pdf_path?: string | null;
 }
 
 /** O que o formulário de agendamento manda salvar. */
@@ -226,6 +228,8 @@ export interface AgendamentoForm {
   partes?: Parte[];
   /** Código interno do cliente (ex.: CA0028). Vazio = usa o do cadastro do imóvel. */
   codigo_cliente?: string;
+  /** Vistoria inicial do sistema (saída/revistoria): id em app_vistorias; null = tira; undefined = não mexe. */
+  origem_id?: string | null;
 }
 
 export interface VistoriaResumo {

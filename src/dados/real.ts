@@ -258,6 +258,7 @@ export const real: Dados = {
         id: f.id ?? null, imovel_id: f.imovel.id, dia: f.dia, hora: f.hora, tipo: f.tipo, acompanhada: f.acompanhada, imob_id: f.imob_id,
         vist_email: f.vist_email || null, m2: f.m2, mobilia: f.mobilia, planejados: f.planejados,
         chaves_local: f.chaves_local, chaves_contato: f.chaves_contato || null, locacao_id: locacaoId, garantia: f.garantia ?? null, obs: f.obs || null,
+        ...(f.origem_id !== undefined ? { origem_id: f.origem_id ?? '' } : {}),
       },
     }), 'salvar o agendamento') as string;
     // Código do cliente (ex.: CA0028): fica no agendamento; o banco também completa o cadastro do imóvel sem código.
