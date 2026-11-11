@@ -63,7 +63,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 23   # 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
+VERSAO_CONVERSOR = 24   # 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
 #                         numa página; 14: textos do corpo 7% maiores, "Cuide" com fundo branco
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
@@ -183,6 +183,19 @@ def _dmy(d):
 
 def _hm(d):
     return d.strftime("%H:%M") if d else ""
+
+
+DURACAO_MAXIMA = timedelta(hours=5)   # acima disso o "fim" é a hora em que tocaram em "concluir", não o fim da visita
+
+
+def _fim_confiavel(ini, fim):
+    """O horário de término só vai à capa se for do mesmo dia (Brasília) do início e a vistoria durou até 5 horas.
+    O "fim" é o momento em que o vistoriador tocou em "concluir" — às vezes horas depois, ou no dia seguinte — e a
+    capa só mostra HH:MM (Tiago, 11/11/2026: laudo saiu "13:50 às 09:06"). Fora disso, mostra só o início."""
+    if not ini or not fim:
+        return False
+    ini, fim = ini.astimezone(FUSO), fim.astimezone(FUSO)
+    return ini.date() == fim.date() and timedelta(0) <= fim - ini <= DURACAO_MAXIMA
 
 
 def _duracao(ini, fim):
@@ -617,7 +630,7 @@ def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_r
     tipo = tipo if tipo in ROTULOS else "entrada"
     rotulo = ROTULOS[tipo]
     ini, fim = _data(v.get("inicio")) or _data(v.get("agendada_para")), _data(v.get("fim"))
-    data_hora = _dmy(ini) + (f" · {_hm(ini)}" if ini else "") + (f" às {_hm(fim)}" if ini and fim else "")
+    data_hora = _dmy(ini) + (f" · {_hm(ini)}" if ini else "") + (f" às {_hm(fim)}" if _fim_confiavel(ini, fim) else "")
     liberada = _data(rev.get("liberada_em"))
     prazo = imob.get("prazo_contestacao") or PRAZO_PADRAO[tipo]
     vistoriador = _txt(v.get("vistoriador"))
