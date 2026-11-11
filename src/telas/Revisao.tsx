@@ -5,6 +5,7 @@ import { useConta } from '../conta';
 import { dados } from '../dados';
 import { checklistLiberacao, itensDoLaudo, pendentesDoBanco, pendentesIa, podeLiberar } from '../dados/liberacao';
 import { ensinar as ensinarNova, MOTIVOS_NAO_PROBLEMA } from '../dados/licoesNova';
+import { pendenciasDados, type PendenciaDado } from '../dados/pendenciasDados';
 import { miniaturaNoServidor } from '../dados/snapshot';
 import type { AchadoIa, AlteracaoIa, AmbienteLaudo, Correcao, FotoLaudo, ItemLaudo, MedidorLaudo, Refazer, RevisaoCompleta } from '../dados/tipos';
 import { Topo } from '../ui/Layout';
@@ -96,6 +97,19 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
     ia.rodar(pendentes);
   }, [rc, conta.gestor, pendentes, ia]);
 
+  // Pendências de dados (Tiago, 11/11/2026): conferências simples antes de liberar (horário, metragem, medidores, nome
+  // de ambiente, item sem estado, pintura, revistoria sem foto). Só avisam. A metragem do agendamento só é lida quando
+  // a da vistoria está em branco (o laudo usa a do agendamento nesse caso).
+  const agendaId = rc?.resumo.agenda_id ?? null;
+  const semMetragem = !!rc && !(Number(rc.laudo.cabecalho.metragem) > 0);
+  const conferirDados = conta.gestor && rc?.revisao.situacao === 'em_revisao';
+  const m2Agenda = useCarregar<number | null | undefined>(async () => {
+    if (!conferirDados || !semMetragem) return undefined;
+    if (!agendaId) return null;
+    return dados.agendamento(agendaId).then((a) => a?.m2 ?? null, () => undefined);
+  }, [agendaId, semMetragem, conferirDados]);
+  const pendDados = useMemo(() => (rc && conferirDados ? pendenciasDados(rc.laudo, m2Agenda.dados) : []), [rc, conferirDados, m2Agenda.dados]);
+
   if (r.erro && !rc) return <Erro erro={r.erro} tentar={r.recarregar} />;
   if (!rc) return <Carregando texto="Abrindo a vistoria…" />;
 
@@ -158,6 +172,15 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
       )}
       {conf.dados?.aviso && (
         <div className="aviso" style={{ marginBottom: 14 }}><Icone nome="info" /><span>{conf.dados.aviso}</span></div>
+      )}
+      {pendDados.length > 0 && (
+        <div className="aviso" role="alert" style={{ marginBottom: 14 }}>
+          <Icone nome="alerta" />
+          <div className="cresce">
+            <b>Pendências de dados ({pendDados.length}).</b> Confira antes de liberar; não impedem a liberação.
+            <ListaPendenciasDados ps={pendDados} aoIr={aba === 'revisao' ? irParaPendencia : undefined} />
+          </div>
+        </div>
       )}
 
       {liberada && revisao.liberada_em && (
@@ -256,7 +279,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
           aoFechar={() => setBuscaPainel(null)} recarregar={r.recarregar} setBusca={setReBusca} />
       )}
 
-      {liberar && <ModalLiberar rc={rc} aoFechar={() => setLiberar(false)} aoLiberar={() => { setLiberar(false); r.recarregar(); }} />}
+      {liberar && <ModalLiberar rc={rc} pendDados={pendDados} aoFechar={() => setLiberar(false)} aoLiberar={() => { setLiberar(false); r.recarregar(); }} />}
       {ver && <Visualizador fotos={ver.fotos} inicio={ver.i} aoFechar={() => setVer(null)} />}
     </FalhaFotoCtx.Provider>
   );
@@ -561,6 +584,29 @@ function IaNoTexto({ rc, i, recarregar, verNaRevisao, ia, urls, abrir }: { rc: R
         </div>
       )}
     </div>
+  );
+}
+
+/** Leva o revisor ao item (ou ao ambiente, ou aos medidores) de uma pendência de dados. */
+function irParaPendencia(p: PendenciaDado) {
+  if (p.itemId) return irPara(p.itemId);
+  const id = p.ambienteId ? `amb-${p.ambienteId}` : p.codigo === 'medidores' ? 'amb-medidores' : '';
+  if (id) document.getElementById(id)?.scrollIntoView({ behavior: 'smooth' });
+}
+
+function ListaPendenciasDados({ ps, aoIr }: { ps: PendenciaDado[]; aoIr?: (p: PendenciaDado) => void }) {
+  return (
+    <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+      {ps.map((p, k) => {
+        const temLugar = !!(p.itemId || p.ambienteId || p.codigo === 'medidores');
+        return (
+          <li key={`${p.codigo}-${p.itemId ?? p.ambienteId ?? k}`}>
+            {p.mensagem}
+            {aoIr && temLugar && <> <a href="#" onClick={(e) => { e.preventDefault(); aoIr(p); }}>Ver</a></>}
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
@@ -1314,7 +1360,7 @@ function ModalIgnorar({ a, itemNome, trecho, aoFechar, aoSalvar }: { a: AchadoIa
   );
 }
 
-function ModalLiberar({ rc, aoFechar, aoLiberar }: { rc: RevisaoCompleta; aoFechar: () => void; aoLiberar: () => void }) {
+function ModalLiberar({ rc, pendDados, aoFechar, aoLiberar }: { rc: RevisaoCompleta; pendDados: PendenciaDado[]; aoFechar: () => void; aoLiberar: () => void }) {
   const aviso = useAviso();
   // Bloqueios conferidos no banco na hora de abrir (a mesma regra que rv_liberar usa).
   const b = useCarregar(() => dados.bloqueiosLiberacao(rc.resumo.id), [rc.resumo.id]);
@@ -1350,6 +1396,17 @@ function ModalLiberar({ rc, aoFechar, aoLiberar }: { rc: RevisaoCompleta; aoFech
             </div>
           </li>
         ))}
+        {b.dados && (
+          <li className={pendDados.length ? 'info' : 'ok'}>
+            <span className="marca-check"><Icone nome={pendDados.length ? 'info' : 'ok'} tam={16} /></span>
+            <div>
+              <div className="forte">Dados da vistoria conferidos</div>
+              {pendDados.length
+                ? <div className="suave pequeno">{pendDados.length} {pendDados.length === 1 ? 'pendência de dados' : 'pendências de dados'} (não {pendDados.length === 1 ? 'impede' : 'impedem'} liberar):<ListaPendenciasDados ps={pendDados} /></div>
+                : <div className="suave pequeno">Nenhuma pendência de dados</div>}
+            </div>
+          </li>
+        )}
       </ul>
       {b.dados && pode && b.dados.master && lista.some((c) => c.bloqueia && !c.ok) && (
         <div className="aviso aviso-info"><Icone nome="info" /><span><b>Liberação como ADM master.</b> Os pontos em vermelho não impedem: a vistoria é liberada assim mesmo e fica registrado quais pendências havia.</span></div>

@@ -273,6 +273,8 @@ export interface FotoLaudo {
   legenda?: string;
   /** Incluída pelo ADM master no painel (dá para excluir). */
   painel?: boolean;
+  /** Marcação feita no app ("Defeito: Trinca"); entra na sugestão de reparos. */
+  marcacao?: string;
 }
 
 export interface ItemLaudo {
@@ -290,6 +292,10 @@ export interface ItemLaudo {
   classificacao?: string;
   reparo?: string;
   entradaTexto?: string;
+  /** Saída: 'igual' | 'alterado' | 'novo'; revistoria: 'aprovado' | 'reprovado' (como o app gravou). */
+  situacao?: string;
+  /** Ficha do item como veio do app (objeto ou JSON em texto): defeitos da IA e reparos ajustados/manuais. */
+  ficha?: unknown;
   fotos: FotoLaudo[];
   /** Fotos/vídeos que o ADM master tirou do laudo (dá para restaurar). */
   fotosRemovidas?: FotoLaudo[];
@@ -308,6 +314,8 @@ export interface CabecalhoLaudo {
   tipo: string;
   endereco: string;
   data: string | null;
+  /** Momento em que o vistoriador tocou em "concluir" (não é necessariamente o fim da visita). */
+  fim?: string | null;
   vistoriador: string;
   tipoImovel?: string;
   metragem?: number | null;

@@ -75,7 +75,7 @@ export function montarLaudo(
       }
       continue;
     }
-    const foto: FotoLaudo = { id, caminho, midia: video ? 'video' : 'foto', confirmada, painel: f.origem === 'painel' || undefined };
+    const foto: FotoLaudo = { id, caminho, midia: video ? 'video' : 'foto', confirmada, painel: f.origem === 'painel' || undefined, marcacao: txt(f.marcacao) || undefined };
     total++;
     if (!confirmada) faltando++;
     const itemId = txt(f.item_id);
@@ -108,6 +108,8 @@ export function montarLaudo(
       classificacao: txt(i.classificacao) || undefined,
       reparo: txt(i.reparo) || undefined,
       entradaTexto: txt(i.entrada_texto) || undefined,
+      situacao: txt(i.situacao) || undefined,
+      ficha: i.ficha ?? undefined,
       fotos: fotosPorItem.get(id) ?? [],
       fotosRemovidas: removidasPorItem.get(id),
     };
@@ -154,6 +156,7 @@ export function montarLaudo(
       tipo: txt(v.tipo) || 'entrada',
       endereco: txt(v.endereco),
       data: txt(v.inicio) || txt(v.agendada_para) || null,
+      fim: txt(v.fim) || null,
       vistoriador: opcoes.vistoriador || txt(v.vistoriador),
       tipoImovel: txt(v.tipo_imovel) || undefined,
       metragem: v.metragem == null ? null : num(v.metragem),
