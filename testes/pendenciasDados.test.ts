@@ -96,11 +96,12 @@ test("saída: item igual à entrada não precisa de estado; item alterado precis
   assert.deepEqual(codigos(snap({ vistoria: { tipo: "saida" }, itens: [item({ descricao: "Parede diferente da entrada.", situacao: "alterado" })] })), ["sem_estado"]);
 });
 
-test("sugestão de reparos pede pintura e o texto diz pintura em bom estado ou nova", () => {
+test("sugestão de reparos pede pintura e o texto diz que a pintura é nova", () => {
   const item = (descricao: string, ficha?: unknown) => snap({ itens: [{ id: "i1", ambiente_id: "a1", nome: "Paredes", descricao, ordem: 1, ficha }] });
   // defeito no texto: mancha em parede pintada vira "Fazer pintura"
   const s = item("Alvenaria com pintura em bom estado na cor branca, com manchas próximas ao rodapé.");
-  assert.equal(msg(s), 'Sala › 1.1 Paredes: a sugestão de reparos pede "Fazer pintura", mas o texto diz que a pintura está em bom estado.');
+  // "em bom estado, com manchas" pedindo pintura é a regra normal do laudo: não aponta
+  assert.deepEqual(codigos(s), []);
   // defeito apontado pela IA (ficha em JSON, como o app grava)
   const ia = item("Alvenaria com pintura acrílica nova na cor branca.", JSON.stringify({ _defeitos: [{ descricao: "marcas na parede", reparo: "Fazer pintura" }] }));
   assert.equal(msg(ia), 'Sala › 1.1 Paredes: a sugestão de reparos pede "Fazer pintura", mas o texto diz que a pintura é nova.');

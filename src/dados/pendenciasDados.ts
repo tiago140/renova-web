@@ -357,13 +357,15 @@ export function pendenciasDados(
       if (texto && !semDivergencia && !temEstado(texto)) {
         p.push({ codigo: 'sem_estado', ...base, mensagem: `${onde}: o texto não diz o estado (novo, em bom estado, com desgastes, danificado, funcionando…).` });
       }
+      // Só a pintura NOVA com pedido de pintura é contradição. "Em bom estado, com manchas" pedindo pintura é a regra
+      // normal do laudo (bom estado = marcas leves de uso) e não entra aqui, para o aviso não disparar à toa.
       const boa = pinturaBoa(texto);
-      if (boa) {
+      if (boa === 'nova') {
         // Entrada: a seção SUGESTÃO DE REPAROS (regra do laudo); saída: o reparo escrito no item.
         const reparos = comoEntrada ? reparosDoItem(i).map((r) => r.reparo) : [i.reparo ?? ''];
         const pintura = reparos.find((r) => /pintura/i.test(r));
         if (pintura) {
-          p.push({ codigo: 'pintura', ...base, mensagem: `${onde}: a sugestão de reparos pede "${pintura}", mas o texto diz que a pintura ${boa === 'nova' ? 'é nova' : 'está em bom estado'}.` });
+          p.push({ codigo: 'pintura', ...base, mensagem: `${onde}: a sugestão de reparos pede "${pintura}", mas o texto diz que a pintura é nova.` });
         }
       }
     }
