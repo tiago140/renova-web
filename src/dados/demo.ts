@@ -977,7 +977,7 @@ export const publicoDemo: Publico = {
         return id ? { id: 'demo-contestacao', situacao: 'aberta', nome: id.nome, enviada_em: null, cpf_mascarado: mascararCpfDemo(id.cpf), identificada: true, apontamentos: [] } : null;
       })(),
       assinatura: assinadosDemo.get(token) ?? null,
-      limites: { fotos_por_apontamento: 4, texto: 2000, nome: 120 },
+      limites: { fotos_por_apontamento: 5, texto: 2000, nome: 120 },
     };
     return dados;
   },

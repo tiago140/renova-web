@@ -58,6 +58,10 @@ export const ROTULO_TIPO: Record<string, string> = {
 export const rotuloTipo = (t: string | null | undefined) => (t ? ROTULO_TIPO[t] ?? t : '—');
 /** Classe de cor do selo do tipo (mesma ideia do app: saída vermelho, revistoria laranja, entrada verde). */
 export const corTipo = (t: string | null | undefined) => `selo-tipo-${chaveTipo(t)}`;
+/** Como a resposta à contestação aparece: Procede, Não procede ou Manutenção (os códigos do banco não mudaram). */
+export const rotuloResposta = (s: string | null | undefined): string =>
+  s === 'corrigido' ? 'Procede' : s === 'revistoria' ? 'Procede · revistoria' : s === 'mantido' ? 'Não procede' : s === 'manutencao' ? 'Manutenção' : '';
+
 /** 'ENTRADA' | 'Saída' | 'saida'… → 'entrada' | 'saida' | 'revistoria' | 'constatacao' (cores em estilo.css › --tipo-*). */
 export const chaveTipo = (t: string | null | undefined): 'entrada' | 'saida' | 'revistoria' | 'constatacao' => {
   const k = semAcento(t ?? '');

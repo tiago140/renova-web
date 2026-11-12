@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { dados } from '../dados';
 import type { Apontamento, ItemLaudo, RespostaSituacao } from '../dados/tipos';
+import { rotuloResposta } from '../util';
 import { Topo } from '../ui/Layout';
 import { Icone } from '../ui/Icone';
 import { Carregando, Erro, FalhaAtualizar, Visualizador, useAviso, useCarregar, type FotoVer } from '../ui/comum';
@@ -12,11 +13,20 @@ import { SIT_CONTESTACAO } from '../ui/Selos';
 const MOTIVOS_EDICAO = ['Correção de português', 'Conteúdo indevido / ofensivo', 'Dados pessoais expostos', 'Outro'];
 
 // Cada resposta promete só o que acontece ao gravar (rv_responder_apontamento_v2).
-const RESPOSTAS: { k: RespostaSituacao; t: string; d: string }[] = [
-  { k: 'mantido', t: 'Mantido', d: 'O laudo continua como está. Explique o motivo abaixo.' },
-  { k: 'corrigido', t: 'Corrigido', d: 'A pessoa tem razão: o texto que você escrever abaixo passa a valer para este item no laudo (o próximo PDF já sai com ele). Laudo já assinado: reabra a revisão antes.' },
-  { k: 'revistoria', t: 'Revistoria', d: 'Abre um pedido para o vistoriador refazer este item no app (aparece na revisão). Se precisar voltar ao imóvel, agende a revistoria.' },
+// Termos da contestação (Tiago 12/11/2026): Procede, Não procede e Manutenção. "Procede" tem dois caminhos:
+// corrigir o texto agora ('corrigido') ou pedir revistoria ('revistoria').
+type Grupo = 'procede' | 'nao' | 'manutencao';
+const GRUPOS: { k: Grupo; t: string; d: string }[] = [
+  { k: 'procede', t: 'Procede', d: 'A pessoa tem razão. Escolha abaixo: corrigir o texto do item agora ou pedir revistoria.' },
+  { k: 'nao', t: 'Não procede', d: 'O laudo continua como está. Explique o motivo abaixo.' },
+  { k: 'manutencao', t: 'Manutenção', d: 'O laudo continua como está: o apontamento é de manutenção, responsabilidade do locador. Explique abaixo.' },
 ];
+const grupoDe = (s: RespostaSituacao | null): Grupo | null =>
+  s === 'corrigido' || s === 'revistoria' ? 'procede' : s === 'mantido' ? 'nao' : s === 'manutencao' ? 'manutencao' : null;
+const DESC_PROCEDE: Record<'corrigido' | 'revistoria', string> = {
+  corrigido: 'O texto que você escrever abaixo passa a valer para este item no laudo (o próximo PDF já sai com ele). Laudo já assinado: reabra a revisão antes.',
+  revistoria: 'Abre um pedido para o vistoriador refazer este item no app (aparece na revisão). Se precisar voltar ao imóvel, agende a revistoria.',
+};
 
 export default function Contestacao() {
   const { id = '' } = useParams();
@@ -104,7 +114,7 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
     <section className={`card${a.resposta_situacao ? '' : ' contestado'}`}>
       <div className="linha-entre">
         <h3><span className="item-num">{n}.</span>{a.ambiente || item?.ambiente} › {a.item || item?.nome}</h3>
-        {a.resposta_situacao && <span className="selo selo-verde">{RESPOSTAS.find((r) => r.k === a.resposta_situacao)?.t}</span>}
+        {a.resposta_situacao && <span className="selo selo-verde">{rotuloResposta(a.resposta_situacao)}</span>}
       </div>
       <div className="grade-2" style={{ marginTop: 10 }}>
         <div>
@@ -160,11 +170,21 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
           <>
             <div className="rotulo-sec" style={{ marginTop: 0 }}>Resposta da Renova</div>
             <div className="opcoes">
-              {RESPOSTAS.map((r) => (
-                <button key={r.k} type="button" className="opcao" aria-pressed={sit === r.k} onClick={() => setSit(r.k)} title={r.d}>{r.t}</button>
+              {GRUPOS.map((r) => (
+                <button key={r.k} type="button" className="opcao" aria-pressed={grupoDe(sit) === r.k} title={r.d}
+                  onClick={() => setSit(r.k === 'procede' ? (grupoDe(sit) === 'procede' ? sit : a.item_id ? 'corrigido' : 'revistoria') : r.k === 'nao' ? 'mantido' : 'manutencao')}>{r.t}</button>
               ))}
             </div>
-            {sit && <div className="suave pequeno" style={{ marginTop: 6 }}>{RESPOSTAS.find((r) => r.k === sit)?.d}</div>}
+            {sit && <div className="suave pequeno" style={{ marginTop: 6 }}>{GRUPOS.find((r) => r.k === grupoDe(sit))?.d}</div>}
+            {(sit === 'corrigido' || sit === 'revistoria') && (
+              <>
+                <div className="opcoes" style={{ marginTop: 8 }}>
+                  <button type="button" className="opcao" aria-pressed={sit === 'corrigido'} onClick={() => setSit('corrigido')}>Corrigir o texto agora</button>
+                  <button type="button" className="opcao" aria-pressed={sit === 'revistoria'} onClick={() => setSit('revistoria')}>Pedir revistoria</button>
+                </div>
+                <div className="suave pequeno" style={{ marginTop: 6 }}>{DESC_PROCEDE[sit]}</div>
+              </>
+            )}
             {sit === 'corrigido' && (
               a.item_id ? (
                 <label className="campo" style={{ marginTop: 10 }}>
@@ -172,7 +192,7 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
                   <textarea className="entrada" rows={4} value={corrigido} onChange={(e) => setCorrigido(e.target.value)} />
                   {corrigido.trim() === (item?.texto ?? '').trim() && <span className="ajuda">Ainda igual ao laudo: mude o texto para corrigir.</span>}
                 </label>
-              ) : <div className="aviso pequeno" style={{ marginTop: 10 }}><Icone nome="alerta" />Este apontamento não é de um item do laudo: responda “Mantido” explicando ou peça revistoria.</div>
+              ) : <div className="aviso pequeno" style={{ marginTop: 10 }}><Icone nome="alerta" />Este apontamento não é de um item do laudo: use “Pedir revistoria” ou responda “Não procede” explicando.</div>
             )}
             <textarea className="entrada" style={{ marginTop: 10 }} rows={3} value={resp} onChange={(e) => setResp(e.target.value)} placeholder="Explique a resposta (a pessoa pode ver depois)" />
             <div className="linha" style={{ marginTop: 10 }}>
@@ -184,7 +204,7 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
         ) : (
           <div className="linha-entre">
             <div>
-              <div className="forte">Resposta: {RESPOSTAS.find((r) => r.k === a.resposta_situacao)?.t}</div>
+              <div className="forte">Resposta: {rotuloResposta(a.resposta_situacao)}</div>
               {a.resposta && <div>{a.resposta}</div>}
               <div className="suave mini">{a.respondido_por} · {dataHoraBr(a.respondido_em)}</div>
             </div>

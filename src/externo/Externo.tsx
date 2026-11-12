@@ -130,7 +130,9 @@ function Ambientes({ d, extra, abertoInicial = true }: { d: DadosPublicos; extra
 
 // ---------- contestação ----------
 
-const MAX_FOTOS = 4;
+const MAX_FOTOS = 5;
+/** Foto obrigatória em todo item contestado (Tiago 12/11/2026). */
+const MIN_FOTOS = 1;
 interface Rascunho {
   ambiente_id: string;
   texto: string;
@@ -208,7 +210,7 @@ function Contestar({ d, token, recarregar }: { d: DadosPublicos; token: string; 
         <h2 style={{ fontSize: '1.05rem' }}>Como contestar</h2>
         <ol className="passos">
           <li>Abra os ambientes e confira o texto e as fotos de cada item.</li>
-          <li>No item com que não concorda, toque em <b>Contestar este item</b>, explique e, se quiser, junte até {maxFotos} fotos.</li>
+          <li>No item com que não concorda, toque em <b>Contestar este item</b>, explique e junte de {MIN_FOTOS} a {maxFotos} fotos (a foto é obrigatória).</li>
           <li>No fim, toque em <b>Enviar contestação</b>. Prazo: {prazoRestante(d.link.expira_em)}.</li>
           <li>Você recebe no e-mail o comprovante e, depois, as respostas. Acompanhe também por este link, com o seu CPF.</li>
         </ol>
@@ -291,6 +293,7 @@ function FormItem({ r, max, aoMudar, aoRemover }: { r: Rascunho; max: number; ao
             <Icone nome="camera" tam={16} />{preparando ? 'Preparando…' : `Juntar foto (${r.fotos.length}/${max})`}
           </button>
         )}
+        {r.fotos.length < MIN_FOTOS && !preparando && <span className="pequeno" style={{ color: 'var(--pendente, #b42318)' }}>Foto obrigatória</span>}
         <button type="button" className="btn btn-fantasma btn-p btn-perigo" onClick={aoRemover}>Desistir deste item</button>
         <input ref={entrada} type="file" accept="image/*" multiple hidden onChange={(e) => adicionar(e.target.files)} />
       </div>
@@ -304,9 +307,11 @@ function EnviarContestacao({ token, d, ident, itens, nomes, aoFechar, aoEnviar }
   const [erro, setErro] = useState('');
   const [pronto, setPronto] = useState(false);
   const faltaTexto = itens.filter(([, r]) => r.texto.trim().length < 3);
+  const faltaFoto = itens.filter(([, r]) => r.fotos.length < MIN_FOTOS);
   async function enviar() {
     setErro('');
     if (faltaTexto.length) return setErro('Explique o que contesta em todos os itens (pelo menos algumas palavras).');
+    if (faltaFoto.length) return setErro(`Falta a foto em ${faltaFoto.length === 1 ? 'um item' : `${faltaFoto.length} itens`}: ${faltaFoto.map(([id]) => nomes.get(id)).join('; ')}. Volte e junte pelo menos uma foto em cada item contestado.`);
     try {
       const api = await publico(token);
       const total = itens.reduce((n, [, r]) => n + r.fotos.length, 0);
@@ -345,7 +350,7 @@ function EnviarContestacao({ token, d, ident, itens, nomes, aoFechar, aoEnviar }
       rodape={<><button className="btn" disabled={!!etapa} onClick={aoFechar}>Voltar</button><button className="btn btn-primario" disabled={!!etapa} onClick={enviar}>{etapa ? 'Enviando…' : 'Enviar agora'}</button></>}>
       <div className="pilha-p">
         {itens.map(([id, r]) => (
-          <div key={id} className="pequeno"><b>{nomes.get(id)}</b> · {r.fotos.length} {r.fotos.length === 1 ? 'foto' : 'fotos'}<div className="suave cortar">{r.texto || 'sem explicação'}</div></div>
+          <div key={id} className="pequeno"><b>{nomes.get(id)}</b> · {r.fotos.length < MIN_FOTOS ? <b style={{ color: 'var(--pendente, #b42318)' }}>falta a foto</b> : <>{r.fotos.length} {r.fotos.length === 1 ? 'foto' : 'fotos'}</>}<div className="suave cortar">{r.texto || 'sem explicação'}</div></div>
         ))}
       </div>
       <div className="aviso aviso-info"><Icone nome="info" /><span>Enviando como <b>{ident.nome}</b> ({ROTULO_PAPEL[d.link.papel]?.toLowerCase()}) · CPF {ident.cpf_mascarado ?? formatarDocumento(ident.cpf)}. Depois de enviada, a contestação não pode ser alterada.</span></div>
@@ -462,7 +467,7 @@ function ConsultaContestacao({ d, token, cpfSalvo }: { d: DadosPublicos; token: 
           <div>{a.texto}</div>
           {a.fotos.some((f) => f.url) && <div className="miniaturas">{a.fotos.filter((f) => f.url).map((f) => <div key={f.caminho} className="m"><img src={f.url!} alt="" /></div>)}</div>}
           {a.resposta_situacao ? (
-            <div className="aviso aviso-info"><Icone nome="info" /><span><b>Resposta da Renova: {a.resposta_situacao === 'mantido' ? 'o laudo foi mantido' : a.resposta_situacao === 'corrigido' ? 'o texto deste item foi corrigido no laudo' : 'este item vai ser conferido de novo'}.</b> {a.resposta}{a.respondido_em ? <span className="suave"> · {dataHoraBr(a.respondido_em)}</span> : null}</span></div>
+            <div className="aviso aviso-info"><Icone nome="info" /><span><b>Resposta da Renova: {a.resposta_situacao === 'mantido' ? 'não procede, o laudo foi mantido' : a.resposta_situacao === 'corrigido' ? 'procede, o texto deste item foi corrigido no laudo' : a.resposta_situacao === 'manutencao' ? 'manutenção, de responsabilidade do locador; o laudo foi mantido' : 'procede, este item vai ser conferido de novo'}.</b> {a.resposta}{a.respondido_em ? <span className="suave"> · {dataHoraBr(a.respondido_em)}</span> : null}</span></div>
           ) : <span className="selo selo-aviso" style={{ alignSelf: 'flex-start' }}>Aguardando resposta</span>}
         </div>
       ))}

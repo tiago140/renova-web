@@ -6,7 +6,9 @@ export type ChavesLocal = 'imobiliaria' | 'portaria' | 'inquilino' | 'cofre' | '
 export type SituacaoRevisao = 'em_revisao' | 'liberada' | 'em_contestacao' | 'encerrada';
 export type TipoLink = 'fotos' | 'contestacao' | 'assinatura';
 export type Papel = 'inquilino' | 'locador' | 'imobiliaria' | 'outro';
-export type RespostaSituacao = 'mantido' | 'corrigido' | 'revistoria';
+/** Resposta da Renova a um item contestado. Na tela (12/11/2026): Procede = 'corrigido' (texto corrigido) ou
+ *  'revistoria' (conferir de novo); Não procede = 'mantido'; Manutenção = 'manutencao' (responsabilidade do locador). */
+export type RespostaSituacao = 'mantido' | 'corrigido' | 'revistoria' | 'manutencao';
 /** Vistoria não acompanhada: período em vez de horário (no banco, portal_agenda.inicio = "Manhã" | "Tarde"). */
 export type Periodo = 'manha' | 'tarde';
 
