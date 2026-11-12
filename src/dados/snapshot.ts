@@ -161,6 +161,13 @@ export function montarLaudo(
       tipoImovel: txt(v.tipo_imovel) || undefined,
       metragem: v.metragem == null ? null : num(v.metragem),
       observacoes: txt(v.observacoes) || undefined,
+      chaves: {
+        com: v.com_chaves == null ? null : v.com_chaves === true || v.com_chaves === 1,
+        quantidade: num(v.qtd_chaves) || 0,
+        local: txt(v.local_chaves),
+        motivo: txt(v.motivo_sem_chaves),
+        fotos: ((snapshot as { fotos?: { item_id?: unknown }[] })?.fotos ?? []).filter((f) => txt(f?.item_id) === `chaves:${vistoriaId}`).length,
+      },
     },
     ambientes: resultado,
     totalFotos: total,

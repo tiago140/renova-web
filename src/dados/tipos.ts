@@ -320,6 +320,8 @@ export interface CabecalhoLaudo {
   tipoImovel?: string;
   metragem?: number | null;
   observacoes?: string;
+  /** Chaves como o app gravou (não travam a conclusão desde 12/11/2026). `com` null = não informado. */
+  chaves?: { com: boolean | null; quantidade: number; local: string; motivo: string; fotos: number };
 }
 
 export interface Laudo {

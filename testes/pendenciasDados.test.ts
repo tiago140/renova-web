@@ -11,7 +11,7 @@ const BOM = "Alvenaria com pintura em bom estado na cor branca; duas tomadas em 
 function snap(o: { vistoria?: L; ambientes?: L[]; itens?: L[]; medidores?: L[]; fotos?: L[] } = {}) {
   return {
     versao: 1,
-    vistoria: { id: V, tipo: "entrada", endereco: "Rua Fictícia, 1", inicio: "2026-11-09T16:50:00.000Z", fim: "2026-11-09T18:05:00.000Z", metragem: 68.5, ...o.vistoria },
+    vistoria: { id: V, tipo: "entrada", endereco: "Rua Fictícia, 1", inicio: "2026-11-09T16:50:00.000Z", fim: "2026-11-09T18:05:00.000Z", metragem: 68.5, com_chaves: false, motivo_sem_chaves: "Com a imobiliária", ...o.vistoria },
     ambientes: o.ambientes ?? [{ id: "a1", nome: "Sala", ordem: 1 }],
     itens: o.itens ?? [{ id: "i1", ambiente_id: "a1", nome: "Paredes", descricao: BOM, ordem: 1 }],
     medidores: o.medidores ?? [],
@@ -139,4 +139,13 @@ test("revistoria: aprovado sem foto", () => {
   const s = snap({ vistoria: { tipo: "revistoria" }, itens, fotos });
   assert.equal(msg(s), "Sala › 1.1 Paredes: aprovado sem nenhuma foto do reparo feito.");
   assert.deepEqual(pend(s)[0].itemId, "i1");
+});
+
+test("chaves: o que faltou vira aviso (o app não trava mais)", () => {
+  assert.deepEqual(codigos(snap({ vistoria: { com_chaves: null } })), ["chaves"]);
+  assert.match(msg(snap({ vistoria: { com_chaves: true, qtd_chaves: 0, local_chaves: "" } })), /falta a quantidade, a foto, com quem estão/);
+  assert.match(msg(snap({ vistoria: { com_chaves: false, motivo_sem_chaves: "" } })), /o motivo de estar sem chaves/);
+  const completo = snap({ vistoria: { com_chaves: 1, qtd_chaves: 3, local_chaves: "Com o locador" }, fotos: [{ id: "f1", item_id: `chaves:${V}`, storage_path: "x.jpg" }] });
+  assert.deepEqual(codigos(completo), []);
+  assert.deepEqual(codigos(snap({ vistoria: { tipo: "revistoria", com_chaves: null } })), []);
 });

@@ -7,7 +7,7 @@
 import type { ItemLaudo, Laudo } from './tipos';
 
 export interface PendenciaDado {
-  codigo: 'horario' | 'metragem' | 'medidores' | 'nome_ambiente' | 'sem_estado' | 'pintura' | 'aprovado_sem_foto';
+  codigo: 'horario' | 'metragem' | 'medidores' | 'nome_ambiente' | 'sem_estado' | 'pintura' | 'aprovado_sem_foto' | 'chaves';
   mensagem: string;
   /** Para a tela levar o revisor até o lugar. */
   ambienteId?: string;
@@ -336,6 +336,14 @@ export function pendenciasDados(
     const ms = laudo.medidores ?? [];
     if (Object.keys(ROTULO_MEDIDOR).every((t) => ms.some((m) => m.tipo === t && m.naoPossui))) {
       p.push({ codigo: 'medidores', mensagem: 'Os três medidores (energia, água e gás) estão marcados como "não possui". Confirme com o vistoriador se o imóvel realmente não tem nenhum medidor.' });
+    }
+    // Chaves: o app não trava mais a conclusão; o que faltou aparece aqui.
+    const ch = c.chaves;
+    if (ch) {
+      const falta = ch.com == null ? ['dizer se tem chaves']
+        : ch.com ? [ch.quantidade > 0 ? '' : 'a quantidade', ch.fotos > 0 ? '' : 'a foto', ch.local.trim() ? '' : 'com quem estão'].filter(Boolean)
+        : ch.motivo.trim() ? [] : ['o motivo de estar sem chaves'];
+      if (falta.length) p.push({ codigo: 'chaves', mensagem: `Chaves: falta ${falta.join(', ')}.` });
     }
   }
 
