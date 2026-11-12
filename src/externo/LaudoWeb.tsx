@@ -822,7 +822,7 @@ async function imprimir() {
  *  novo e a tela do laudo é recarregada antes de imprimir); 'seguir' = nada mudou. */
 export type PrepararLaudo = (acao: 'pdf' | 'imprimir') => Promise<'seguir' | 'mudou' | null>;
 
-export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo, pdfPronto }: { alvo: Alvo; antes?: ReactNode; comReparos?: boolean; preparar?: PrepararLaudo; aposMudar?: () => Promise<void>; laudo?: LaudoWebDados; pdfPronto?: PdfLaudo | null }) {
+export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo, pdfPronto, antesDeSair }: { alvo: Alvo; antes?: ReactNode; comReparos?: boolean; preparar?: PrepararLaudo; /** Painel: roda antes de imprimir ou baixar (avaliação do vistoriador). Nunca impede o laudo de sair. */ antesDeSair?: () => Promise<void>; aposMudar?: () => Promise<void>; laudo?: LaudoWebDados; pdfPronto?: PdfLaudo | null }) {
   const aviso = useAviso();
   // PDF oficial já pronto (pré-gerado no servidor e conferido pelo hash quando a página abriu): o clique só baixa.
   // A URL assinada vale 1 h; depois de 50 min com a página aberta, pede de novo.
@@ -847,6 +847,7 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
   }, [comAss]);
   // A versão escolhida vale também para a tela e o Imprimir (laudoWeb.css: sem fotos; só reparos sem a entrada).
   async function imprimirComPartes() {
+    await antesDeSair?.().catch(() => {});
     const r = preparar && comAss ? await preparar('imprimir') : 'seguir';
     if (!r) return;
     if (r === 'mudou' && aposMudar) {
@@ -859,6 +860,7 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
     await imprimir();
   }
   async function pdf(forcar = false, comPartes = false) {
+    if (comPartes) await antesDeSair?.().catch(() => {});
     if (comPartes && preparar && comAss) {
       const r = await preparar('pdf');
       if (!r) return;
