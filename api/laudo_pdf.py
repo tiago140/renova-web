@@ -172,8 +172,12 @@ def chaves_do_laudo(d):
     v["qtd_chaves"] = qtd if com else 0
     v["local_chaves"] = str(ch.get("local") or "").strip() if com else ""
     v["motivo_sem_chaves"] = "" if com else str(ch.get("motivo") or "").strip()
-    if not com:
+    # A correção do painel manda: a descrição que o vistoriador escreveu ("cinco simples") e o texto de um ambiente
+    # "Chaves" só continuam quando a contagem deles bate com a quantidade corrigida; senão o laudo seguia mostrando
+    # a quantidade antiga (Tiago, 13/11/2026: "as chaves não atualizaram").
+    if not com or (qtd and conversor.L_contar_chaves(v.get("desc_chaves")) not in (None, qtd)):
         v["desc_chaves"] = ""
+    v["chaves_do_painel"] = True
     d["linha"] = dict(d["linha"], snapshot=dict(snap, vistoria=v))
 
 
