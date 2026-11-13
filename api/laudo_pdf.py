@@ -139,6 +139,7 @@ def carregar(cli, alvo, jwt, finalidade, base_links=""):
     d["links"] = {k: f"{base}/l/{t}" for k, t in tokens.items()} if base else (d.get("links") or {})
     d["revisao"] = d.get("revisao") or {}
     medidores_do_laudo(d)
+    chaves_do_laudo(d)
     d["nomes"] = d.get("nomes") or {}
     d["correcoes"] = d.get("correcoes") or []
     d["fotos"] = d.get("fotos") or []
@@ -151,6 +152,29 @@ def medidores_do_laudo(d):
     pos = (d.get("revisao") or {}).get("medidores_posicao")
     if pos in ("inicio", "fim"):
         d["personalizacao"] = dict(d.get("personalizacao") or {}, medidores_posicao=pos)
+
+
+def chaves_do_laudo(d):
+    """Chaves corrigidas no painel (rv_revisoes.chaves: {com, quantidade, local, motivo}) valem mais que o que o app
+    gravou. Entram na vistoria do snapshot antes da conversão; o snapshot guardado no banco não muda. Sem correção,
+    nada muda."""
+    ch = (d.get("revisao") or {}).get("chaves")
+    snap = (d.get("linha") or {}).get("snapshot")
+    if not isinstance(ch, dict) or not isinstance(ch.get("com"), bool) or not isinstance(snap, dict):
+        return
+    v = dict(snap.get("vistoria") or {})
+    com = ch["com"]
+    try:
+        qtd = max(0, int(ch.get("quantidade") or 0))
+    except (TypeError, ValueError):
+        qtd = 0
+    v["com_chaves"] = com
+    v["qtd_chaves"] = qtd if com else 0
+    v["local_chaves"] = str(ch.get("local") or "").strip() if com else ""
+    v["motivo_sem_chaves"] = "" if com else str(ch.get("motivo") or "").strip()
+    if not com:
+        v["desc_chaves"] = ""
+    d["linha"] = dict(d["linha"], snapshot=dict(snap, vistoria=v))
 
 
 def versao_personalizacao(d):
@@ -178,6 +202,9 @@ def hash_de(d):
              "personalizacao": [(d.get("personalizacao") or {}).get("imob_id"), versao_personalizacao(d),
                                 (d.get("personalizacao") or {}).get("medidores_posicao")],
              "entrada": [d["entrada"]["codigo_rv"], len(d["entrada"]["correcoes"] or [])] if d["entrada"] else None}
+    chaves = (d.get("revisao") or {}).get("chaves")
+    if isinstance(chaves, dict):   # chaves corrigidas no painel: mudou, o PDF é gerado de novo
+        extra["chaves"] = [chaves.get("com"), chaves.get("quantidade"), chaves.get("local"), chaves.get("motivo")]
     partes = conversor.hash_partes(d.get("partes"))
     if partes:   # partes do contrato (folha ASSINATURAS): mudou alguém, o PDF é gerado de novo
         extra["partes"] = partes

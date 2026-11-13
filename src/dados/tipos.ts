@@ -451,6 +451,7 @@ export interface Revisao {
   imob_id?: string | null;
   data_laudo?: string | null; // data do laudo mudada pelo administrador da imobiliária (null = automática)
   medidores_posicao?: 'inicio' | 'fim' | null; // posição dos medidores escolhida neste laudo (null = padrão da imobiliária)
+  chaves?: ChavesLaudo | null; // chaves corrigidas no painel (null = vale o que o app gravou)
 }
 
 /** rv_ia_pendentes / painel-ia {acao:"pendentes"}. rodando: item_id ('' = revisão geral). */
@@ -837,6 +838,11 @@ export interface VisitaFrustrada {
 }
 
 /** Posição dos medidores neste laudo (rv_medidores_do_laudo): a que vale, se foi escolhida no laudo e o padrão da imobiliária. */
+/** Chaves de um laudo: `com` null = não informado. */
+export interface ChavesLaudo { com: boolean | null; quantidade: number; local: string; motivo: string }
+/** rv_chaves_do_laudo: o que vale hoje, se foi corrigido no painel e o que o vistoriador gravou no app. */
+export interface ChavesDoLaudo { atual: ChavesLaudo; propria: boolean; do_app: ChavesLaudo }
+
 export interface MedidoresDoLaudo {
   posicao: 'inicio' | 'fim';
   propria: boolean;

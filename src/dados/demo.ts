@@ -5,7 +5,7 @@ import type { Publico } from './publico';
 import { ErroPublico } from './publico';
 import { bloqueiosLocais, pendentesIa } from './liberacao';
 import { montarLaudo } from './snapshot';
-import type { Ajustes, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada, Garantia, MedidoresDoLaudo, SituacaoDataLaudo,
+import type { Ajustes, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada, Garantia, MedidoresDoLaudo, ChavesDoLaudo, ChavesLaudo, SituacaoDataLaudo,
   AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador,
   AcessoImob, AchadoIa, Agendamento, Apontamento, Assinatura, ContestacaoResumo, Correcao, DadosPublicos, EventoLinha,
   ExecucaoIa, Imobiliaria, Imovel, SituacaoRevisao, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, Vaga, VistoriaResumo,
@@ -380,6 +380,8 @@ function perfilDemo(): Perfil {
 const datasLaudoDemo = new Map<string, string>();
 const garantiasDemo = new Map<string, Garantia | null>();
 const medidoresDemo = new Map<string, 'inicio' | 'fim' | null>();
+const chavesDemo = new Map<string, ChavesLaudo | null>();
+const CHAVES_APP_DEMO: ChavesLaudo = { com: true, quantidade: 3, local: 'Com a imobiliária', motivo: '' };
 const logDatasDemo: AlteracaoDataLaudo[] = [
   { id: 'dl2', vistoria_id: vid(6), em: new Date(Date.now() - 2 * 86400000).toISOString(), por: 'admin@imobiliaria-exemplo.com', por_nome: 'Admin Exemplo',
     data_anterior: null, data_nova: somarDias(hojeIso(), 15), data_automatica: somarDias(hojeIso(), -390), data_vistoria: somarDias(hojeIso(), -400), futura: true,
@@ -578,6 +580,17 @@ export const dadosDemo: Dados = {
     await espera(120);
     if ((medidoresDemo.get(vistoriaId) ?? null) === posicao) return { mudou: false };
     medidoresDemo.set(vistoriaId, posicao);
+    return { mudou: true };
+  },
+  async chavesDoLaudo(vistoriaId): Promise<ChavesDoLaudo> {
+    await espera(60);
+    const propria = chavesDemo.get(vistoriaId) ?? null;
+    return { atual: propria ?? CHAVES_APP_DEMO, propria: propria !== null, do_app: CHAVES_APP_DEMO };
+  },
+  async alterarChaves(vistoriaId, chaves) {
+    await espera(120);
+    if (JSON.stringify(chavesDemo.get(vistoriaId) ?? null) === JSON.stringify(chaves)) return { mudou: false };
+    chavesDemo.set(vistoriaId, chaves);
     return { mudou: true };
   },
   async alterarGarantia(vistoriaId, garantia) {

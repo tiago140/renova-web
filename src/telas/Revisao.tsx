@@ -23,6 +23,7 @@ import { BotaoDataLaudo } from './DataLaudo';
 import { BotaoGarantia } from '../ui/Garantia';
 import { papelForaDaGarantia, pessoaRepetida, rotuloPapel } from '../ui/Partes';
 import { BotaoMedidores } from '../ui/Medidores';
+import { BotaoChaves } from '../ui/Chaves';
 import { DocumentoTexto } from './DocumentoTexto';
 
 type Aba = 'revisao' | 'texto' | 'links' | 'contestacoes';
@@ -108,7 +109,13 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
     if (!agendaId) return null;
     return dados.agendamento(agendaId).then((a) => a?.m2 ?? null, () => undefined);
   }, [agendaId, semMetragem, conferirDados]);
-  const pendDados = useMemo(() => (rc && conferirDados ? pendenciasDados(rc.laudo, m2Agenda.dados) : []), [rc, conferirDados, m2Agenda.dados]);
+  const pendDados = useMemo(() => {
+    if (!rc || !conferirDados) return [];
+    // Chaves corrigidas no painel valem mais que as do app (as fotos continuam as do vistoriador).
+    const ch = rc.revisao.chaves, c = rc.laudo.cabecalho;
+    const laudo = ch && c.chaves ? { ...rc.laudo, cabecalho: { ...c, chaves: { ...ch, fotos: c.chaves.fotos } } } : rc.laudo;
+    return pendenciasDados(laudo, m2Agenda.dados);
+  }, [rc, conferirDados, m2Agenda.dados]);
 
   if (r.erro && !rc) return <Erro erro={r.erro} tentar={r.recarregar} />;
   if (!rc) return <Carregando texto="Abrindo a vistoria…" />;
@@ -155,6 +162,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
         )}
         {conta.gestor && <BotaoGarantia vistoriaId={id} aoMudar={() => { r.recarregar(); setVersaoPartes((n) => n + 1); }} />}
         {conta.gestor && <BotaoMedidores vistoriaId={id} aoMudar={r.recarregar} />}
+        {conta.gestor && <BotaoChaves vistoriaId={id} aoMudar={r.recarregar} />}
         {conta.gestor && liberada && <AcoesSituacao id={id} situacao={revisao.situacao} recarregar={r.recarregar} />}
         {/* só o administrador da imobiliária muda a data do laudo (registrado; o master vê em Ajustes) */}
         {(conta.gestor || conta.imob?.admin) && liberada && <BotaoDataLaudo vistoriaId={id} aoMudar={r.recarregar} />}

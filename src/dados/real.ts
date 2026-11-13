@@ -9,7 +9,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config';
 import type {
   AcessoImob, AchadoIa, Agendamento, AgendamentoForm, Apontamento, Assinatura, AtribuicaoCfg, AtribuicaoInfo, Bloqueio, BloqueiosLiberacao, CandidatoVistoriador,
   ContestacaoQuadro, ContestacaoResumo, Correcao, EventoLinha, ExecucaoIa, ResultadoAtribuicao, IaPendentes, Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, SituacaoRevisao, Vaga, VistoriaResumo,
-  EquipeRegioes, LimiteRegiao, ResultadoTroca, SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada, Garantia, MedidoresDoLaudo,
+  EquipeRegioes, LimiteRegiao, ResultadoTroca, SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada, Garantia, ChavesDoLaudo, MedidoresDoLaudo,
 } from './tipos';
 import { dataBr, enderecoLinha, linkDaRescisao, rotuloSituacao, rotuloTipo, soDigitos } from '../util';
 
@@ -364,6 +364,14 @@ export const real: Dados = {
   async alterarMedidores(vistoriaId, posicao) {
     return ok(await sb().rpc('rv_alterar_medidores', { p_vistoria: vistoriaId, p_posicao: posicao }) as R<{ mudou: boolean }>, 'escolher a posição dos medidores');
   },
+  async chavesDoLaudo(vistoriaId) {
+    const x = await sb().rpc('rv_chaves_do_laudo', { p_vistoria: vistoriaId });
+    if (x.error) throw new Error(`Não foi possível ler as chaves do laudo: ${x.error.message}`);
+    return (x.data as ChavesDoLaudo | null) ?? null;
+  },
+  async alterarChaves(vistoriaId, chaves) {
+    return ok(await sb().rpc('rv_alterar_chaves', { p_vistoria: vistoriaId, p_chaves: chaves }) as R<{ mudou: boolean }>, 'alterar as chaves');
+  },
   async alterarGarantia(vistoriaId, garantia) {
     return ok(await sb().rpc('rv_alterar_garantia', { p_vistoria: vistoriaId, p_garantia: garantia }) as R<{ mudou: boolean }>, 'alterar a garantia');
   },
@@ -536,7 +544,7 @@ export const real: Dados = {
     const [v, fotos, rev, cor, ref, links, assin, achados, execs, conts, pend] = await Promise.all([
       sb().from('app_vistorias').select('id,tipo,status,endereco,vistoriador_email,agenda_id,entrada_id,total_fotos,fotos_confirmadas,atualizado_em,criado_em,snapshot').eq('id', id).maybeSingle(),
       sb().from('app_fotos').select('id,storage_path,confirmada,item_id').eq('vistoria_id', id),
-      sb().from('rv_revisoes').select('vistoria_id,situacao,revisor_email,liberada_em,obs,ia_em,codigo_rv,imob_id,data_laudo,medidores_posicao').eq('vistoria_id', id).maybeSingle(),
+      sb().from('rv_revisoes').select('vistoria_id,situacao,revisor_email,liberada_em,obs,ia_em,codigo_rv,imob_id,data_laudo,medidores_posicao,chaves').eq('vistoria_id', id).maybeSingle(),
       sb().from('rv_correcoes').select('*').eq('vistoria_id', id).order('em'),
       gestor ? sb().from('rv_refazer').select('*').eq('vistoria_id', id).order('em') : vazio<Refazer>(),
       gestor
