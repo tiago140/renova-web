@@ -532,6 +532,21 @@ export interface Apontamento {
   edicoes?: { texto_antes: string; texto_depois: string; motivo: string; por: string; em: string }[];
 }
 
+/** Sugestão de resposta da IA para um item contestado (painel-ia, ação sugerir_contestacao). Só sugestão. */
+export interface SugestaoContestacao {
+  decisao: 'procede' | 'nao_procede' | 'manutencao';
+  /** Só em "procede": corrigir o texto agora ou pedir revistoria. */
+  caminho: 'corrigir' | 'revistoria' | '';
+  confianca: 'alta' | 'media' | 'baixa';
+  analise: string;
+  resposta: string;
+  texto_corrigido: string;
+  base_legal: string[];
+  conferir: string;
+  fotos_laudo: number;
+  fotos_pessoa: number;
+}
+
 export interface ContestacaoResumo {
   id: string;
   vistoria_id: string;

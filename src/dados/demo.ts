@@ -582,6 +582,17 @@ export const dadosDemo: Dados = {
     medidoresDemo.set(vistoriaId, posicao);
     return { mudou: true };
   },
+  async sugerirRespostaContestacao() {
+    await espera(900);
+    return {
+      decisao: 'procede', caminho: 'corrigir', confianca: 'media', fotos_laudo: 2, fotos_pessoa: 1,
+      analise: 'O texto do laudo descreve a parede em bom estado, mas a foto enviada mostra uma trinca fina junto à janela, que também aparece na segunda foto do laudo. O defeito não foi registrado.',
+      resposta: 'Analisamos as fotos e confirmamos a trinca junto à janela, que não constava no texto. O laudo foi corrigido para registrar esse defeito, que já existia na entrega do imóvel.',
+      texto_corrigido: 'Pintura branca, com trinca fina junto à janela. Em bom estado.',
+      base_legal: ['art. 22, V', 'art. 23, III'],
+      conferir: 'Confirme na foto do laudo se a trinca é a mesma apontada pela pessoa.',
+    };
+  },
   async chavesDoLaudo(vistoriaId): Promise<ChavesDoLaudo> {
     await espera(60);
     const propria = chavesDemo.get(vistoriaId) ?? null;

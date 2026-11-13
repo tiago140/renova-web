@@ -9,7 +9,7 @@ import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config';
 import type {
   AcessoImob, AchadoIa, Agendamento, AgendamentoForm, Apontamento, Assinatura, AtribuicaoCfg, AtribuicaoInfo, Bloqueio, BloqueiosLiberacao, CandidatoVistoriador,
   ContestacaoQuadro, ContestacaoResumo, Correcao, EventoLinha, ExecucaoIa, ResultadoAtribuicao, IaPendentes, Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, SituacaoRevisao, Vaga, VistoriaResumo,
-  EquipeRegioes, LimiteRegiao, ResultadoTroca, SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada, Garantia, ChavesDoLaudo, MedidoresDoLaudo,
+  EquipeRegioes, LimiteRegiao, ResultadoTroca, SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada, Garantia, ChavesDoLaudo, SugestaoContestacao, MedidoresDoLaudo,
 } from './tipos';
 import { dataBr, enderecoLinha, linkDaRescisao, rotuloSituacao, rotuloTipo, soDigitos } from '../util';
 
@@ -804,6 +804,11 @@ export const real: Dados = {
         };
       })
       .filter((c) => !escopo?.imobId || c.imob_id === escopo.imobId);
+  },
+  async sugerirRespostaContestacao(vistoriaId, apontamentoId) {
+    const j = await painelIa({ acao: 'sugerir_contestacao', vistoria_id: vistoriaId, apontamento_id: apontamentoId }) as { sugestao?: SugestaoContestacao } | null;
+    if (!j?.sugestao) throw new ErroDados('A IA não devolveu uma sugestão. Tente de novo.');
+    return j.sugestao;
   },
   async contestacao(id) {
     const c = ok(await sb().from('rv_contestacoes').select('*').eq('id', id).maybeSingle(), 'ler a contestação') as ContestacaoResumo | null;

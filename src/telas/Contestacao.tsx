@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { dados } from '../dados';
-import type { Apontamento, ItemLaudo, RespostaSituacao } from '../dados/tipos';
+import type { Apontamento, ItemLaudo, RespostaSituacao, SugestaoContestacao } from '../dados/tipos';
+import { miniaturaNoServidor } from '../dados/snapshot';
 import { rotuloResposta } from '../util';
 import { Topo } from '../ui/Layout';
 import { Icone } from '../ui/Icone';
@@ -71,6 +72,36 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
   const [salvando, setSalvando] = useState(false);
   const [editar, setEditar] = useState(!a.resposta_situacao);
   const fotos: FotoVer[] = (a.fotosUrl ?? []).map((u, k) => ({ url: u, legenda: `Foto enviada ${k + 1}` }));
+  // Fotos do item no laudo: miniatura na grade, a foto inteira (ou o vídeo, pedido só no play) ao abrir.
+  const fotosLaudo = useMemo(() => (item?.fotos ?? []).filter((f) => f.confirmada && f.caminho), [item]);
+  const urlsLaudo = useCarregar(
+    () => (fotosLaudo.length ? dados.urlsFotos(fotosLaudo.flatMap((f) => (f.midia === 'video' ? [miniaturaNoServidor(f.caminho)] : [miniaturaNoServidor(f.caminho), f.caminho]))) : Promise.resolve({} as Record<string, string>)),
+    [fotosLaudo],
+  );
+  const verLaudo: FotoVer[] = fotosLaudo.map((f, k) => (f.midia === 'video'
+    ? { url: '', video: true, legenda: `Vídeo do laudo ${k + 1}`, carregar: () => dados.urlVideo(f.caminho) }
+    : { url: urlsLaudo.dados?.[f.caminho] ?? urlsLaudo.dados?.[miniaturaNoServidor(f.caminho)] ?? '', legenda: `Foto do laudo ${k + 1}` }));
+  // Sugestão da IA (análise das fotos + Lei do Inquilinato). Só preenche o formulário: quem grava é a pessoa.
+  const [sug, setSug] = useState<SugestaoContestacao | null>(null);
+  const [sugerindo, setSugerindo] = useState(false);
+  async function sugerir() {
+    if (sugerindo) return;
+    setSugerindo(true);
+    try {
+      setSug(await dados.sugerirRespostaContestacao(vistoriaId, a.id));
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setSugerindo(false);
+    }
+  }
+  function usarSugestao() {
+    if (!sug) return;
+    setSit(sug.decisao === 'nao_procede' ? 'mantido' : sug.decisao === 'manutencao' ? 'manutencao' : sug.caminho === 'corrigir' && a.item_id ? 'corrigido' : 'revistoria');
+    setResp(sug.resposta);
+    if (sug.caminho === 'corrigir' && sug.texto_corrigido) setCorrigido(sug.texto_corrigido);
+    aviso('Sugestão colocada na resposta. Confira, ajuste e grave.');
+  }
   const [editTexto, setEditTexto] = useState(false);
   const [novoTexto, setNovoTexto] = useState(a.texto);
   const [motivo, setMotivo] = useState('');
@@ -120,7 +151,26 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
         <div>
           <div className="rotulo-sec" style={{ marginTop: 0 }}>O que diz o laudo</div>
           <p className="item-texto" style={{ marginTop: 0 }}>{item?.texto ?? 'Item não encontrado no laudo.'}</p>
-          {item && <Link className="pequeno" to={`/vistorias/${vistoriaId}#item-${item.id}`}>Ver fotos do laudo ({item.fotos.length})</Link>}
+          {/* fotos do item no laudo, aqui mesmo (Tiago 13/11/2026): não precisa sair da contestação para ver */}
+          {fotosLaudo.length > 0 && (
+            <>
+              <div className="rotulo-sec">Fotos do item no laudo ({fotosLaudo.length})</div>
+              {urlsLaudo.erro && !urlsLaudo.dados ? <button className="btn btn-p" onClick={urlsLaudo.recarregar}>Não deu para carregar as fotos. Tentar de novo</button> : (
+                <div className="fotos">
+                  {fotosLaudo.map((f, k) => {
+                    const mini = urlsLaudo.dados?.[miniaturaNoServidor(f.caminho)] ?? (f.midia === 'video' ? undefined : urlsLaudo.dados?.[f.caminho]);
+                    return (
+                      <button key={f.id} className="foto" onClick={() => abrir(verLaudo, k)} aria-label={`Foto do laudo ${k + 1}${f.midia === 'video' ? ' (vídeo)' : ''}`}>
+                        {mini ? <img src={mini} alt="" loading="lazy" /> : <span className="suave mini" style={{ padding: 8 }}>{f.midia === 'video' ? 'vídeo' : '…'}</span>}
+                        <span className="marca-foto">{f.midia === 'video' ? '▶' : k + 1}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </>
+          )}
+          {item && <Link className="pequeno" to={`/vistorias/${vistoriaId}#item-${item.id}`}>Abrir o item na vistoria</Link>}
         </div>
         <div>
           <div className="linha-entre">
@@ -168,7 +218,32 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
       <div className="resposta-caixa">
         {editar ? (
           <>
-            <div className="rotulo-sec" style={{ marginTop: 0 }}>Resposta da Renova</div>
+            <div className="linha-entre">
+              <div className="rotulo-sec" style={{ marginTop: 0 }}>Resposta da Renova</div>
+              <button className="btn btn-p" onClick={sugerir} disabled={sugerindo} aria-busy={sugerindo}
+                title="A IA lê o que foi contestado, o texto do laudo, as fotos do laudo e as fotos enviadas, e sugere a resposta com base na Lei do Inquilinato. Você confere e decide.">
+                <Icone nome="ia" tam={14} />{sugerindo ? 'Analisando…' : sug ? 'Sugerir de novo' : 'Sugerir resposta (IA)'}
+              </button>
+            </div>
+            {sug && (
+              <div className="aviso aviso-info" style={{ margin: '8px 0 12px', display: 'block' }}>
+                <div className="linha" style={{ gap: 8, flexWrap: 'wrap' }}>
+                  <b>Sugestão da IA: {sug.decisao === 'procede' ? `Procede (${sug.caminho === 'corrigir' ? 'corrigir o texto' : 'pedir revistoria'})` : sug.decisao === 'manutencao' ? 'Manutenção' : 'Não procede'}</b>
+                  <span className={`selo ${sug.confianca === 'alta' ? 'selo-verde' : sug.confianca === 'media' ? 'selo-laranja' : 'selo-vermelho'}`}>confiança {sug.confianca === 'media' ? 'média' : sug.confianca}</span>
+                  <span className="suave pequeno">olhou {sug.fotos_laudo} foto(s) do laudo e {sug.fotos_pessoa} da pessoa</span>
+                </div>
+                <p style={{ margin: '8px 0 0' }}>{sug.analise}</p>
+                <p style={{ margin: '8px 0 0' }}><span className="suave pequeno">Resposta sugerida:</span><br />{sug.resposta}</p>
+                {sug.texto_corrigido && <p style={{ margin: '8px 0 0' }}><span className="suave pequeno">Texto corrigido do item:</span><br />{sug.texto_corrigido}</p>}
+                {sug.base_legal.length > 0 && <p className="pequeno" style={{ margin: '8px 0 0' }}>Base legal: {sug.base_legal.join('; ')}, da Lei 8.245/1991 (Lei do Inquilinato).</p>}
+                {sug.conferir && <p className="pequeno" style={{ margin: '8px 0 0' }}><b>Confira antes:</b> {sug.conferir}</p>}
+                <div className="linha" style={{ marginTop: 10, gap: 8 }}>
+                  <button className="btn btn-marinho btn-p" onClick={usarSugestao}>Usar esta sugestão</button>
+                  <button className="btn btn-p" onClick={() => setSug(null)}>Dispensar</button>
+                  <span className="suave mini">É uma sugestão: confira as fotos e o texto antes de gravar.</span>
+                </div>
+              </div>
+            )}
             <div className="opcoes">
               {GRUPOS.map((r) => (
                 <button key={r.k} type="button" className="opcao" aria-pressed={grupoDe(sit) === r.k} title={r.d}

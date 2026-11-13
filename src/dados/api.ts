@@ -3,7 +3,7 @@
 import type {
   AcessoImob, Agendamento, Ajustes, BloqueiosLiberacao, Rescisao, ResultadoBusca, Vaga, AgendamentoForm, Assinatura, ContestacaoCompleta, ContestacaoQuadro, ContestacaoResumo, EventoLinha,
   Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Papel, Parte, PartesVistoria, PedidoImob, Perfil, Pessoa, RespostaSituacao,
-  RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia, MedidoresDoLaudo, ChavesDoLaudo, ChavesLaudo,
+  RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia, MedidoresDoLaudo, ChavesDoLaudo, ChavesLaudo, SugestaoContestacao,
   AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador, ModoAtribuicao, ResultadoAtribuicao, EquipeRegioes, LimiteRegiao, ResultadoTroca, TrocaTexto,
   SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada } from './tipos';
 
@@ -204,6 +204,8 @@ export interface Dados {
    * 'corrigido' grava `textoCorrigido` como correção do item no laudo; 'revistoria' abre um pedido para refazer.
    */
   responderApontamento(id: string, situacao: RespostaSituacao, resposta: string, extra?: RespostaExtra): Promise<void>;
+  /** A IA analisa o item contestado (texto, fotos do laudo e da pessoa, Lei do Inquilinato) e sugere a resposta. Nada é gravado. */
+  sugerirRespostaContestacao(vistoriaId: string, apontamentoId: string): Promise<SugestaoContestacao>;
   /** Equipe Renova edita o texto que a pessoa contestou; o original fica no histórico (rv_editar_apontamento). */
   editarApontamento(id: string, texto: string, motivo: string): Promise<{ mudou: boolean }>;
 
