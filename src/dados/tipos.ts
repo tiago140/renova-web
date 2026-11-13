@@ -331,6 +331,8 @@ export interface Laudo {
   ambientes: AmbienteLaudo[];
   /** Medidores (energia, água, gás) do snapshot, com as fotos de cada um. */
   medidores?: MedidorLaudo[];
+  /** Fotos das chaves (item `chaves:{vistoria}` do app): entram no ZIP de fotos. */
+  fotosChaves?: FotoLaudo[];
   totalFotos: number;
   fotosFaltando: number;
 }

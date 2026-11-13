@@ -24,6 +24,7 @@ import { BotaoGarantia } from '../ui/Garantia';
 import { papelForaDaGarantia, pessoaRepetida, rotuloPapel } from '../ui/Partes';
 import { BotaoMedidores } from '../ui/Medidores';
 import { BotaoChaves } from '../ui/Chaves';
+import { BotaoZipFotos } from '../ui/ZipFotos';
 import { DocumentoTexto } from './DocumentoTexto';
 
 type Aba = 'revisao' | 'texto' | 'links' | 'contestacoes';
@@ -163,6 +164,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
         {conta.gestor && <BotaoGarantia vistoriaId={id} aoMudar={() => { r.recarregar(); setVersaoPartes((n) => n + 1); }} />}
         {conta.gestor && <BotaoMedidores vistoriaId={id} aoMudar={r.recarregar} />}
         {conta.gestor && <BotaoChaves vistoriaId={id} aoMudar={r.recarregar} />}
+        <BotaoZipFotos laudo={rc.laudo} codigo={resumo.codigo_rv ?? null} />
         {conta.gestor && liberada && <AcoesSituacao id={id} situacao={revisao.situacao} recarregar={r.recarregar} />}
         {/* só o administrador da imobiliária muda a data do laudo (registrado; o master vê em Ajustes) */}
         {(conta.gestor || conta.imob?.admin) && liberada && <BotaoDataLaudo vistoriaId={id} aoMudar={r.recarregar} />}

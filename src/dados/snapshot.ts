@@ -151,6 +151,7 @@ export function montarLaudo(
 
   return {
     medidores,
+    fotosChaves: fotosPorItem.get(`chaves:${vistoriaId}`) ?? [],
     cabecalho: {
       id: vistoriaId,
       tipo: txt(v.tipo) || 'entrada',
