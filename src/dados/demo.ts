@@ -933,8 +933,7 @@ export const dadosDemo: Dados = {
   },
   async responderApontamento(id, situacao, resposta, extra) {
     const a = apontamentos.find((x) => x.id === id)!;
-    if (situacao === 'corrigido') {
-      if (!extra?.textoCorrigido?.trim()) throw new Error('Escreva o texto corrigido do item.');
+    if (situacao === 'corrigido' && extra?.textoCorrigido?.trim()) {
       if (extra.item_id && extra.textoCorrigido.trim() !== (extra.texto_atual ?? '').trim()) await dadosDemo.corrigirTexto({ vistoria_id: extra.vistoria_id, item_id: extra.item_id, ambiente: extra.ambiente, item: extra.item, texto_original: extra.texto_atual ?? '', texto_corrigido: extra.textoCorrigido.trim() });
     }
     if (situacao === 'revistoria' && extra?.ambiente_id) await dadosDemo.pedirRefazer({ vistoria_id: extra.vistoria_id, ambiente_id: extra.ambiente_id, item_id: extra.item_id, motivo: `Contestação: ${a.texto}` });

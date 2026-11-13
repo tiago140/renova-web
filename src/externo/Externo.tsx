@@ -467,7 +467,7 @@ function ConsultaContestacao({ d, token, cpfSalvo }: { d: DadosPublicos; token: 
           <div>{a.texto}</div>
           {a.fotos.some((f) => f.url) && <div className="miniaturas">{a.fotos.filter((f) => f.url).map((f) => <div key={f.caminho} className="m"><img src={f.url!} alt="" /></div>)}</div>}
           {a.resposta_situacao ? (
-            <div className="aviso aviso-info"><Icone nome="info" /><span><b>Resposta da Renova: {a.resposta_situacao === 'mantido' ? 'não procede, o laudo foi mantido' : a.resposta_situacao === 'corrigido' ? 'procede, o texto deste item foi corrigido no laudo' : a.resposta_situacao === 'manutencao' ? 'manutenção, de responsabilidade do locador; o laudo foi mantido' : 'procede, este item vai ser conferido de novo'}.</b> {a.resposta}{a.respondido_em ? <span className="suave"> · {dataHoraBr(a.respondido_em)}</span> : null}</span></div>
+            <div className="aviso aviso-info"><Icone nome="info" /><span><b>Resposta da Renova: {a.resposta_situacao === 'mantido' ? 'não procede, o laudo foi mantido' : a.resposta_situacao === 'corrigido' ? 'procede' : a.resposta_situacao === 'manutencao' ? 'manutenção, de responsabilidade do locador; o laudo foi mantido' : 'procede, este item vai ser conferido de novo'}.</b> {a.resposta}{a.respondido_em ? <span className="suave"> · {dataHoraBr(a.respondido_em)}</span> : null}</span></div>
           ) : <span className="selo selo-aviso" style={{ alignSelf: 'flex-start' }}>Aguardando resposta</span>}
         </div>
       ))}

@@ -842,7 +842,12 @@ export const real: Dados = {
     };
   },
   async responderApontamento(id, situacao, resposta, extra) {
-    if (situacao === 'corrigido' && !extra?.textoCorrigido?.trim()) throw new ErroDados('Escreva o texto corrigido do item.');
+    // "Procede" sem texto corrigido (13/11/2026): só grava a resposta, o laudo fica como está. A v2 exige o texto
+    // quando a resposta é 'corrigido', então esse caso vai pela função base, que só grava a resposta.
+    if (situacao === 'corrigido' && !extra?.textoCorrigido?.trim()) {
+      ok(await sb().rpc('rv_responder_apontamento', { apontamento_id: id, resposta_situacao: situacao, resposta }), 'gravar a resposta');
+      return;
+    }
     // v2 (backend/supabase/sql/contestacao_resposta_v2.sql): corrige o laudo / abre o refazer e grava a resposta.
     const v2 = await sb().rpc('rv_responder_apontamento_v2', {
       p_apontamento_id: id, p_resposta_situacao: situacao, p_resposta: resposta || null, p_texto_corrigido: extra?.textoCorrigido?.trim() || null,

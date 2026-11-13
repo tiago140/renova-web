@@ -18,14 +18,14 @@ const MOTIVOS_EDICAO = ['Correção de português', 'Conteúdo indevido / ofensi
 // corrigir o texto agora ('corrigido') ou pedir revistoria ('revistoria').
 type Grupo = 'procede' | 'nao' | 'manutencao';
 const GRUPOS: { k: Grupo; t: string; d: string }[] = [
-  { k: 'procede', t: 'Procede', d: 'A pessoa tem razão. Escolha abaixo: corrigir o texto do item agora ou pedir revistoria.' },
-  { k: 'nao', t: 'Não procede', d: 'O laudo continua como está. Explique o motivo abaixo.' },
-  { k: 'manutencao', t: 'Manutenção', d: 'O laudo continua como está: o apontamento é de manutenção, responsabilidade do locador. Explique abaixo.' },
+  { k: 'procede', t: 'Procede', d: 'A pessoa tem razão. Já pode gravar; se quiser, corrija o texto do item ou peça revistoria.' },
+  { k: 'nao', t: 'Não procede', d: 'O laudo continua como está.' },
+  { k: 'manutencao', t: 'Manutenção', d: 'O laudo continua como está: o apontamento é de manutenção, responsabilidade do locador.' },
 ];
 const grupoDe = (s: RespostaSituacao | null): Grupo | null =>
   s === 'corrigido' || s === 'revistoria' ? 'procede' : s === 'mantido' ? 'nao' : s === 'manutencao' ? 'manutencao' : null;
 const DESC_PROCEDE: Record<'corrigido' | 'revistoria', string> = {
-  corrigido: 'O texto que você escrever abaixo passa a valer para este item no laudo (o próximo PDF já sai com ele). Laudo já assinado: reabra a revisão antes.',
+  corrigido: 'Se quiser, já corrija o texto do item abaixo: ele passa a valer no laudo (o próximo PDF sai com ele; laudo já assinado, reabra a revisão antes). Sem mudar o texto, só a resposta é gravada.',
   revistoria: 'Abre um pedido para o vistoriador refazer este item no app (aparece na revisão). Se precisar voltar ao imóvel, agende a revistoria.',
 };
 
@@ -124,11 +124,13 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
 
   async function salvar() {
     if (!sit || salvando) return;
-    if (sit === 'corrigido' && !corrigido.trim()) return aviso('Escreva o texto corrigido do item.', true);
+    // Tiago 13/11/2026: escolher Procede, Não procede ou Manutenção já basta. O texto corrigido e a explicação são
+    // opcionais; o laudo só muda quando o texto do item foi realmente alterado.
+    const mudouTexto = sit === 'corrigido' && !!a.item_id && !!corrigido.trim() && corrigido.trim() !== (item?.texto ?? '').trim();
     setSalvando(true);
     try {
       await dados.responderApontamento(a.id, sit, resp.trim(), {
-        textoCorrigido: sit === 'corrigido' ? corrigido.trim() : undefined, vistoria_id: vistoriaId, ambiente_id: a.ambiente_id,
+        textoCorrigido: mudouTexto ? corrigido.trim() : undefined, vistoria_id: vistoriaId, ambiente_id: a.ambiente_id,
         item_id: a.item_id, ambiente: a.ambiente || item?.ambiente || '', item: a.item || item?.nome || '', texto_atual: item?.texto ?? null,
       });
       aviso('Resposta gravada.');
@@ -247,31 +249,31 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
             <div className="opcoes">
               {GRUPOS.map((r) => (
                 <button key={r.k} type="button" className="opcao" aria-pressed={grupoDe(sit) === r.k} title={r.d}
-                  onClick={() => setSit(r.k === 'procede' ? (grupoDe(sit) === 'procede' ? sit : a.item_id ? 'corrigido' : 'revistoria') : r.k === 'nao' ? 'mantido' : 'manutencao')}>{r.t}</button>
+                  onClick={() => setSit(r.k === 'procede' ? (grupoDe(sit) === 'procede' ? sit : 'corrigido') : r.k === 'nao' ? 'mantido' : 'manutencao')}>{r.t}</button>
               ))}
             </div>
             {sit && <div className="suave pequeno" style={{ marginTop: 6 }}>{GRUPOS.find((r) => r.k === grupoDe(sit))?.d}</div>}
             {(sit === 'corrigido' || sit === 'revistoria') && (
               <>
                 <div className="opcoes" style={{ marginTop: 8 }}>
-                  <button type="button" className="opcao" aria-pressed={sit === 'corrigido'} onClick={() => setSit('corrigido')}>Corrigir o texto agora</button>
+                  <button type="button" className="opcao" aria-pressed={sit === 'corrigido'} onClick={() => setSit('corrigido')}>Só responder ou corrigir o texto</button>
                   <button type="button" className="opcao" aria-pressed={sit === 'revistoria'} onClick={() => setSit('revistoria')}>Pedir revistoria</button>
                 </div>
                 <div className="suave pequeno" style={{ marginTop: 6 }}>{DESC_PROCEDE[sit]}</div>
               </>
             )}
             {sit === 'corrigido' && (
-              a.item_id ? (
+              a.item_id && (
                 <label className="campo" style={{ marginTop: 10 }}>
-                  <span>Texto corrigido do item (obrigatório)</span>
+                  <span>Texto corrigido do item (opcional)</span>
                   <textarea className="entrada" rows={4} value={corrigido} onChange={(e) => setCorrigido(e.target.value)} />
-                  {corrigido.trim() === (item?.texto ?? '').trim() && <span className="ajuda">Ainda igual ao laudo: mude o texto para corrigir.</span>}
+                  <span className="ajuda">{corrigido.trim() && corrigido.trim() !== (item?.texto ?? '').trim() ? 'Ao gravar, este texto passa a valer no laudo.' : 'Sem mudar o texto, a resposta é gravada e o laudo fica como está.'}</span>
                 </label>
-              ) : <div className="aviso pequeno" style={{ marginTop: 10 }}><Icone nome="alerta" />Este apontamento não é de um item do laudo: use “Pedir revistoria” ou responda “Não procede” explicando.</div>
+              )
             )}
-            <textarea className="entrada" style={{ marginTop: 10 }} rows={3} value={resp} onChange={(e) => setResp(e.target.value)} placeholder="Explique a resposta (a pessoa pode ver depois)" />
+            <textarea className="entrada" style={{ marginTop: 10 }} rows={3} value={resp} onChange={(e) => setResp(e.target.value)} placeholder="Explicação (opcional; a pessoa pode ver depois)" />
             <div className="linha" style={{ marginTop: 10 }}>
-              <button className="btn btn-marinho" disabled={!sit || salvando || (sit === 'corrigido' && (!a.item_id || !corrigido.trim() || corrigido.trim() === (item?.texto ?? '').trim()))} onClick={salvar}>{salvando ? 'Gravando…' : 'Gravar resposta'}</button>
+              <button className="btn btn-marinho" disabled={!sit || salvando} onClick={salvar}>{salvando ? 'Gravando…' : 'Gravar resposta'}</button>
               {a.resposta_situacao && <button className="btn" onClick={() => setEditar(false)}>Cancelar</button>}
               {sit === 'revistoria' && <Link className="btn btn-fantasma" to={`/agenda/novo?tipo=REVISTORIA${imovelId ? `&imovel=${encodeURIComponent(imovelId)}` : ''}`}>Agendar revistoria</Link>}
             </div>
