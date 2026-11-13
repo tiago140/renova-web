@@ -2472,11 +2472,35 @@ def frase_chaves(qtd, desc):
     return f"<b>{desc[:1].upper() + desc[1:]}</b>"
 
 
+# Com quem estão as chaves (Tiago, 13/11/2026): as quatro opções do app e do painel saem no laudo como "Chaves em
+# posse do locatário" (e locador, imobiliária, portaria). Texto livre continua fora do laudo (regra de 30/10/2026).
+_POSSE_CHAVES = (
+    (re.compile(r"\b(locatari[oa]s?|inquilin[oa]s?)\b"), "do locatário"),
+    (re.compile(r"\b(locador(a|es)?|proprietari[oa]s?)\b"), "do locador"),
+    (re.compile(r"\bimobiliaria\b"), "da imobiliária"),
+    (re.compile(r"\bportaria\b"), "da portaria"),
+)
+
+
+def posse_chaves(texto):
+    """'do locatário' | 'do locador' | 'da imobiliária' | 'da portaria' quando o texto é uma das opções de "com quem
+    estão" ("Com o locatário", "Com a imobiliária"…, também as antigas "Com o inquilino", "Com o proprietário",
+    "Entregues na imobiliária"); '' para texto livre."""
+    t = _sem_acento(str(texto or "").strip().lower()).rstrip(".")
+    if not t or len(t.split()) > 6:
+        return ""
+    if not re.match(r"^(chaves? )?(estao |ficaram |entregues? )?(com|na|no|em posse d[oae])\b", t):
+        return ""
+    achados = [quem for rx, quem in _POSSE_CHAVES if rx.search(t)]
+    return achados[0] if len(achados) == 1 else ""
+
+
 def linha_chaves(chaves):
     """(selo, cor, html) da linha CHAVES — a mesma no PDF e na web (textos já escapados). Chaves num lugar só (Tiago,
     30/10/2026): quantidade e descrição (também o texto de um ambiente "Chaves", chaves["no_ambiente"]) e as fotos
     logo abaixo. Com chaves não leva selo (o título da seção já diz CHAVES) nem cor; selo só no que pede atenção:
-    SEM CHAVES e NÃO INFORMADO. "Onde estão" (chaves["onde"]) não sai no laudo (Tiago, 30/10/2026)."""
+    SEM CHAVES e NÃO INFORMADO. "Onde estão" (chaves["onde"]) só sai quando é uma das opções de posse (posse_chaves:
+    "Chaves em posse do locatário."); texto livre não sai (Tiago, 30/10 e 13/11/2026)."""
     amb = (chaves or {}).get("no_ambiente") or []
     partes = [str(x.get("texto") or "").strip().rstrip(".") for x in amb]
     partes = [(t[:1] + t[1:].lower() if t.upper() == t else t) for t in partes if t]   # TUDO MAIÚSCULO -> frase
@@ -2487,9 +2511,11 @@ def linha_chaves(chaves):
         return ("NÃO INFORMADO", CINZA, "A informação sobre as chaves é obrigatória em toda vistoria.")
     if chaves.get("com_chaves"):
         desc = chaves.get("descricao") or desc_amb
-        return "", TEXTO, f"{frase_chaves(chaves.get('quantidade'), desc)}."
+        posse = posse_chaves(chaves.get("onde"))
+        return "", TEXTO, f"{frase_chaves(chaves.get('quantidade'), desc)}." + (f" Chaves em posse {posse}." if posse else "")
     motivo = str(chaves.get("motivo") or "").strip().rstrip(".")
-    return "SEM CHAVES", LARANJA, f"Motivo: {motivo or 'não informado'}."
+    posse = posse_chaves(motivo)
+    return "SEM CHAVES", LARANJA, f"Motivo: {('chaves em posse ' + posse) if posse else (motivo or 'não informado')}."
 
 
 def _bloco_chaves(chaves, cartoes, prontas):

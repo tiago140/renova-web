@@ -103,7 +103,7 @@ from laudo_pdf import (AZUL, BASE, CINZA, ESCURO, FUNDO_CLARO, LADO_MAX_PX,  # n
                        estilo_termo, estilo_texto, preparar_fotos, personalizacao_do, textos_do, usar_tema, TEMA,
                        pagina_assinaturas, valor_medidor, _f)
 
-from laudo_pdf import frase_chaves  # noqa: E402  (mesmo texto das chaves da entrada)
+from laudo_pdf import frase_chaves, posse_chaves  # noqa: E402  (mesmo texto das chaves da entrada)
 from laudo_pdf import Foto, NUMERO, cartao_contestacao, cartao_fotos, cartoes_da_vistoria, link_fotos  # noqa: E402,F401  (reexportado: from saida_pdf import Foto)
 from laudo_pdf import Video, _como_video, cartao_video  # noqa: E402,F401  (vídeos dos apontamentos)
 
@@ -487,7 +487,8 @@ def _qtd_chaves(n):
 
 def bloco_chaves(chaves):
     """Linha com selo: CONFORME (verde) / FALTA N CHAVE(S) (vermelho) / N A MAIS (azul) / SEM CHAVES. A quantidade de
-    cada lado é a escrita na descrição (frase_chaves/quantidade_chaves, as mesmas da entrada). "Onde estão" não sai
+    cada lado é a escrita na descrição (frase_chaves/quantidade_chaves, as mesmas da entrada). "Onde estão" só sai
+    quando é uma opção de posse (posse_chaves: "Chaves em posse do locatário"); texto livre não sai
     no laudo (Tiago, 30/10/2026)."""
     if not chaves:
         return LinhaSelo("NÃO INFORMADO", CINZA, "A informação sobre as chaves é obrigatória em toda vistoria.")
@@ -496,8 +497,14 @@ def bloco_chaves(chaves):
     txt_ent = (f"Na entrada, {frase_chaves(ent, de)}" if (ent is not None or de) else "Na entrada, não informada")
     if chaves.get("com_chaves") is False:
         motivo = _txt(chaves.get("motivo")) or "não informado"
+        posse = posse_chaves(motivo)
+        if posse:   # "Com o locatário" -> "chaves em posse do locatário" (Tiago, 13/11/2026)
+            motivo = f"chaves em posse {posse}"
         return LinhaSelo("SEM CHAVES", VERMELHO, f"{txt_ent}. <b>Na saída, sem chaves</b> — motivo: {motivo}.")
     txt_sai = f"na saída, {frase_chaves(sai, ds)}" if (sai is not None or ds) else "na saída, não informada"
+    posse = posse_chaves(chaves.get("onde"))
+    if posse:       # com quem ficaram as chaves na saída: "Chaves em posse do locatário."
+        txt_sai += f". Chaves em posse {posse}"
     if ent is None or sai is None:
         return LinhaSelo("", TEXTO, f"{txt_ent} · {txt_sai}.")
     dif = sai - ent
