@@ -9,6 +9,7 @@ import { Icone } from '../ui/Icone';
 import { Carregando, Erro, FalhaAtualizar, Visualizador, useAviso, useCarregar, type FotoVer } from '../ui/comum';
 import { ROTULO_PAPEL, dataHoraBr, formatarDocumento, mensagemErro } from '../util';
 import { SIT_CONTESTACAO } from '../ui/Selos';
+import { LaudoContestacao } from '../ui/LaudoContestacao';
 
 // Motivos para a equipe Renova editar o texto que a pessoa escreveu (Tiago, 03/11/2026).
 const MOTIVOS_EDICAO = ['Correção de português', 'Conteúdo indevido / ofensivo', 'Dados pessoais expostos', 'Outro'];
@@ -54,6 +55,8 @@ export default function Contestacao() {
       <div className="aviso aviso-info" style={{ marginBottom: 14 }}>
         <Icone nome="info" /><span>{x.respondidos} de {x.total} itens respondidos. Quando todos tiverem resposta, a contestação passa para “Respondida”.</span>
       </div>
+      {/* aparece quando todos os itens têm resposta: gera, mostra a prévia aqui mesmo e salva junto da vistoria */}
+      <LaudoContestacao key={`${x.respondidos}/${x.total}`} vistoriaId={x.vistoria_id} gestor podeGerar={x.total > 0 && x.respondidos >= x.total} pendentes={x.total > 0 && x.respondidos < x.total ? 1 : 0} />
       <div className="pilha" style={{ gap: 14 }}>
         {x.apontamentos.map((a, k) => (
           <ApontamentoCartao key={a.id} n={k + 1} a={a} item={a.item_id ? itens.get(a.item_id) : undefined} vistoriaId={x.vistoria_id} imovelId={x.imovel_id ?? null} aoSalvar={c.recarregar} abrir={(fotos, i) => setVer({ fotos, i })} />

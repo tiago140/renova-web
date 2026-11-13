@@ -411,6 +411,66 @@ def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinatur
             "registrado": False, "paginas": estat.get("paginas"), "fotos_falharam": len(falhas)}
 
 
+def acao_contestacao(cli, alvo, jwt, base_links="", gerar=None):
+    """Laudo de Contestação (tools/contestacao_pdf.py): só os itens contestados e as respostas, com o cabeçalho do
+    laudo. Gera a PRÉVIA e registra (rv_contestacao_laudos, sem confirmar); "Confirmar e salvar" é do painel."""
+    d = carregar(cli, alvo, jwt, "pdf", base_links)
+    baixar_logo(cli, d)
+    conv = converter(d)
+    cd = cli.chamar("contestacao_dados", alvo, jwt)
+    contestacoes = cd.get("contestacoes") or []
+    if not contestacoes:
+        raise Erro(409, "Nenhuma contestação respondida por inteiro nesta vistoria. Responda todos os itens antes de gerar."
+                        if cd.get("pendentes") else "Esta vistoria não tem contestação enviada.")
+    urls = [u for c in contestacoes for ap in c.get("apontamentos") or [] for u in ap.get("fotos") or []]
+
+    def baixar_uma(u):
+        try:
+            return u, cli.baixar(u)
+        except Exception:   # noqa: BLE001  (foto que falha fica fora; o texto e a resposta saem)
+            return u, None
+
+    with ThreadPoolExecutor(max_workers=min(DOWNLOADS_PARALELOS, max(1, len(urls)))) as ex:
+        baixadas = dict(ex.map(baixar_uma, urls))
+    # Saída e revistoria: o texto do mesmo item na vistoria anterior (entrada na saída; saída na revistoria), para o
+    # documento comparar os três: anterior, atual e contestação (Tiago, 13/11/2026).
+    anterior = {}
+    if conv["gerador"] == "saida":
+        anterior = {str(it.get("id")): str(it.get("entrada_texto") or "")
+                    for amb in conv["laudo"].get("ambientes") or [] for it in amb.get("itens") or []}
+    for c in contestacoes:
+        for ap in c.get("apontamentos") or []:
+            ap["fotos"] = [baixadas[u] for u in ap.get("fotos") or [] if baixadas.get(u)]
+            ap["texto_anterior"] = anterior.get(str(ap.get("item_id") or ""), "")
+    laudo = conversor.para_pdf(conv)
+    with tempfile.TemporaryDirectory() as tmp:
+        arq = Path(tmp) / "contestacao.pdf"
+        if gerar is None:
+            import contestacao_pdf
+            gerar = contestacao_pdf.gerar_contestacao
+        estat = gerar(laudo, contestacoes, str(arq), processos=0)
+        dados = arq.read_bytes()
+    up = cli.chamar("contestacao_upload_url", alvo, jwt)
+    cli.enviar(up["url_assinada"], dados)
+    reg = cli.chamar("contestacao_registrar", alvo, jwt, versao=up["versao"], caminho=up["caminho"], bytes=len(dados),
+                     itens=estat.get("itens") or 0, contestacoes=[c.get("id") for c in contestacoes])
+    url = reg.get("url")
+    if not url:
+        raise Erro(502, "O laudo de contestação foi gerado, mas não foi possível obter o link. Tente de novo.")
+    nome = conversor.nome_do_arquivo(conv["laudo"]).replace(" - Laudo ", " - Contestação ")
+    # url_ver: abre no navegador (prévia na própria tela); url: baixa com o nome do arquivo
+    return {"url": _com_download(url, nome), "url_ver": url, "id": (reg.get("registro") or {}).get("id"), "versao": up["versao"],
+            "itens": estat.get("itens") or 0, "paginas": estat.get("paginas"), "pendentes": cd.get("pendentes") or 0}
+
+
+def acao_contestacao_baixar(cli, alvo, jwt, laudo_id=None):
+    """Link do laudo de contestação: a versão pedida (prévia, só gestor) ou o último confirmado."""
+    extra = {"id": laudo_id} if laudo_id else {}
+    r = cli.chamar("contestacao_baixar", alvo, jwt, **extra)
+    url = r.get("url")
+    return {"url": _com_download(url, "Laudo de contestação.pdf"), "url_ver": url, "registro": r.get("registro")}
+
+
 def acao_web(cli, alvo, jwt, base_links=""):
     d = carregar(cli, alvo, jwt, "web", base_links)
     conv = converter(d)
@@ -447,7 +507,7 @@ def processar(corpo, autorizacao, cli, base_links=""):
     """Núcleo testável (sem HTTP): -> (status, dict)."""
     try:
         acao = (corpo.get("acao") or "pdf").lower()
-        if acao not in ("pdf", "web"):
+        if acao not in ("pdf", "web", "contestacao", "contestacao_baixar"):
             raise Erro(400, "Ação inválida (use 'pdf' ou 'web').")
         jwt = None
         if corpo.get("token"):
@@ -465,6 +525,12 @@ def processar(corpo, autorizacao, cli, base_links=""):
             alvo = {"vistoria_id": vid}
         if acao == "web":
             return 200, acao_web(cli, alvo, jwt, base_links)
+        if acao in ("contestacao", "contestacao_baixar"):
+            if not jwt:
+                raise Erro(401, "Entre no painel para abrir o laudo de contestação.")
+            if acao == "contestacao":
+                return 200, acao_contestacao(cli, alvo, jwt, base_links)
+            return 200, acao_contestacao_baixar(cli, alvo, jwt, str(corpo.get("id") or "") or None)
         variante = str(corpo.get("variante") or "completo").lower()
         sem_ass = corpo.get("assinaturas") is False
         sem_rep = corpo.get("reparos") is False

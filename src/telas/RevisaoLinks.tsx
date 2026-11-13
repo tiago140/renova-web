@@ -8,6 +8,7 @@ import type { LinkExterno, Papel, RevisaoCompleta, TipoLink } from '../dados/tip
 import { Icone } from '../ui/Icone';
 import { Modal, copiar, useAviso } from '../ui/comum';
 import { SIT_CONTESTACAO } from '../ui/Selos';
+import { LaudoContestacao } from '../ui/LaudoContestacao';
 import { sb } from '../dados/supabase';
 import { ROTULO_PAPEL, dataHoraBr, formatarDocumento, liberadaOuDepois, mensagemErro, prazoRestante, situacaoLink, urlDoLink } from '../util';
 
@@ -245,9 +246,13 @@ function LinhaLink({ l, recarregar }: { l: LinkExterno; recarregar: () => void }
 
 export function PainelContestacoes({ rc }: { rc: RevisaoCompleta }) {
   const conta = useConta();
+  // laudo de contestação: dá para gerar quando alguma contestação enviada já tem todos os itens respondidos
+  const enviadas = rc.contestacoes.filter((c) => c.enviada_em && c.total > 0);
+  const prontas = enviadas.filter((c) => c.respondidos >= c.total).length;
   return (
     <section className="card" style={{ marginTop: conta.gestor ? 0 : 14 }}>
       <h2 style={{ marginBottom: 6 }}>Contestações</h2>
+      {rc.contestacoes.length > 0 && <LaudoContestacao vistoriaId={rc.resumo.id} gestor={conta.gestor} podeGerar={conta.gestor && prontas > 0} pendentes={enviadas.length - prontas} />}
       {!rc.contestacoes.length ? <div className="suave">Nenhuma contestação recebida.</div> : rc.contestacoes.map((c) => {
         const [rot, cor] = SIT_CONTESTACAO[c.situacao] ?? [c.situacao, ''];
         const corpo = (

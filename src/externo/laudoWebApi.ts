@@ -19,7 +19,7 @@ export class ErroLaudo extends Error {
 
 const ehDemo = (alvo: Alvo) => DEMO || (alvo.token ?? '').startsWith('demo-');
 
-async function chamar<T>(alvo: Alvo, acao: 'web' | 'pdf', extra: Record<string, unknown> = {}): Promise<T> {
+async function chamar<T>(alvo: Alvo, acao: 'web' | 'pdf' | 'contestacao' | 'contestacao_baixar', extra: Record<string, unknown> = {}): Promise<T> {
   const cab: Record<string, string> = { 'Content-Type': 'application/json' };
   const corpo: Record<string, unknown> = { acao, ...extra };
   if (alvo.token) corpo.token = alvo.token;
@@ -107,6 +107,25 @@ export async function pdfDoLaudo(alvo: Alvo, forcar = false, variante: VarianteP
   const r = await chamar<PdfLaudo>(alvo, 'pdf', extra);
   // Sem URL o download navegaria para "null": melhor dizer o que houve.
   if (!r || typeof r.url !== 'string' || !/^(https?:|\/)/.test(r.url)) throw new ErroLaudo('O PDF não veio com o link para baixar. Tente de novo em instantes.', 0);
+  return r;
+}
+
+/** Laudo de Contestação (tools/contestacao_pdf.py). `url_ver` abre no navegador; `url` baixa com o nome do arquivo. */
+export interface PdfContestacao { url: string; url_ver: string; id?: string; versao?: number; itens?: number; paginas?: number; pendentes?: number }
+
+/** Gera a PRÉVIA do laudo de contestação (só a equipe Renova). Ainda não vale: falta "Confirmar e salvar". */
+export async function gerarLaudoContestacao(vistoriaId: string): Promise<PdfContestacao> {
+  if (DEMO) throw new ErroLaudo('No modo demonstração o laudo de contestação não é gerado.', 0);
+  const r = await chamar<PdfContestacao>({ vistoriaId }, 'contestacao');
+  if (!r?.url_ver || !r.id) throw new ErroLaudo('O laudo de contestação não veio com o link. Tente de novo em instantes.', 0);
+  return r;
+}
+
+/** Link do laudo de contestação: a versão pedida (prévia) ou, sem `id`, o último confirmado. */
+export async function abrirLaudoContestacao(vistoriaId: string, id?: string): Promise<PdfContestacao> {
+  if (DEMO) throw new ErroLaudo('No modo demonstração o laudo de contestação não é gerado.', 0);
+  const r = await chamar<PdfContestacao>({ vistoriaId }, 'contestacao_baixar', id ? { id } : {});
+  if (!r?.url_ver) throw new ErroLaudo('Não foi possível abrir o laudo de contestação. Tente de novo.', 0);
   return r;
 }
 
