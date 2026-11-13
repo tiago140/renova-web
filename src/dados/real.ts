@@ -541,10 +541,10 @@ export const real: Dados = {
   async revisao(id, escopo) {
     const gestor = apenasGestor(escopo);
     // Tabelas só do gestor (rv_refazer, rv_links, rv_ia_*) não são lidas pela imobiliária.
-    const [v, fotos, rev, cor, ref, links, assin, achados, execs, conts, pend] = await Promise.all([
+    const [v, fotos, rev, cor, ref, links, assin, achados, execs, conts, pend, revChaves] = await Promise.all([
       sb().from('app_vistorias').select('id,tipo,status,endereco,vistoriador_email,agenda_id,entrada_id,total_fotos,fotos_confirmadas,atualizado_em,criado_em,snapshot').eq('id', id).maybeSingle(),
       sb().from('app_fotos').select('id,storage_path,confirmada,item_id').eq('vistoria_id', id),
-      sb().from('rv_revisoes').select('vistoria_id,situacao,revisor_email,liberada_em,obs,ia_em,codigo_rv,imob_id,data_laudo,medidores_posicao,chaves').eq('vistoria_id', id).maybeSingle(),
+      sb().from('rv_revisoes').select('vistoria_id,situacao,revisor_email,liberada_em,obs,ia_em,codigo_rv,imob_id,data_laudo,medidores_posicao').eq('vistoria_id', id).maybeSingle(),
       sb().from('rv_correcoes').select('*').eq('vistoria_id', id).order('em'),
       gestor ? sb().from('rv_refazer').select('*').eq('vistoria_id', id).order('em') : vazio<Refazer>(),
       gestor
@@ -555,6 +555,8 @@ export const real: Dados = {
       gestor ? sb().from('rv_ia_execucoes').select('item_id,situacao,em,iniciado_em,erro').eq('vistoria_id', id).is('substituido_em', null) : vazio<LinhaExec>(),
       sb().from('rv_contestacoes').select('*').eq('vistoria_id', id).order('criado_em', { ascending: false }),
       gestor ? sb().rpc('rv_ia_pendentes', { vistoria_id: id }) : Promise.resolve({ data: null, error: null }),
+      // Chaves corrigidas no painel (chaves_do_laudo.sql). Lida à parte: se a coluna ainda não existir, a tela abre igual.
+      gestor ? sb().from('rv_revisoes').select('chaves').eq('vistoria_id', id).maybeSingle() : Promise.resolve({ data: null, error: null }),
     ]);
     type LinhaV = { id: string; tipo: string; status: string; endereco: string; vistoriador_email: string; agenda_id: string | null; entrada_id: string | null; total_fotos: number; fotos_confirmadas: number; atualizado_em: string; criado_em: string; snapshot: { vistoria?: Record<string, unknown> } | null };
     const linha = ok(v, 'ler a vistoria') as LinhaV | null;
@@ -563,6 +565,7 @@ export const real: Dados = {
     const revisao: Revisao = (ok(rev, 'ler a revisão') as Revisao | null) ?? {
       vistoria_id: id, situacao: 'em_revisao', revisor_email: null, liberada_em: null, obs: null,
     };
+    if (!revChaves.error) revisao.chaves = (revChaves.data as { chaves?: Revisao['chaves'] } | null)?.chaves ?? null;
     const correcoes = lista(cor, 'ler as correções') as Correcao[];
 
     // Saída: traz a entrada para comparar lado a lado.
