@@ -42,6 +42,21 @@ function lista<T>(r: { data: T[] | null; error: PostgrestError | null }, oQue: s
 type R<T> = { data: T | null; error: PostgrestError | null };
 const vazio = <T,>(): Promise<R<T[]>> => Promise.resolve({ data: [] as T[], error: null });
 
+/** O servidor devolve no máximo 1.000 linhas por consulta: vistoria grande (mais de 1.000 fotos) é lida em páginas. */
+type FotoLinha = { id: string; storage_path: string; confirmada: boolean; item_id: string };
+async function fotosDaVistoria(vistoriaId: string): Promise<R<FotoLinha[]>> {
+  const PAG = 1000;
+  const tudo: FotoLinha[] = [];
+  for (let de = 0; de < 20000; de += PAG) {
+    const r = await sb().from('app_fotos').select('id,storage_path,confirmada,item_id').eq('vistoria_id', vistoriaId).order('id').range(de, de + PAG - 1);
+    if (r.error) return { data: null, error: r.error };
+    const parte = (r.data ?? []) as FotoLinha[];
+    tudo.push(...parte);
+    if (parte.length < PAG) break;
+  }
+  return { data: tudo, error: null };
+}
+
 /** rv_ia_achados: evidencia jsonb {texto?, fotos?:[i], fotos_entrada?:[i], copiloto?}; foto_indice = foto do item que mostra o achado. */
 type LinhaAchado = Omit<AchadoIa, 'evidencia' | 'foto_indice' | 'em'> & { evidencia: unknown; foto_indice: number | null; criado_em: string; em: string | null };
 function deAchado(a: LinhaAchado): AchadoIa {
@@ -543,7 +558,7 @@ export const real: Dados = {
     // Tabelas só do gestor (rv_refazer, rv_links, rv_ia_*) não são lidas pela imobiliária.
     const [v, fotos, rev, cor, ref, links, assin, achados, execs, conts, pend, revChaves] = await Promise.all([
       sb().from('app_vistorias').select('id,tipo,status,endereco,vistoriador_email,agenda_id,entrada_id,total_fotos,fotos_confirmadas,atualizado_em,criado_em,snapshot').eq('id', id).maybeSingle(),
-      sb().from('app_fotos').select('id,storage_path,confirmada,item_id').eq('vistoria_id', id),
+      fotosDaVistoria(id),
       sb().from('rv_revisoes').select('vistoria_id,situacao,revisor_email,liberada_em,obs,ia_em,codigo_rv,imob_id,data_laudo,medidores_posicao').eq('vistoria_id', id).maybeSingle(),
       sb().from('rv_correcoes').select('*').eq('vistoria_id', id).order('em'),
       gestor ? sb().from('rv_refazer').select('*').eq('vistoria_id', id).order('em') : vazio<Refazer>(),
@@ -574,7 +589,7 @@ export const real: Dados = {
     if (entradaId && /^[0-9a-f-]{36}$/i.test(entradaId)) {
       const [ev, ef] = await Promise.all([
         sb().from('app_vistorias').select('id,snapshot').eq('id', entradaId).maybeSingle(),
-        sb().from('app_fotos').select('id,storage_path,confirmada,item_id').eq('vistoria_id', entradaId),
+        fotosDaVistoria(entradaId),
       ]);
       if (ev.data) entrada = { id: entradaId, snapshot: (ev.data as { snapshot: unknown }).snapshot, fotosServidor: (ef.data ?? []) as FotoServidor[] };
     }
@@ -817,7 +832,7 @@ export const real: Dados = {
       sb().from('rv_apontamentos').select('*').eq('contestacao_id', id).is('substituido_em', null).order('criado_em'),
       sb().from('app_vistorias').select('id,endereco,snapshot').eq('id', c.vistoria_id).maybeSingle(),
       sb().from('rv_correcoes').select('*').eq('vistoria_id', c.vistoria_id).order('em'),
-      sb().from('app_fotos').select('id,storage_path,confirmada,item_id').eq('vistoria_id', c.vistoria_id),
+      fotosDaVistoria(c.vistoria_id),
       sb().from('rv_revisoes').select('imovel_id').eq('vistoria_id', c.vistoria_id).maybeSingle(),
       sb().from('rv_contestacao_identidade').select('cpf,email').eq('contestacao_id', id).maybeSingle(),
     ]);
