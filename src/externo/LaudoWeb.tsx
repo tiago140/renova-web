@@ -65,7 +65,9 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
   }, [alvo, laudo, abrir]);
   const nMidias = midiasDoLaudo(laudo).length;
   const marca = laudo.marca;
-  const comLogo = !!marca?.logo_url;
+  // Cabeçalho Renova sempre em destaque (Tiago, 15/11/2026): o logo da imobiliária entra pequeno, ao lado do nome
+  // dela, no cartão. A faixa white-label (CabecalhoMarca) fica desligada.
+  const comLogo = false as boolean;
   const vars = {
     '--tipo': laudo.cor,
     ...(marca ? { '--marca': marca.cor_primaria, '--azul': marca.cor_destaque } : {}),

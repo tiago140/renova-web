@@ -245,8 +245,9 @@ def mesclar(dados=None, imob_nome=""):
 
 
 def tem_marca(pers):
-    """Cabeçalho com a marca da imobiliária (no lugar do banner Renova): só quando há logo."""
-    return bool(pers and (pers.get("logo") or pers.get("logo_url")))
+    """Cabeçalho com a marca da imobiliária NO LUGAR do banner Renova. Desligado (Tiago, 15/11/2026): o cabeçalho
+    Renova fica sempre em destaque; o logo da imobiliária entra pequeno, ao lado do nome dela, no cartão do laudo."""
+    return False
 
 
 # ---------------------------------------------------------------- textos

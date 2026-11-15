@@ -8,6 +8,7 @@ import { Topo } from '../ui/Layout';
 import { Icone } from '../ui/Icone';
 import { Carregando, Erro, FalhaAtualizar, Modal, Vazio, copiar, useAviso, useCarregar } from '../ui/comum';
 import { dataHoraBr, mensagemErro } from '../util';
+import { PadraoEscrita } from '../ui/PadraoEscrita';
 import PersonalizacaoLaudo from './PersonalizacaoLaudo';
 
 /** Senha aleatória de 12 caracteres, sem letras que confundem (0/O, 1/l/I). */
@@ -90,6 +91,7 @@ export default function ImobiliariaFicha() {
         )}
       </section>
       <PersonalizacaoLaudo imobId={id} nomeImob={imob.nome} />
+      <PadraoEscrita imobId={id} />
       {novo && (
         <NovoAcesso imobId={id} aoFechar={() => setNovo(false)} aoCriar={(email, senha) => { setNovo(false); acessos.recarregar(); setSenhaMostrada({ email, senha, titulo: 'Acesso criado' }); }} />
       )}

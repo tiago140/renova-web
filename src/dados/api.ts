@@ -113,6 +113,10 @@ export interface Dados {
   medidoresDoLaudo(vistoriaId: string): Promise<MedidoresDoLaudo | null>;
   /** Escolhe a posição neste laudo (null = voltar ao padrão da imobiliária); o PDF liberado sai de novo. */
   alterarMedidores(vistoriaId: string, posicao: 'inicio' | 'fim' | null): Promise<{ mudou: boolean }>;
+  /** Padrão de escrita da imobiliária, por tipo de vistoria (null = padrão Renova) — só a equipe Renova. */
+  padraoEscrita(imobId: string): Promise<Record<string, string | null>>;
+  /** Grava o padrão de escrita de um tipo ("" = voltar ao padrão Renova). */
+  salvarPadraoEscrita(imobId: string, tipo: string, texto: string): Promise<Record<string, string | null>>;
   /** Chaves deste laudo (o que vale, e o que veio do app) — só a equipe Renova. */
   chavesDoLaudo(vistoriaId: string): Promise<ChavesDoLaudo | null>;
   /** Corrige as chaves neste laudo (null = voltar ao que o app gravou); o PDF liberado sai de novo. */

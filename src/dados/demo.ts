@@ -380,6 +380,7 @@ function perfilDemo(): Perfil {
 const datasLaudoDemo = new Map<string, string>();
 const garantiasDemo = new Map<string, Garantia | null>();
 const medidoresDemo = new Map<string, 'inicio' | 'fim' | null>();
+const padroesEscritaDemo = new Map<string, Record<string, string | null>>();
 const chavesDemo = new Map<string, ChavesLaudo | null>();
 const CHAVES_APP_DEMO: ChavesLaudo = { com: true, quantidade: 3, local: 'Com a imobiliária', motivo: '' };
 const logDatasDemo: AlteracaoDataLaudo[] = [
@@ -597,6 +598,12 @@ export const dadosDemo: Dados = {
     await espera(60);
     const propria = chavesDemo.get(vistoriaId) ?? null;
     return { atual: propria ?? CHAVES_APP_DEMO, propria: propria !== null, do_app: CHAVES_APP_DEMO };
+  },
+  async padraoEscrita(imobId) { await espera(60); return { entrada: null, saida: null, constatacao: null, revistoria: null, ...(padroesEscritaDemo.get(imobId) ?? {}) }; },
+  async salvarPadraoEscrita(imobId, tipo, texto) {
+    await espera(120);
+    padroesEscritaDemo.set(imobId, { ...(padroesEscritaDemo.get(imobId) ?? {}), [tipo]: texto.trim() || null });
+    return { entrada: null, saida: null, constatacao: null, revistoria: null, ...(padroesEscritaDemo.get(imobId) ?? {}) };
   },
   async alterarChaves(vistoriaId, chaves) {
     await espera(120);

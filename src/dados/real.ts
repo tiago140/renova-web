@@ -384,6 +384,12 @@ export const real: Dados = {
     if (x.error) throw new Error(`Não foi possível ler as chaves do laudo: ${x.error.message}`);
     return (x.data as ChavesDoLaudo | null) ?? null;
   },
+  async padraoEscrita(imobId) {
+    return ok(await sb().rpc('rv_padrao_escrita_ler', { p_imob_id: imobId }) as R<Record<string, string | null>>, 'ler o padrão de escrita');
+  },
+  async salvarPadraoEscrita(imobId, tipo, texto) {
+    return ok(await sb().rpc('rv_padrao_escrita_salvar', { p_imob_id: imobId, p_tipo: tipo, p_texto: texto }) as R<Record<string, string | null>>, 'salvar o padrão de escrita');
+  },
   async alterarChaves(vistoriaId, chaves) {
     return ok(await sb().rpc('rv_alterar_chaves', { p_vistoria: vistoriaId, p_chaves: chaves }) as R<{ mudou: boolean }>, 'alterar as chaves');
   },
