@@ -18,9 +18,10 @@ Devolve {"paginas", "itens", "fotos_pdf", "personalizacao_versao"}.
 """
 from xml.sax.saxutils import escape
 
+from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import mm
-from reportlab.platypus import BaseDocTemplate, CondPageBreak, Frame, KeepTogether, PageTemplate, Paragraph, Spacer
+from reportlab.platypus import BaseDocTemplate, CondPageBreak, Flowable, Frame, KeepTogether, PageTemplate, Paragraph, Spacer
 from reportlab import rl_config
 
 import laudo_pdf as L
@@ -76,6 +77,90 @@ def como_funciona(dias, tipo):
     ]
 
 
+ICONE = {"PROCEDE": "joinha", "NÃO PROCEDE": "joinha_baixo", "MANUTENÇÃO": "ferramenta"}
+
+
+def _icone(c, nome, x, y, lado, cor_fundo):
+    """Ícone branco num quadrado de `lado` (canto inferior esquerdo em x, y): joinha para cima, joinha para baixo
+    ou ferramenta. Desenhado em vetor (sem fonte de ícones): sai igual em qualquer leitor de PDF."""
+    c.saveState()
+    c.translate(x, y)
+    e = lado / 24.0
+    c.scale(e, e)
+    if nome == "joinha_baixo":          # o mesmo desenho, de cabeça para baixo
+        c.translate(0, 24)
+        c.scale(1, -1)
+    c.setFillColor(colors.white)
+    c.setStrokeColor(colors.white)
+    c.setLineJoin(1)
+    c.setLineCap(1)
+    if nome in ("joinha", "joinha_baixo"):
+        c.setLineWidth(1.6)
+        c.roundRect(2.6, 3, 4, 10.2, 0.9, stroke=1, fill=1)            # punho
+        mao = c.beginPath()
+        for k, (px, py) in enumerate([(9.2, 3.4), (17.6, 3.4), (20.2, 5.2), (21.4, 10.6), (19.8, 12.8), (14.4, 12.8),
+                                      (15.2, 17.4), (14.0, 20.4), (12.2, 20.9), (9.2, 13.6)]):
+            (mao.moveTo if k == 0 else mao.lineTo)(px, py)
+        mao.close()
+        c.drawPath(mao, stroke=1, fill=1)
+    else:                                # ferramenta: chave de boca na diagonal
+        c.setLineWidth(4.2)
+        c.line(5.2, 5.2, 14.2, 14.2)                                     # cabo
+        c.circle(16.6, 16.6, 4.9, stroke=0, fill=1)                      # cabeça
+        c.setFillColor(cor_fundo)                                        # abertura da boca
+        boca = c.beginPath()
+        for k, (px, py) in enumerate([(16.0, 17.2), (19.3, 20.5), (22.6, 17.2), (22.6, 22.6), (17.2, 22.6)]):
+            (boca.moveTo if k == 0 else boca.lineTo)(px, py)
+        boca.close()
+        c.drawPath(boca, stroke=0, fill=1)
+    c.restoreState()
+
+
+class FaixaResposta(Flowable):
+    """Resposta da Renova em destaque (Tiago 15/11/2026): placa na cor da resposta com o ícone e o nome (PROCEDE verde
+    com joinha, NÃO PROCEDE vermelho com joinha para baixo, MANUTENÇÃO azul com ferramenta) e, ao lado, o texto sobre
+    um fundo claro da mesma cor."""
+    PLACA = 43 * mm
+    PAD = 2.6 * mm
+
+    def __init__(self, selo, cor, html):
+        super().__init__()
+        self.selo, self.cor = selo, cor
+        self.p = Paragraph(html, L.estilo_item_txt)
+
+    def wrap(self, aw, _ah):
+        self.larg = aw
+        _, hp = self.p.wrap(aw - self.PLACA - 2 * self.PAD - 1.5 * mm, 10000)
+        self.hp = hp
+        self.altura = max(11.5 * mm, hp + 2 * self.PAD)
+        return aw, self.altura
+
+    def draw(self):
+        c, h = self.canv, self.altura
+        c.saveState()
+        claro = colors.Color(self.cor.red, self.cor.green, self.cor.blue, alpha=0.09)
+        c.setFillColor(claro)
+        c.setStrokeColor(self.cor)
+        c.setLineWidth(0.7)
+        c.roundRect(0, 0, self.larg, h, 2 * mm, stroke=1, fill=1)
+        c.setFillColor(self.cor)
+        c.roundRect(0, 0, self.PLACA, h, 2 * mm, stroke=0, fill=1)
+        c.rect(self.PLACA - 2 * mm, 0, 2 * mm, h, stroke=0, fill=1)      # canto reto do lado do texto
+        lado = 6.2 * mm
+        tam = L._f(9.6)
+        c.setFont(L.SANS_X, tam)
+        lt = c.stringWidth(self.selo, L.SANS_X, tam)
+        x0 = max(2.2 * mm, (self.PLACA - (lado + 2 * mm + lt)) / 2)
+        nome = ICONE.get(self.selo)
+        if nome:
+            _icone(c, nome, x0, (h - lado) / 2, lado, self.cor)
+            x0 += lado + 2 * mm
+        c.setFillColor(colors.white)
+        c.drawString(x0, h / 2 - tam * 0.36, self.selo)
+        c.restoreState()
+        self.p.drawOn(c, self.PLACA + self.PAD + 1.5 * mm, (h - self.hp) / 2)
+
+
 def _bloco_item(n, ap, cartoes, prontas, rot_anterior="", rot_atual="Na entrada"):
     """Um item contestado: título, o texto da vistoria anterior (saída e revistoria), o texto desta vistoria, a
     contestação (com fotos) e a resposta."""
@@ -98,7 +183,7 @@ def _bloco_item(n, ap, cartoes, prontas, rot_anterior="", rot_atual="Na entrada"
     if grade:
         corpo += [Spacer(1, 1.5 * mm)] + grade
     resposta = escape(str(ap.get("resposta") or "").strip()) or padrao
-    corpo += [Spacer(1, 2 * mm), L.LinhaSelo(selo, cor, f"<b>Resposta da Renova:</b> {resposta}", larg_selo=31 * mm)]
+    corpo += [Spacer(1, 2 * mm), FaixaResposta(selo, cor, f"<b>Resposta da Renova:</b> {resposta}")]
     if corrigiu:
         corpo += [Spacer(1, 1.5 * mm), Paragraph(f"<b>Texto corrigido do item no laudo:</b> {escape(atual)}", L.estilo_item_txt)]
     corpo.append(Spacer(1, 5 * mm))
