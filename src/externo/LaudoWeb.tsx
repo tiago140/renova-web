@@ -205,7 +205,7 @@ function Cartao({ laudo, logo }: { laudo: LaudoWebDados; logo?: string | null })
           <div className="lw-cab1">
             <div className="lw-imob">
               <Rot>Imobiliária</Rot>
-              <div className="linha-imob">{logo && <img src={logo} alt="" />}<span>{c.imobiliaria}</span></div>
+              <div className="linha-imob">{logo ? <img src={logo} alt={c.imobiliaria} /> : <span>{c.imobiliaria}</span>}</div>
             </div>
             {codigo}
           </div>

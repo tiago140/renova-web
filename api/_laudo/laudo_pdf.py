@@ -1182,11 +1182,12 @@ class CartaoDestaque(Flowable):
             # 0) IMOBILIÁRIA: logo + nome em destaque (maior que os demais campos)
             _rotulo(c, x0, y - 2.6 * mm, "Imobiliária")
             yb = y - self.h0
-            lw = _desenhar_logo(c, x0, yb, 34 * mm, self.ALT_IMOB - 0.6 * mm)
-            xn = x0 + (lw + 3 * mm if lw else 0)
-            c.setFont(SANS_X, 14)
-            c.setFillColor(ESCURO)
-            c.drawString(xn, yb + 2.3 * mm, _cortar(c, self.imob["nome"], xc - 6 * mm - xn, SANS_X, 14))
+            # Com logo, só o logo (ele já traz o nome; o texto ao lado repetia — Tiago, 15/11/2026). Sem logo, o nome.
+            lw = _desenhar_logo(c, x0, yb - 0.4 * mm, 44 * mm, self.ALT_IMOB + 0.6 * mm)
+            if not lw:
+                c.setFont(SANS_X, 14)
+                c.setFillColor(ESCURO)
+                c.drawString(x0, yb + 2.3 * mm, _cortar(c, self.imob["nome"], xc - 6 * mm - x0, SANS_X, 14))
         else:
             # 1) imóvel (bem visível) ao lado do código
             _rotulo(c, x0, y - 2.6 * mm, _cortar(c, d["rotulo_imovel"].upper(), self.larg - self.COL_COD - 8 * mm,
