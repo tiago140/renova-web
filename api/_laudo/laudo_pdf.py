@@ -1182,12 +1182,16 @@ class CartaoDestaque(Flowable):
             # 0) IMOBILIÁRIA: logo + nome em destaque (maior que os demais campos)
             _rotulo(c, x0, y - 2.6 * mm, "Imobiliária")
             yb = y - self.h0
-            # Com logo, só o logo (ele já traz o nome; o texto ao lado repetia — Tiago, 15/11/2026). Sem logo, o nome.
-            lw = _desenhar_logo(c, x0, yb - 0.4 * mm, 44 * mm, self.ALT_IMOB + 0.6 * mm)
-            if not lw:
-                c.setFont(SANS_X, 14)
-                c.setFillColor(ESCURO)
-                c.drawString(x0, yb + 2.3 * mm, _cortar(c, self.imob["nome"], xc - 6 * mm - x0, SANS_X, 14))
+            # Nome à esquerda; logo pequeno no canto direito da faixa, longe do nome (Tiago, 15/11/2026).
+            lw = 0
+            if TEMA.logo:
+                _, iw, ih = TEMA.logo
+                la = self.ALT_IMOB + 1.2 * mm
+                lw = min(38 * mm, iw * la / ih)
+                _desenhar_logo(c, xc - 10 * mm - lw, yb - 0.7 * mm, lw, la, alinhar="centro")
+            c.setFont(SANS_X, 14)
+            c.setFillColor(ESCURO)
+            c.drawString(x0, yb + 2.3 * mm, _cortar(c, self.imob["nome"], xc - (20 * mm + lw if lw else 6 * mm) - x0, SANS_X, 14))
         else:
             # 1) imóvel (bem visível) ao lado do código
             _rotulo(c, x0, y - 2.6 * mm, _cortar(c, d["rotulo_imovel"].upper(), self.larg - self.COL_COD - 8 * mm,
@@ -1367,7 +1371,7 @@ def _destaques(laudo, n_amb, n_itens, n_midias, pers=None):
         "codigo": laudo.get("codigo", ""),
         "imovel": imovel,
         "rotulo_imovel": rot,
-        "imobiliaria": {"nome": nome_imob} if nome_imob else None,
+        "imobiliaria": {"nome": PL.nome_imobiliaria(nome_imob)} if nome_imob else None,
         "cor": _cor_tipo(laudo.get("tipo") or "Entrada"),
         "linhas": linhas,
         "prazo": f"{dias} {'dia' if dias == 1 else 'dias'}" if dias else "",

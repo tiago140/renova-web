@@ -244,6 +244,30 @@ def mesclar(dados=None, imob_nome=""):
     return p
 
 
+_PARTICULAS = {"de", "da", "do", "das", "dos", "e", "em", "na", "no", "nas", "nos", "a", "o", "com", "para", "por"}
+_SIGLAS = {"sa", "s/a", "s.a.", "me", "epp", "eireli", "ii", "iii", "iv"}
+
+
+def nome_imobiliaria(nome):
+    """Nome da imobiliária no laudo (Tiago, 15/11/2026): primeira letra maiúscula e o resto minúsculo, para todas —
+    "MIGUEL IMÓVEIS" → "Miguel Imóveis". Partículas em minúsculas ("de", "e"); siglas (sem vogal, até 3 letras, ou
+    S/A, ME, EPP) continuam em maiúsculas. Nome que já veio com maiúsculas e minúsculas fica como foi escrito."""
+    t = " ".join(str(nome or "").split())
+    if not t or t != t.upper():
+        return t
+    saida = []
+    for k, p in enumerate(t.split(" ")):
+        m = p.lower()
+        letras = "".join(ch for ch in m if ch.isalpha())
+        if m in _SIGLAS or (0 < len(letras) <= 3 and not any(ch in "aeiouáéíóúâêôãõ" for ch in letras)):
+            saida.append(p)
+        elif k and m in _PARTICULAS:
+            saida.append(m)
+        else:   # cada parte separada por hífen, barra ou "&" ganha a sua maiúscula
+            saida.append("".join(x[:1].upper() + x[1:] for x in __import__("re").split(r"([-/&.])", m)))
+    return " ".join(saida)
+
+
 def tem_marca(pers):
     """Cabeçalho com a marca da imobiliária NO LUGAR do banner Renova. Desligado (Tiago, 15/11/2026): o cabeçalho
     Renova fica sempre em destaque; o logo da imobiliária entra pequeno, ao lado do nome dela, no cartão do laudo."""

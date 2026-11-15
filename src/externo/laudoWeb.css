@@ -123,8 +123,8 @@
 
 /* cartão de destaque */
 .lw-cartao { position: relative; background: #fff; border: 1px solid var(--linha); border-radius: 8px; padding: 16px 18px 14px; overflow: hidden; }
-.lw-imob .linha-imob { display: flex; align-items: center; gap: 12px; min-width: 0; }
-.lw-imob .linha-imob img { height: 46px; max-width: 170px; object-fit: contain; flex: none; }
+.lw-imob .linha-imob { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-width: 0; }
+.lw-imob .linha-imob img { height: 44px; max-width: 150px; object-fit: contain; flex: none; margin-right: 18px; }
 .lw-imob .linha-imob span { font-weight: 600; font-size: 23px; line-height: 1.15; color: var(--escuro); }
 .lw-rot { display: block; font-size: 10px; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; color: var(--cinza); margin-bottom: 2px; }
 .lw-cab1 { display: grid; grid-template-columns: 1fr auto; gap: 16px; }
@@ -281,7 +281,7 @@
   .lw-cab1 .cod { border-left: 0; border-top: 1px solid var(--linha); padding: 8px 0 0; min-width: 0; }
   .lw-endereco { font-size: 18px; }
   .lw-imob .linha-imob span { font-size: 20px; }
-  .lw-imob .linha-imob img { height: 38px; max-width: 130px; }
+  .lw-imob .linha-imob img { height: 34px; max-width: 110px; margin-right: 8px; }
   .lw-cab-marca { flex-direction: column; align-items: flex-start; gap: 12px; padding: 18px var(--margem) 30px; }
   .lw-cab-marca .placa { width: 170px; height: 78px; }
   .lw-cab-marca .nome { font-size: 21px; }

@@ -1110,7 +1110,7 @@ def nome_do_arquivo(laudo, sufixo=""):
     """Nome do PDF baixado (pedido do Tiago, 30/10/2026): "<Imobiliária> - <endereço completo> - Laudo <código>.pdf".
     Sem caracteres proibidos em nome de arquivo; endereço cortado se passar de ~180 caracteres."""
     # o mesmo nome do cartão do laudo: o de exibição da imobiliária (personalização) ou o cadastrado
-    imob = html.unescape(_txt((laudo.get("personalizacao") or {}).get("nome_exibicao")) or _txt(laudo.get("solicitante")))
+    imob = PL.nome_imobiliaria(html.unescape(_txt((laudo.get("personalizacao") or {}).get("nome_exibicao")) or _txt(laudo.get("solicitante"))))
     end = endereco_para_nome(laudo.get("imovel"))
     fim = f"Laudo {html.unescape(_txt(laudo.get('codigo')))}{sufixo}".strip()
     limpa = lambda t: re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|\r\n\t]+', " ", t)).strip(" .-")  # noqa: E731
@@ -1269,7 +1269,7 @@ def para_web(conv):
 
 def _cab_web(dest):
     return {"rotulo_imovel": dest["rotulo_imovel"], "imovel": dest["imovel"], "codigo": dest["codigo"],
-            "imobiliaria": (dest.get("imobiliaria") or {}).get("nome") or "",
+            "imobiliaria": PL.nome_imobiliaria((dest.get("imobiliaria") or {}).get("nome") or ""),
             "linhas": [[[r, v or ""] for r, v, _ in linha] for linha in dest["linhas"]],
             "prazo": dest["prazo"], "prazo_obs": dest["prazo_obs"], "numeros": [list(x) for x in dest["numeros"]],
             "faxinado": dest["faxinado"], "extras": [list(x) for x in dest["extras"]], "fora_local": dest["fora_local"]}
