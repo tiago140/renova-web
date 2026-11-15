@@ -18,15 +18,17 @@ const MOTIVOS_EDICAO = ['Correção de português', 'Conteúdo indevido / ofensi
 // Termos da contestação (Tiago 12/11/2026): Procede, Não procede e Manutenção. "Procede" tem dois caminhos:
 // corrigir o texto agora ('corrigido') ou pedir revistoria ('revistoria').
 type Grupo = 'procede' | 'nao' | 'manutencao';
-const GRUPOS: { k: Grupo; t: string; d: string }[] = [
-  { k: 'procede', t: 'Procede', d: 'A pessoa tem razão. Já pode gravar; se quiser, corrija o texto do item ou peça revistoria.' },
-  { k: 'nao', t: 'Não procede', d: 'O laudo continua como está.' },
-  { k: 'manutencao', t: 'Manutenção', d: 'O laudo continua como está: o apontamento é de manutenção, responsabilidade do locador.' },
+// Cores e ícones (Tiago 15/11/2026): Procede verde com joinha; Não procede vermelho com joinha para baixo; Manutenção
+// azul com ferramenta. A contestação é um laudo à parte: NENHUMA resposta mexe no texto da vistoria.
+const GRUPOS: { k: Grupo; t: string; d: string; icone: string; selo: string }[] = [
+  { k: 'procede', t: 'Procede', d: 'A pessoa tem razão. A resposta fica no laudo de contestação; o laudo da vistoria não muda.', icone: 'joinha', selo: 'selo-verde' },
+  { k: 'nao', t: 'Não procede', d: 'O laudo da vistoria já descreve o item corretamente.', icone: 'joinha_baixo', selo: 'selo-vermelho' },
+  { k: 'manutencao', t: 'Manutenção', d: 'O apontamento é de manutenção, responsabilidade do locador.', icone: 'ferramenta', selo: 'selo-azul' },
 ];
 const grupoDe = (s: RespostaSituacao | null): Grupo | null =>
   s === 'corrigido' || s === 'revistoria' ? 'procede' : s === 'mantido' ? 'nao' : s === 'manutencao' ? 'manutencao' : null;
 const DESC_PROCEDE: Record<'corrigido' | 'revistoria', string> = {
-  corrigido: 'Se quiser, já corrija o texto do item abaixo: ele passa a valer no laudo (o próximo PDF sai com ele; laudo já assinado, reabra a revisão antes). Sem mudar o texto, só a resposta é gravada.',
+  corrigido: 'Só a resposta é gravada. O laudo da vistoria fica como está.',
   revistoria: 'Abre um pedido para o vistoriador refazer este item no app (aparece na revisão). Se precisar voltar ao imóvel, agende a revistoria.',
 };
 
@@ -71,7 +73,8 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
   const aviso = useAviso();
   const [sit, setSit] = useState<RespostaSituacao | null>(a.resposta_situacao);
   const [resp, setResp] = useState(a.resposta ?? '');
-  const [corrigido, setCorrigido] = useState(item?.texto ?? '');
+  // Texto que a PESSOA enviou, para acertar o português antes de ir para o laudo de contestação (o original fica guardado).
+  const [textoPessoa, setTextoPessoa] = useState(a.texto);
   const [salvando, setSalvando] = useState(false);
   const [editar, setEditar] = useState(!a.resposta_situacao);
   const fotos: FotoVer[] = (a.fotosUrl ?? []).map((u, k) => ({ url: u, legenda: `Foto enviada ${k + 1}` }));
@@ -100,9 +103,9 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
   }
   function usarSugestao() {
     if (!sug) return;
-    setSit(sug.decisao === 'nao_procede' ? 'mantido' : sug.decisao === 'manutencao' ? 'manutencao' : sug.caminho === 'corrigir' && a.item_id ? 'corrigido' : 'revistoria');
+    setSit(sug.decisao === 'nao_procede' ? 'mantido' : sug.decisao === 'manutencao' ? 'manutencao' : sug.caminho === 'revistoria' ? 'revistoria' : 'corrigido');
     setResp(sug.resposta);
-    if (sug.caminho === 'corrigir' && sug.texto_corrigido) setCorrigido(sug.texto_corrigido);
+    if (sug.texto_corrigido) setTextoPessoa(sug.texto_corrigido);
     aviso('Sugestão colocada na resposta. Confira, ajuste e grave.');
   }
   const [editTexto, setEditTexto] = useState(false);
@@ -129,11 +132,13 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
     if (!sit || salvando) return;
     // Tiago 13/11/2026: escolher Procede, Não procede ou Manutenção já basta. O texto corrigido e a explicação são
     // opcionais; o laudo só muda quando o texto do item foi realmente alterado.
-    const mudouTexto = sit === 'corrigido' && !!a.item_id && !!corrigido.trim() && corrigido.trim() !== (item?.texto ?? '').trim();
+    // Tiago 15/11/2026: o que se corrige aqui é o texto que a pessoa enviou; o texto da vistoria nunca muda.
+    const mudouTexto = !!textoPessoa.trim() && textoPessoa.trim() !== a.texto.trim();
     setSalvando(true);
     try {
+      if (mudouTexto) await dados.editarApontamento(a.id, textoPessoa.trim(), MOTIVOS_EDICAO[0]);
       await dados.responderApontamento(a.id, sit, resp.trim(), {
-        textoCorrigido: mudouTexto ? corrigido.trim() : undefined, vistoria_id: vistoriaId, ambiente_id: a.ambiente_id,
+        textoCorrigido: undefined, vistoria_id: vistoriaId, ambiente_id: a.ambiente_id,
         item_id: a.item_id, ambiente: a.ambiente || item?.ambiente || '', item: a.item || item?.nome || '', texto_atual: item?.texto ?? null,
       });
       aviso('Resposta gravada.');
@@ -150,7 +155,7 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
     <section className={`card${a.resposta_situacao ? '' : ' contestado'}`}>
       <div className="linha-entre">
         <h3><span className="item-num">{n}.</span>{a.ambiente || item?.ambiente} › {a.item || item?.nome}</h3>
-        {a.resposta_situacao && <span className="selo selo-verde">{rotuloResposta(a.resposta_situacao)}</span>}
+        {a.resposta_situacao && (() => { const g = GRUPOS.find((r) => r.k === grupoDe(a.resposta_situacao)); return <span className={`selo selo-resp ${g?.selo ?? 'selo-verde'}`}>{g && <Icone nome={g.icone} tam={14} />}{rotuloResposta(a.resposta_situacao)}</span>; })()}
       </div>
       <div className="grade-2" style={{ marginTop: 10 }}>
         <div>
@@ -233,13 +238,13 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
             {sug && (
               <div className="aviso aviso-info" style={{ margin: '8px 0 12px', display: 'block' }}>
                 <div className="linha" style={{ gap: 8, flexWrap: 'wrap' }}>
-                  <b>Sugestão da IA: {sug.decisao === 'procede' ? `Procede (${sug.caminho === 'corrigir' ? 'corrigir o texto' : 'pedir revistoria'})` : sug.decisao === 'manutencao' ? 'Manutenção' : 'Não procede'}</b>
+                  <b>Sugestão da IA: {sug.decisao === 'procede' ? `Procede${sug.caminho === 'revistoria' ? ' (pedir revistoria)' : ''}` : sug.decisao === 'manutencao' ? 'Manutenção' : 'Não procede'}</b>
                   <span className={`selo ${sug.confianca === 'alta' ? 'selo-verde' : sug.confianca === 'media' ? 'selo-laranja' : 'selo-vermelho'}`}>confiança {sug.confianca === 'media' ? 'média' : sug.confianca}</span>
                   <span className="suave pequeno">olhou {sug.fotos_laudo} foto(s) do laudo e {sug.fotos_pessoa} da pessoa</span>
                 </div>
                 <p style={{ margin: '8px 0 0' }}>{sug.analise}</p>
                 <p style={{ margin: '8px 0 0' }}><span className="suave pequeno">Resposta sugerida:</span><br />{sug.resposta}</p>
-                {sug.texto_corrigido && <p style={{ margin: '8px 0 0' }}><span className="suave pequeno">Texto corrigido do item:</span><br />{sug.texto_corrigido}</p>}
+                {sug.texto_corrigido && <p style={{ margin: '8px 0 0' }}><span className="suave pequeno">Texto da pessoa, com o português corrigido:</span><br />{sug.texto_corrigido}</p>}
                 {sug.base_legal.length > 0 && <p className="pequeno" style={{ margin: '8px 0 0' }}>Base legal: {sug.base_legal.join('; ')}, da Lei 8.245/1991 (Lei do Inquilinato).</p>}
                 {sug.conferir && <p className="pequeno" style={{ margin: '8px 0 0' }}><b>Confira antes:</b> {sug.conferir}</p>}
                 <div className="linha" style={{ marginTop: 10, gap: 8 }}>
@@ -251,28 +256,26 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
             )}
             <div className="opcoes">
               {GRUPOS.map((r) => (
-                <button key={r.k} type="button" className="opcao" aria-pressed={grupoDe(sit) === r.k} title={r.d}
-                  onClick={() => setSit(r.k === 'procede' ? (grupoDe(sit) === 'procede' ? sit : 'corrigido') : r.k === 'nao' ? 'mantido' : 'manutencao')}>{r.t}</button>
+                <button key={r.k} type="button" className={`opcao resp-${r.k}`} aria-pressed={grupoDe(sit) === r.k} title={r.d}
+                  onClick={() => setSit(r.k === 'procede' ? (grupoDe(sit) === 'procede' ? sit : 'corrigido') : r.k === 'nao' ? 'mantido' : 'manutencao')}><Icone nome={r.icone} tam={16} />{r.t}</button>
               ))}
             </div>
             {sit && <div className="suave pequeno" style={{ marginTop: 6 }}>{GRUPOS.find((r) => r.k === grupoDe(sit))?.d}</div>}
             {(sit === 'corrigido' || sit === 'revistoria') && (
               <>
                 <div className="opcoes" style={{ marginTop: 8 }}>
-                  <button type="button" className="opcao" aria-pressed={sit === 'corrigido'} onClick={() => setSit('corrigido')}>Só responder ou corrigir o texto</button>
+                  <button type="button" className="opcao" aria-pressed={sit === 'corrigido'} onClick={() => setSit('corrigido')}>Só responder</button>
                   <button type="button" className="opcao" aria-pressed={sit === 'revistoria'} onClick={() => setSit('revistoria')}>Pedir revistoria</button>
                 </div>
                 <div className="suave pequeno" style={{ marginTop: 6 }}>{DESC_PROCEDE[sit]}</div>
               </>
             )}
-            {sit === 'corrigido' && (
-              a.item_id && (
-                <label className="campo" style={{ marginTop: 10 }}>
-                  <span>Texto corrigido do item (opcional)</span>
-                  <textarea className="entrada" rows={4} value={corrigido} onChange={(e) => setCorrigido(e.target.value)} />
-                  <span className="ajuda">{corrigido.trim() && corrigido.trim() !== (item?.texto ?? '').trim() ? 'Ao gravar, este texto passa a valer no laudo.' : 'Sem mudar o texto, a resposta é gravada e o laudo fica como está.'}</span>
-                </label>
-              )
+            {sit && (
+              <label className="campo" style={{ marginTop: 10 }}>
+                <span>Texto da pessoa, corrigido (opcional)</span>
+                <textarea className="entrada" rows={4} value={textoPessoa} onChange={(e) => setTextoPessoa(e.target.value)} />
+                <span className="ajuda">{textoPessoa.trim() && textoPessoa.trim() !== a.texto.trim() ? 'Ao gravar, este texto vai para o laudo de contestação. O original fica guardado. O laudo da vistoria não muda.' : 'É o que a pessoa escreveu. Acerte o português se precisar; o laudo da vistoria não muda.'}</span>
+              </label>
             )}
             <textarea className="entrada" style={{ marginTop: 10 }} rows={3} value={resp} onChange={(e) => setResp(e.target.value)} placeholder="Explicação (opcional; a pessoa pode ver depois)" />
             <div className="linha" style={{ marginTop: 10 }}>
@@ -284,7 +287,7 @@ function ApontamentoCartao({ n, a, item, vistoriaId, imovelId, aoSalvar, abrir }
         ) : (
           <div className="linha-entre">
             <div>
-              <div className="forte">Resposta: {rotuloResposta(a.resposta_situacao)}</div>
+              <div className="forte selo-resp">Resposta: {rotuloResposta(a.resposta_situacao)}</div>
               {a.resposta && <div>{a.resposta}</div>}
               <div className="suave mini">{a.respondido_por} · {dataHoraBr(a.respondido_em)}</div>
             </div>

@@ -179,6 +179,14 @@ img { max-width: 100%; display: block; }
   font-weight: 600; font-size: 13px; color: var(--texto); display: inline-flex; gap: 8px; align-items: center;
 }
 .opcao[aria-pressed='true'] { border-color: var(--brand); background: var(--brand); color: #fff; }
+/* respostas da contestação (Tiago 15/11/2026): Procede verde, Não procede vermelho, Manutenção azul */
+.opcao.resp-procede { border-color: var(--ok); color: var(--ok); }
+.opcao.resp-nao { border-color: var(--pendente); color: var(--pendente); }
+.opcao.resp-manutencao { border-color: var(--azul); color: var(--azul); }
+.opcao.resp-procede[aria-pressed='true'] { background: var(--ok); border-color: var(--ok); color: #fff; }
+.opcao.resp-nao[aria-pressed='true'] { background: var(--pendente); border-color: var(--pendente); color: #fff; }
+.opcao.resp-manutencao[aria-pressed='true'] { background: var(--azul); border-color: var(--azul); color: #fff; }
+.selo-resp { display: inline-flex; align-items: center; gap: 6px; }
 .check { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
 .check input { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--azul); flex: none; }
 

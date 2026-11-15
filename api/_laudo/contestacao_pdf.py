@@ -25,13 +25,14 @@ from reportlab import rl_config
 
 import laudo_pdf as L
 
+VERMELHO = L.colors.HexColor("#C92A2A")   # Não procede (Tiago 15/11/2026: verde / vermelho / azul)
 PAPEL = {"inquilino": "locatário", "locador": "locador", "imobiliaria": "imobiliária", "outro": "outra parte"}
 # resposta gravada -> (selo, cor, frase padrão quando a equipe não escreveu explicação)
 RESPOSTA = {
     "corrigido": ("PROCEDE", L.VERDE, "A contestação procede."),
     "revistoria": ("PROCEDE", L.VERDE, "A contestação procede: o item será conferido novamente no imóvel."),
-    "mantido": ("NÃO PROCEDE", L.LARANJA, "A contestação não procede: o laudo foi mantido como está."),
-    "manutencao": ("MANUTENÇÃO", L.AZUL, "O laudo foi mantido como está: o apontamento é de manutenção, de responsabilidade do locador."),
+    "mantido": ("NÃO PROCEDE", VERMELHO, "A contestação não procede: o laudo da vistoria já descreve o item corretamente."),
+    "manutencao": ("MANUTENÇÃO", L.AZUL, "O apontamento é de manutenção, de responsabilidade do locador."),
 }
 
 
@@ -66,12 +67,12 @@ def como_funciona(dias, tipo):
         "A equipe da Renova confere o texto do laudo, as fotos da vistoria e as fotos enviadas, e responde item a item."
         + (" Em cada item, este documento mostra o que constava na vistoria anterior, o que consta nesta vistoria e o "
            "que foi contestado." if rotulos(tipo)[0] else ""),
-        "<b>As respostas possíveis.</b> <b>Procede:</b> a contestação tem fundamento; o texto do item é corrigido no "
-        "laudo ou o item é conferido de novo no imóvel. <b>Não procede:</b> o laudo já descreve corretamente o estado "
-        "do item e fica como está. <b>Manutenção:</b> o laudo está correto e o que foi apontado é reparo ou manutenção "
-        "de responsabilidade do locador.",
-        "Quando o texto de um item é corrigido, vale o texto novo, que também passa a constar no laudo. Este documento "
-        "faz parte do laudo e deve ser guardado junto com ele.",
+        "<b>As respostas possíveis.</b> <b>Procede:</b> a contestação tem fundamento e fica registrada neste "
+        "documento; quando necessário, o item é conferido de novo no imóvel. <b>Não procede:</b> o laudo da vistoria já "
+        "descreve corretamente o estado do item. <b>Manutenção:</b> o que foi apontado é reparo ou manutenção de "
+        "responsabilidade do locador.",
+        "O laudo da vistoria não é alterado pela contestação: este documento registra o que foi contestado e a resposta "
+        "de cada item. Ele complementa o laudo e deve ser guardado junto com ele.",
     ]
 
 
