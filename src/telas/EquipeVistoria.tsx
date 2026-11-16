@@ -66,14 +66,14 @@ const indiceDe = (e: EstadoEquipe, email: string | null) => Math.max(0, e.membro
 export function EquipeDoAgendamento({ agendaId, vistEmail }: { agendaId: string; vistEmail: string }) {
   const aviso = useAviso();
   const membros = useCarregar(() => dados.membros(), []);
-  const atual = useCarregar(() => (DEMO ? Promise.resolve(null) : rpc<EstadoEquipe | null>('rv_equipe_painel', { p_agenda_id: agendaId })), [agendaId]);
+  const atual = useCarregar(() => (DEMO ? Promise.resolve(null) : rpc<EstadoEquipe | null>('rv_equipe_painel', { p_agenda_id: agendaId })), [agendaId, vistEmail]);   // trocar o vistoriador troca o líder (equipe_troca_lider.sql)
   const [ajudantes, setAjudantes] = useState<string[] | null>(null);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
 
   const eq = atual.dados && atual.dados.situacao === 'ativa' ? atual.dados : null;
   const lider = vistEmail.toLowerCase();
-  const lista = ajudantes ?? (eq ? eq.membros.map((m) => m.email).filter((m) => m !== lider) : []);
+  const lista = ajudantes ?? (eq ? eq.membros.map((m) => m.email).filter((m) => m !== lider && m !== eq.lider) : []);
   const nome = (email: string) => membros.dados?.find((m) => m.email.toLowerCase() === email)?.nome ?? email;
   const opcoes = (membros.dados ?? []).filter((m) => m.email.toLowerCase() !== lider && !lista.includes(m.email.toLowerCase()));
   const mudou = ajudantes !== null;
@@ -122,11 +122,16 @@ export function EquipeDoAgendamento({ agendaId, vistEmail }: { agendaId: string;
               </select>
             </label>
           )}
+          {eq && eq.lider && eq.lider !== lider && (
+            <div className="aviso aviso-erro pequeno" role="alert"><Icone nome="alerta" />
+              <span>No app, quem lidera esta equipe ainda é <b>{nome(eq.lider)}</b>: a vistoria já começou e a equipe não foi trocada, para não perder o que foi feito. Para passar a liderança a {nome(lider)}, clique em <b>Salvar equipe</b>.</span>
+            </div>
+          )}
           <p className="suave pequeno" style={{ margin: 0 }}>
             Cada um faz os ambientes que pegar no app e envia a sua parte; o sistema junta tudo numa vistoria só. Medidores, chaves e dados gerais ficam com o líder.
           </p>
           {erro && <div className="aviso aviso-erro" role="alert"><Icone nome="alerta" />{erro}</div>}
-          {(mudou || (eq && lista.length === 0)) && (
+          {(mudou || (eq && lista.length === 0) || (eq && eq.lider !== lider)) && (
             <div className="linha">
               <button type="button" className="btn btn-primario" disabled={salvando} onClick={() => salvar(lista)}>{salvando ? 'Salvando…' : lista.length ? 'Salvar equipe' : 'Desfazer equipe'}</button>
               {mudou && <button type="button" className="btn" onClick={() => setAjudantes(null)}>Cancelar</button>}
