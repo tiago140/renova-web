@@ -377,6 +377,46 @@ def _cortar(c, texto, largura, fonte, tam):
     return texto + "…"
 
 
+def cor_papel(rotulo):
+    """Cor do papel no cartão do laudo (Tiago, 16/11/2026): locador azul, locatário verde, fiador laranja; os demais
+    em cinza-escuro. Vale para o rótulo e para o marcador de cada nome."""
+    r = str(rotulo or "").lower()
+    if r.startswith("locador"):
+        return AZUL
+    if r.startswith("locat"):
+        return VERDE
+    if r.startswith("fiador"):
+        return LARANJA
+    return CINZA
+
+
+class NomesDoPapel:
+    """Nomes de um papel no cartão do laudo (locadores, locatários, fiadores): um por linha, cada um com uma barra na
+    cor do papel à esquerda — dois locadores não se confundem com um só. Tem wrap/drawOn como um Paragraph."""
+    RECUO, VAO, BARRA = 3.2 * mm, 1.5 * mm, 1.1 * mm
+
+    def __init__(self, texto, cor, estilo):
+        self.texto = str(texto or "")
+        self.cor = cor
+        nomes = [n.strip() for n in self.texto.split("\n") if n.strip()] or ["—"]
+        self.ps = [Paragraph(n, estilo) for n in nomes]
+
+    def wrap(self, larg, _alt):
+        self.hs = [p.wrap(larg - self.RECUO, 999)[1] for p in self.ps]
+        self.altura = sum(self.hs) + self.VAO * (len(self.hs) - 1)
+        return larg, self.altura
+
+    def drawOn(self, c, x, y):
+        topo = y + self.altura
+        c.saveState()
+        c.setFillColor(self.cor)
+        for p, h in zip(self.ps, self.hs):
+            c.roundRect(x, topo - h + 0.9 * mm, self.BARRA, h - 1.5 * mm, self.BARRA / 2, stroke=0, fill=1)
+            p.drawOn(c, x + self.RECUO, topo - h)
+            topo -= h + self.VAO
+        c.restoreState()
+
+
 def _rotulo(c, x, y, texto, cor=CINZA, tam=7):
     """Rótulo pequeno em caixa alta, levemente espaçado."""
     c.setFont(SANS_B, tam)
@@ -1139,10 +1179,10 @@ class CartaoDestaque(Flowable):
         # faixas de 3 colunas: (rótulo, parágrafo)
         self.linhas = []
         self.junta = set(d.get("linhas_juntas") or [])
-        n_partes = d.get("n_faixas_partes", 0)
+        n_partes = self.n_partes = d.get("n_faixas_partes", 0)
         self.lcs = []
         for k, linha in enumerate(d["linhas"]):
-            cel = [(r, Paragraph(v or "—", est)) for r, v, est in linha]
+            cel = [(r, v if isinstance(v, NomesDoPapel) else Paragraph(v or "—", est)) for r, v, est in linha]
             # duas partes na faixa (locadores e locatários): meia largura cada, em vez de 1/3 com a 3ª coluna vazia
             lc = {1: self.larg, 2: (self.larg - 4 * mm) / 2}.get(len(cel), self.lc) if k < n_partes else self.lc   # faixas das partes: 1 item = largura toda, 2 = metade
             self.lcs.append(lc)
@@ -1223,7 +1263,7 @@ class CartaoDestaque(Flowable):
             lc = self.lcs[k]
             for i, (r, p) in enumerate(cel):
                 x = x0 + i * (lc + 4 * mm)
-                _rotulo(c, x, y - 2.6 * mm, r)
+                _rotulo(c, x, y - 2.6 * mm, r, cor=cor_papel(r) if k < self.n_partes else CINZA)
                 _, h = p.wrap(lc, 999)
                 p.drawOn(c, x, y - self.ROT - h)
             y -= h_linha
@@ -1358,7 +1398,9 @@ def _destaques(laudo, n_amb, n_itens, n_midias, pers=None):
         if com_garantia:
             linhas.append([("Garantia", garantia, estilo_destaque)])
     # partes do contrato na 1ª faixa (Locador, Locatário, Fiador…), como no padrão antigo do Tiago (30/10/2026)
-    partes = [(r, v, estilo_destaque) for r, v in laudo.get("partes_cabecalho") or []]
+    # um nome por linha, com um marcador na cor do papel (dois locadores não se confundem com um só)
+    partes = [(r, NomesDoPapel(v, cor_papel(r), estilo_destaque), estilo_destaque)
+              for r, v in laudo.get("partes_cabecalho") or []]
     # 2 partes (locadores e locatários) na mesma faixa; 3 ou mais seguem em faixas de 3
     por_faixa = 2 if len(partes) == 2 else 3
     n_partes = len(range(0, len(partes), por_faixa))

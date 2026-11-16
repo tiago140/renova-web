@@ -776,7 +776,9 @@ def partes_cabecalho(partes):
     total = sum(len(v) for v in grupos.values())
     if total >= LIMITE_PARTES_CABECALHO:
         grupos["fiador"], grupos["outras"] = [], []
-    return [(rot[k][len(v) > 1], ", ".join(v)) for k, v in grupos.items() if v]
+    # Um nome por linha (Tiago, 16/11/2026): com vírgula, dois locadores pareciam um só. O PDF e a web põem cada
+    # nome na sua linha, com a cor do papel (laudo_pdf.COR_PAPEL / .lw-papel-*).
+    return [(rot[k][len(v) > 1], "\n".join(v)) for k, v in grupos.items() if v]
 
 
 def assinaturas_do_laudo(partes):
@@ -1270,7 +1272,7 @@ def para_web(conv):
 def _cab_web(dest):
     return {"rotulo_imovel": dest["rotulo_imovel"], "imovel": dest["imovel"], "codigo": dest["codigo"],
             "imobiliaria": PL.nome_imobiliaria((dest.get("imobiliaria") or {}).get("nome") or ""),
-            "linhas": [[[r, v or ""] for r, v, _ in linha] for linha in dest["linhas"]],
+            "linhas": [[[r, getattr(v, "texto", v) or ""] for r, v, _ in linha] for linha in dest["linhas"]],
             "prazo": dest["prazo"], "prazo_obs": dest["prazo_obs"], "numeros": [list(x) for x in dest["numeros"]],
             "faxinado": dest["faxinado"], "extras": [list(x) for x in dest["extras"]], "fora_local": dest["fora_local"]}
 

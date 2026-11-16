@@ -135,6 +135,14 @@
 .lw-g3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 16px; }
 .lw-val { font-weight: 500; font-size: 14.5px; color: var(--escuro); }
 .lw-val.grande { font-weight: 600; font-size: 16px; }
+/* partes do contrato: um nome por linha, com a cor do papel (Tiago 16/11/2026) */
+.lw-papel { --papel: #5b6068; }
+.lw-papel-locador { --papel: #255EC9; }
+.lw-papel-locatario { --papel: #2F9E44; }
+.lw-papel-fiador { --papel: #D9480F; }
+.lw-papel .lw-rot { color: var(--papel); font-weight: 700; }
+.lw-papel .lw-nome { border-left: 4px solid var(--papel); border-radius: 2px; padding-left: 9px; margin-top: 5px; line-height: 1.25; }
+@media print { .lw-papel .lw-nome { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 .lw-base { display: grid; grid-template-columns: 230px 1fr; gap: 14px; align-items: stretch; }
 .lw-prazo { background: #fff; color: var(--azul); border: 1.5px solid var(--azul); border-radius: 6px; padding: 9px 13px; }
 .lw-prazo .lw-rot { color: var(--azul); }

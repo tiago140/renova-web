@@ -222,7 +222,12 @@ function Cartao({ laudo, logo }: { laudo: LaudoWebDados; logo?: string | null })
         <div key={k}>
           <div className="lw-div" />
           <div className="lw-g3">
-            {linha.map(([r, v]) => <div key={r}><Rot>{r}</Rot><div className={`lw-val${r === 'Metragem' ? ' grande' : ''}`}>{v || '—'}</div></div>)}
+            {linha.map(([r, v]) => {
+              // partes do contrato: um nome por linha, com a cor do papel (locador azul, locatário verde, fiador laranja)
+              const papel = /^locador/i.test(r) ? 'locador' : /^locat/i.test(r) ? 'locatario' : /^fiador/i.test(r) ? 'fiador' : /^outras? parte/i.test(r) ? 'outra' : '';
+              if (papel) return <div key={r} className={`lw-papel lw-papel-${papel}`}><Rot>{r}</Rot>{String(v || '—').split('\n').filter(Boolean).map((n, i) => <div key={i} className="lw-val lw-nome">{n}</div>)}</div>;
+              return <div key={r}><Rot>{r}</Rot><div className={`lw-val${r === 'Metragem' ? ' grande' : ''}`}>{v || '—'}</div></div>;
+            })}
           </div>
         </div>
       ))}
