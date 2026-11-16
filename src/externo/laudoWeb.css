@@ -336,6 +336,9 @@ body.lw-sem-assinaturas .lw-assinaturas { display: none; }
 .lw-ass-grade { display: grid; grid-template-columns: 1fr 1fr; gap: 0 44px; }
 .lw-ass-grupo { break-inside: avoid; margin-bottom: 18px; }
 .lw-ass-bloco { padding-top: 80px; min-width: 0; break-inside: avoid; }
+.lw-ass-bloco { position: relative; }
+.lw-ass-desenho { position: absolute; left: 0; top: 12px; height: 66px; width: auto; max-width: 78%; pointer-events: none; }
+.lw-ass-desenho polyline { fill: none; stroke: #14233F; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .lw-ass-linha { border-top: 1px solid var(--escuro); margin-bottom: 5px; }
 .lw-ass-nome { font-weight: 900; color: var(--escuro); }
 .lw-ass-papel { font-size: 12.5px; color: var(--cinza); }

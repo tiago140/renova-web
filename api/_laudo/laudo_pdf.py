@@ -2065,6 +2065,30 @@ def _check(c, x, y, tam, cor):
     c.restoreState()
 
 
+def _desenhar_assinatura(c, tracos, x, y, larg, alt):
+    """Assinatura desenhada (traços com x, y entre 0 e 1, y para baixo, caixa 3:1) acima da linha de assinar."""
+    if not tracos:
+        return
+    w = min(larg, alt * 3.0)
+    h = w / 3.0
+    c.saveState()
+    c.setStrokeColor(colors.HexColor("#14233F"))
+    c.setLineWidth(0.9)
+    c.setLineCap(1)
+    c.setLineJoin(1)
+    for tr in tracos:
+        if not tr:
+            continue
+        p = c.beginPath()
+        p.moveTo(x + tr[0][0] * w, y + (1 - tr[0][1]) * h)
+        if len(tr) == 1:
+            p.lineTo(x + tr[0][0] * w + 0.3, y + (1 - tr[0][1]) * h)
+        for px, py in tr[1:]:
+            p.lineTo(x + px * w, y + (1 - py) * h)
+        c.drawPath(p, stroke=1, fill=0)
+    c.restoreState()
+
+
 class LinhaAssinaturas(Flowable):
     """Até dois blocos de assinatura lado a lado, sem moldura: espaço para assinar, linha, nome em negrito (nome longo
     quebra em até 2 linhas, sem "…"), o PAPEL em destaque (LOCADOR, LOCATÁRIO, FIADOR… em caixa alta, negrito, na cor
@@ -2111,6 +2135,7 @@ class LinhaAssinaturas(Flowable):
             c.setStrokeColor(ESCURO)
             c.setLineWidth(0.7)
             c.line(x, y_linha, x + larg, y_linha)
+            _desenhar_assinatura(c, b.get("tracos"), x, y_linha + 0.6 * mm, min(larg * 0.72, 54 * mm), self.ESPACO_ASSINAR - 2.2 * mm)
             y = y_linha - 4.6 * mm
             for ln in self.nomes[i]:
                 c.setFillColor(ESCURO)

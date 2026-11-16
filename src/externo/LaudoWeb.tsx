@@ -771,6 +771,11 @@ function PapelAssinatura({ linha }: { linha?: string | null }) {
 function Assinaturas({ a }: { a: AssinaturasWeb }) {
   const bloco = (b: BlocoAssinaturaWeb, k: number) => (
     <div key={k} className="lw-ass-bloco">
+      {b.tracos && b.tracos.length > 0 && (
+        <svg className="lw-ass-desenho" viewBox="0 0 300 100" aria-label={`Assinatura de ${b.nome}`} role="img">
+          {b.tracos.map((t, i) => <polyline key={i} points={t.map(([x, y]) => `${(x * 300).toFixed(1)},${(y * 100).toFixed(1)}`).join(' ')} />)}
+        </svg>
+      )}
       <div className="lw-ass-linha" />
       {b.nome && <div className="lw-ass-nome">{b.nome}</div>}
       <PapelAssinatura linha={b.linha} />

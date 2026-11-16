@@ -210,7 +210,7 @@ def hash_de(d):
     if isinstance(chaves, dict):   # chaves corrigidas no painel: mudou, o PDF é gerado de novo
         extra["chaves"] = [chaves.get("com"), chaves.get("quantidade"), chaves.get("local"), chaves.get("motivo")]
     # assinaturas automáticas (Renova e vistoriadores): mudou a opção ou quem concluiu, o PDF é gerado de novo
-    extra["ass_renova"] = [(d.get("revisao") or {}).get("assinaturas"), d.get("vistoriadores")]
+    extra["ass_renova"] = [(d.get("revisao") or {}).get("assinaturas"), d.get("vistoriadores"), d.get("assinatura_renova")]
     partes = conversor.hash_partes(d.get("partes"))
     if partes:   # partes do contrato (folha ASSINATURAS): mudou alguém, o PDF é gerado de novo
         extra["partes"] = partes
@@ -224,6 +224,7 @@ def converter(d):
                                fotos_servidor=d["fotos"], entrada=d["entrada"], links=d["links"], nomes=d["nomes"],
                                personalizacao=d.get("personalizacao"), agendamento=d.get("agendamento"),
                                partes=d.get("partes"), vistoriadores=d.get("vistoriadores"),
+                               assinatura_renova=d.get("assinatura_renova"),
                                exigir_liberada=not d.get("master"))
 
 

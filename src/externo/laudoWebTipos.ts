@@ -153,6 +153,8 @@ export interface BlocoAssinaturaWeb {
   nome: string; // '' = linha em branco (sem partes informadas)
   linha: string; // "Locador · CPF ***.456.789-**"
   assinado: string; // "dd/mm/aaaa hh:mm" de quem já assinou pelo link, ou ''
+  /** Assinatura desenhada (vistoriador, Renova): traços com x e y entre 0 e 1, y para baixo, caixa 3:1. */
+  tracos?: number[][][] | null;
 }
 export interface EmpresaAssinaturaWeb {
   tipo: 'empresa';
