@@ -7,6 +7,7 @@ import { Carregando, Erro, FalhaAtualizar, useAviso, useCarregar } from '../ui/c
 import { mensagemErro, semAcento } from '../util';
 import type { AtribuicaoCfg, EquipeRegioes, ModoAtribuicao } from '../dados/tipos';
 import AjustesApiNova from './AjustesApiNova';
+import AjustesAssinaturas from './AjustesAssinaturas';
 import AjustesCustoIa from './AjustesCustoIa';
 import AjustesLicoesNova from './AjustesLicoesNova';
 import { RelatorioDatasLaudo } from './DataLaudo';
@@ -92,6 +93,7 @@ export default function Ajustes() {
       )}
       <div style={{ height: 16 }} />
       {/* âncora do menu "Relatórios › Custo da IA" (/ajustes?secao=custo-ia) */}
+      <div id="assinaturas" style={{ scrollMarginTop: 12 }}><AjustesAssinaturas /></div>
       <div id="custo-ia" style={{ scrollMarginTop: 12 }}><AjustesCustoIa /></div>
       <div style={{ height: 16 }} />
       <div id="licoes-nova" style={{ scrollMarginTop: 12 }}><AjustesLicoesNova /></div>
