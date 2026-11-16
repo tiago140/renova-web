@@ -1,5 +1,5 @@
 // Revisão da vistoria (gestor) e leitura da vistoria liberada (imobiliária).
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useConta } from '../conta';
 import { dados } from '../dados';
@@ -17,6 +17,7 @@ import { Carregando, Erro, FalhaAtualizar, Modal, Visualizador, useAviso, useCar
 import { corTipo, dataBr, dataHoraBr, liberadaOuDepois, mensagemErro, rotuloTipo } from '../util';
 import { useRevisaoIa, type ProgressoIa } from './revisaoIa';
 import { PainelContestacoes, PainelLinks } from './RevisaoLinks';
+import { ReordenarAmbientes } from '../ui/ReordenarAmbientes';
 import { EquipeDaVistoria } from './EquipeVistoria';
 import { BuscaCtx, PainelBusca, TextoDestacado, type AbaBusca } from './LocalizarSubstituir';
 import { BotaoDataLaudo } from './DataLaudo';
@@ -265,7 +266,8 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
       ) : (
         <BuscaCtx.Provider value={painelBusca ? reBusca : null}>
         <div className="revisao">
-          <Indice ambientes={laudo.ambientes} achados={rc.achados} />
+          <Indice ambientes={laudo.ambientes} achados={rc.achados}
+            reordenar={conta.gestor ? <ReordenarAmbientes vistoriaId={id} ambientes={laudo.ambientes} liberada={['liberada', 'em_contestacao', 'encerrada'].includes(rc.revisao.situacao)} aoMudar={r.recarregar} /> : undefined} />
           <div className="pilha" style={{ gap: 14, minWidth: 0 }}>
             {conta.gestor && <EquipeDaVistoria vistoriaId={id} aoJuntar={r.recarregar} />}
             {conta.gestor && <CartaoIa rc={rc} progresso={ia.progresso} pendentes={pendentes} aoRodar={() => ia.rodar(pendentes)} aoPausar={ia.pausar}
@@ -482,12 +484,12 @@ function MidiasMaster({ i, vistoriaId, urls, ocupado, acao }: { i: ItemLaudo; vi
 
 // ---------- índice e IA ----------
 
-function Indice({ ambientes, achados }: { ambientes: AmbienteLaudo[]; achados: AchadoIa[] }) {
+function Indice({ ambientes, achados, reordenar }: { ambientes: AmbienteLaudo[]; achados: AchadoIa[]; reordenar?: ReactNode }) {
   const abertos = (a: AmbienteLaudo) => achados.filter((x) => x.situacao === 'aberto' && (x.ambiente_id === a.id || a.itens.some((i) => i.id === x.item_id))).length;
   const abertosMed = achados.filter((x) => x.situacao === 'aberto' && ehDeMedidor(x)).length;
   return (
     <nav className="card indice" aria-label="Ambientes">
-      <div className="rotulo-sec" style={{ margin: '4px 10px 8px' }}>Ambientes</div>
+      <div className="linha-entre" style={{ margin: '4px 6px 8px 10px' }}><div className="rotulo-sec">Ambientes</div>{reordenar}</div>
       {ambientes.map((a) => {
         const n = abertos(a);
         return (
