@@ -84,7 +84,8 @@ export function erroPartes(partes: Parte[], garantia?: Garantia | string | null)
     const e = erroDocumento(p.documento, quem);
     if (e) return e;
     for (const s of p.tipo === 'pj' ? p.socios ?? [] : []) {
-      if (!s.nome.trim() && (soDigitos(s.documento) || s.cargo?.trim())) return `${quem}: informe o nome de cada sócio / representante.`;
+      // Sócio é opcional (S.A. não tem sócio): linha sem nome é ignorada; só exige o nome se o CPF foi preenchido.
+      if (!s.nome.trim() && soDigitos(s.documento)) return `${quem}: informe o nome do sócio / representante do CPF preenchido (ou apague o CPF).`;
       const es = erroDocumento(s.documento, s.nome.trim() || quem);
       if (es) return es;
     }
@@ -145,7 +146,7 @@ function CampoDocumento({ valor, aoMudar, rotulo, completo, aoCompleto }: { valo
 function EditorSocio({ s, aoMudar, aoRemover, n }: { s: SocioParte; aoMudar: (s: SocioParte) => void; aoRemover: () => void; n: number }) {
   return (
     <div className="ped-socio">
-      <label className="campo ped-nome"><span>Sócio / representante {n}</span><input value={s.nome} onChange={(e) => aoMudar({ ...s, nome: e.target.value })} placeholder="Nome completo" /></label>
+      <label className="campo ped-nome"><span>Sócio / representante {n} (opcional)</span><input value={s.nome} onChange={(e) => aoMudar({ ...s, nome: e.target.value })} placeholder="Nome completo" /></label>
       <CampoDocumento rotulo="CPF" valor={s.documento} aoMudar={(documento) => aoMudar({ ...s, documento })} completo={s.cpf_completo} aoCompleto={(cpf_completo) => aoMudar({ ...s, cpf_completo })} />
       <label className="campo ped-cargo"><span>Cargo</span><input value={s.cargo ?? ''} onChange={(e) => aoMudar({ ...s, cargo: e.target.value })} placeholder="Sócio" /></label>
       <button type="button" className="btn btn-fantasma btn-p ped-x" onClick={aoRemover} aria-label={`Tirar ${s.nome || 'sócio'}`} title="Tirar"><Icone nome="fechar" tam={16} /></button>
@@ -178,7 +179,7 @@ function EditorParte({ p, outras, aoMudar, aoRemover, contato, garantia }: { p: 
           <span>Pessoa</span>
           <div className="ped-seg" role="group" aria-label="Pessoa física ou empresa">
             <button type="button" aria-pressed={!pj} onClick={() => aoMudar({ ...p, tipo: 'pf' })}>Física</button>
-            <button type="button" aria-pressed={pj} onClick={() => aoMudar({ ...p, tipo: 'pj', socios: socios.length ? socios : [{ nome: '', cargo: 'Sócio' }] })}>Empresa</button>
+            <button type="button" aria-pressed={pj} onClick={() => aoMudar({ ...p, tipo: 'pj', socios: socios.length ? socios : [{ nome: '' }] })}>Empresa</button>
           </div>
         </div>
         <label className="campo ped-nome"><span>{pj ? 'Razão social' : 'Nome completo'}</span><input value={p.nome} onChange={(e) => aoMudar({ ...p, nome: e.target.value })} /></label>
@@ -209,7 +210,7 @@ function EditorParte({ p, outras, aoMudar, aoRemover, contato, garantia }: { p: 
         <div className="ped-socios">
           {socios.map((s, i) => <EditorSocio key={i} n={i + 1} s={s} aoMudar={(x) => mudarSocio(i, x)} aoRemover={() => mudarSocio(i, null)} />)}
           {socios.length < MAX_SOCIOS && (
-            <button type="button" className="btn btn-fantasma btn-p ped-mais" onClick={() => aoMudar({ ...p, socios: [...socios, { nome: '', cargo: 'Sócio' }] })}><Icone nome="mais_" tam={14} />Sócio / representante</button>
+            <button type="button" className="btn btn-fantasma btn-p ped-mais" onClick={() => aoMudar({ ...p, socios: [...socios, { nome: '' }] })}><Icone nome="mais_" tam={14} />Sócio / representante</button>
           )}
         </div>
       )}
