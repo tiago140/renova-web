@@ -138,3 +138,23 @@ export function baixar(url: string) {
   a.click();
   a.remove();
 }
+
+// Assinaturas automáticas da Renova e do(s) vistoriador(es) no laudo (assinaturas_renova.sql) — só a equipe Renova.
+export type AssinaturasAuto = { renova: boolean; vistoriador: boolean };
+const ASS_PADRAO: AssinaturasAuto = { renova: true, vistoriador: true };
+
+export async function assinaturasDoLaudo(vistoriaId: string): Promise<AssinaturasAuto | null> {
+  if (DEMO) return ASS_PADRAO;
+  const { sb } = await import('../dados/supabase');
+  const { data, error } = await sb().rpc('rv_assinaturas_do_laudo', { p_vistoria: vistoriaId });
+  if (error || !data) return null;   // não é gestor, ou a função ainda não existe: as opções não aparecem
+  return { renova: data.renova !== false, vistoriador: data.vistoriador !== false };
+}
+
+export async function alterarAssinaturasDoLaudo(vistoriaId: string, novo: AssinaturasAuto): Promise<AssinaturasAuto> {
+  if (DEMO) return novo;
+  const { sb } = await import('../dados/supabase');
+  const { data, error } = await sb().rpc('rv_alterar_assinaturas', { p_vistoria: vistoriaId, p_renova: novo.renova, p_vistoriador: novo.vistoriador });
+  if (error) throw new Error(error.message);
+  return { renova: data?.renova !== false, vistoriador: data?.vistoriador !== false };
+}

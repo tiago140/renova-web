@@ -133,7 +133,7 @@
 .lw-codigo { font-family: var(--mono); font-weight: 700; font-size: 17px; color: var(--escuro); }
 .lw-div { border-top: 1px solid var(--linha); margin: 10px 0; }
 .lw-g3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 16px; }
-.lw-val { font-weight: 500; font-size: 14.5px; color: var(--escuro); }
+.lw-val { font-weight: 500; font-size: 14.5px; color: var(--escuro); white-space: pre-line; }
 .lw-val.grande { font-weight: 600; font-size: 16px; }
 /* partes do contrato: um nome por linha, com a cor do papel (Tiago 16/11/2026) */
 .lw-papel { --papel: #5b6068; }

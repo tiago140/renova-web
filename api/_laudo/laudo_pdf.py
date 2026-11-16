@@ -1377,6 +1377,9 @@ def _destaques(laudo, n_amb, n_itens, n_midias, pers=None):
     metragem = tirar("metragem", "metragem", "área")
     data_hora = tirar("data_hora", "data e hora", "data da vistoria")
     vistoriador = tirar("vistoriador", "vistoriador")
+    # vistoria em equipe: um vistoriador por linha (o líder primeiro); o rótulo vai para o plural
+    rot_vist = "Vistoriadores" if "\n" in str(vistoriador or "") else "Vistoriador(a)"
+    vistoriador = "<br/>".join(x for x in str(vistoriador or "").split("\n") if x.strip())
     solicitante = tirar("solicitante", "solicitante")
     data_laudo = tirar("data_laudo", "data do laudo")
     impresso = laudo.get("impresso_em") or datetime.now().strftime("%d/%m/%Y %H:%M")
@@ -1389,11 +1392,11 @@ def _destaques(laudo, n_amb, n_itens, n_midias, pers=None):
         resto = ([("Data do laudo", data_laudo, estilo_destaque)]
                  + ([("Garantia", garantia, estilo_destaque)] if com_garantia else []))
         linhas = [[("Data e hora da vistoria", data_hora, estilo_destaque),
-                   ("Vistoriador(a)", vistoriador, estilo_destaque), ("Metragem", metragem, estilo_metragem)]]
+                   (rot_vist, vistoriador, estilo_destaque), ("Metragem", metragem, estilo_metragem)]]
         linhas += [resto[i:i + 3] for i in range(0, len(resto), 3)]
     else:
         linhas = [[("Data e hora da vistoria", data_hora, estilo_destaque),
-                   ("Vistoriador(a)", vistoriador, estilo_destaque), ("Solicitante", solicitante, estilo_destaque)],
+                   (rot_vist, vistoriador, estilo_destaque), ("Solicitante", solicitante, estilo_destaque)],
                   [("Data do laudo", data_laudo, estilo_destaque), ("Metragem", metragem, estilo_metragem)]]
         if com_garantia:
             linhas.append([("Garantia", garantia, estilo_destaque)])

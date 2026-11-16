@@ -63,7 +63,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 27   # 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
+VERSAO_CONVERSOR = 28   # 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
 #                         numa página; 14: textos do corpo 7% maiores, "Cuide" com fundo branco
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
@@ -613,7 +613,7 @@ def _medidor_basico(m, rotulo):
 
 def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_rv=None, *, fotos_servidor=None,
               entrada=None, links=None, nomes=None, agora=None, exigir_liberada=True, personalizacao=None,
-              agendamento=None, partes=None):
+              agendamento=None, partes=None, vistoriadores=None):
     """Snapshot + correções + revisão -> {"gerador", "tipo", "laudo"} (ver docstring do módulo)."""
     rev = revisao or {}
     if exigir_liberada and (rev.get("situacao") or "") not in LIBERADAS:
@@ -680,6 +680,12 @@ def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_r
         conv = {"gerador": "laudo", "tipo": tipo, "laudo": _converter_laudo(base, e)}
     lau = conv["laudo"]
     ass = assinaturas_do_laudo(partes)
+    # Renova e vistoriador(es) também assinam (Tiago, 16/11/2026), de forma automática: o vistoriador ao concluir a
+    # vistoria no app, a Renova ao liberar o laudo. Por laudo, a equipe pode desligar (rv_revisoes.assinaturas).
+    quem = vistoriadores_do_laudo(vistoriadores, lau.get("vistoriador"), v.get("fim"))
+    if len(quem) > 1:
+        lau["vistoriador"] = "\n".join(q["nome"] + (" (líder)" if q.get("lider") else "") for q in quem)
+    ass["grupos"] = ass["grupos"] + assinaturas_renova(quem, rev, nomes)
     tipo_txt = "Laudo de REVISTORIA" if tipo == "revistoria" else f"Laudo de vistoria de {rotulo.upper()}"
     ass["subtitulo"] = " · ".join(x for x in [tipo_txt, lau["codigo"], lau["imovel"], lau["data_laudo"]] if x)
     ass["fotos"] = _n_fotos_proprias(lau)
@@ -817,6 +823,32 @@ def assinaturas_do_laudo(partes):
         grupos = [{"titulo": "LOCADOR", "itens": [_pessoa("", "Locador")]},
                   {"titulo": "LOCATÁRIO", "itens": [_pessoa("", "Locatário")]}]
     return {"grupos": grupos, "vazio": not lista}
+
+
+def vistoriadores_do_laudo(vistoriadores, nome_unico="", fim=None):
+    """[{nome, lider, concluiu_em}] de quem fez a vistoria: a lista do servidor (equipe) ou, sem ela, o vistoriador
+    único com o fim da vistoria."""
+    lista = [{"nome": _txt(q.get("nome")), "lider": bool(q.get("lider")), "concluiu_em": q.get("concluiu_em")}
+             for q in (vistoriadores or []) if isinstance(q, dict) and _txt(q.get("nome"))]
+    if not lista and _txt(nome_unico):
+        lista = [{"nome": _txt(nome_unico).split("\n")[0], "lider": False, "concluiu_em": fim}]
+    return lista
+
+
+def assinaturas_renova(quem, revisao, nomes=None):
+    """Grupos VISTORIADOR(ES) e RENOVA VISTORIAS da folha de assinaturas. O vistoriador assina quando conclui a
+    vistoria no app; a Renova, quando o laudo é liberado. rv_revisoes.assinaturas desliga um ou outro por laudo."""
+    rev = revisao or {}
+    op = rev.get("assinaturas") if isinstance(rev.get("assinaturas"), dict) else {}
+    # um grupo só, RENOVA VISTORIAS: a empresa primeiro, depois quem vistoriou (não abre uma página só para a empresa)
+    itens = []
+    if op.get("renova") is not False:
+        # sem o nome de quem revisou: o PDF não mostra o revisor
+        itens.append(_pessoa("Renova Vistorias", "Empresa responsável pelo laudo", rev.get("liberada_em")))
+    if op.get("vistoriador") is not False:
+        itens += [_pessoa(q["nome"], "Vistoriador(a)" + (" · líder da equipe" if q.get("lider") else ""),
+                          q.get("concluiu_em")) for q in quem]
+    return [{"titulo": "RENOVA VISTORIAS", "itens": itens}] if itens else []
 
 
 def hash_partes(partes):
@@ -1274,7 +1306,7 @@ def para_web(conv):
 def _cab_web(dest):
     return {"rotulo_imovel": dest["rotulo_imovel"], "imovel": dest["imovel"], "codigo": dest["codigo"],
             "imobiliaria": PL.nome_imobiliaria((dest.get("imobiliaria") or {}).get("nome") or ""),
-            "linhas": [[[r, getattr(v, "texto", v) or ""] for r, v, _ in linha] for linha in dest["linhas"]],
+            "linhas": [[[r, str(getattr(v, "texto", v) or "").replace("<br/>", "\n")] for r, v, _ in linha] for linha in dest["linhas"]],
             "prazo": dest["prazo"], "prazo_obs": dest["prazo_obs"], "numeros": [list(x) for x in dest["numeros"]],
             "faxinado": dest["faxinado"], "extras": [list(x) for x in dest["extras"]], "fora_local": dest["fora_local"]}
 

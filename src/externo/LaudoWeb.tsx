@@ -14,7 +14,7 @@ import { Carregando, Visualizador, useAviso, type FotoVer } from '../ui/comum';
 import { mensagemErro } from '../util';
 import CabecalhoRenova from './CabecalhoRenova';   // o mesmo cabeçalho do PDF (logo, menu, tipo e código da vistoria)
 import './laudoWeb.css';
-import { baixar, carregarLaudoWeb, pdfDoLaudo, type Alvo, type VariantePdf } from './laudoWebApi';
+import { alterarAssinaturasDoLaudo, assinaturasDoLaudo, baixar, carregarLaudoWeb, pdfDoLaudo, type Alvo, type VariantePdf } from './laudoWebApi';
 import type { PdfLaudo } from './laudoWebTipos';
 import { ehItemSaida, type AmbienteWeb, type AssinaturasWeb, type BlocoAssinaturaWeb, type FotoWeb, type ItemLaudoWeb, type ItemSaidaWeb, type LaudoWebDados, type MarcaWeb, type Par, type SeloWeb } from './laudoWebTipos';
 
@@ -847,6 +847,29 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
   const [faltaram, setFaltaram] = useState(0);
   const [variante, setVariante] = useState<VariantePdf>('completo');
   const [comAss, setComAss] = useState(true);
+  // Assinaturas automáticas da Renova e do(s) vistoriador(es) (Tiago 16/11/2026): ligadas por padrão; a equipe
+  // Renova desliga por laudo. Só no painel (no link público o laudo sai como foi configurado).
+  const [assAuto, setAssAuto] = useState<{ renova: boolean; vistoriador: boolean } | null>(null);
+  const [salvandoAss, setSalvandoAss] = useState(false);
+  const vistoriaDoAlvo = alvo.vistoriaId;
+  useEffect(() => {
+    if (!vistoriaDoAlvo) return;
+    let vivo = true;
+    assinaturasDoLaudo(vistoriaDoAlvo).then((r) => { if (vivo) setAssAuto(r); }).catch(() => {});
+    return () => { vivo = false; };
+  }, [vistoriaDoAlvo]);
+  async function mudarAssAuto(novo: { renova: boolean; vistoriador: boolean }) {
+    if (!vistoriaDoAlvo) return;
+    setSalvandoAss(true);
+    try {
+      setAssAuto(await alterarAssinaturasDoLaudo(vistoriaDoAlvo, novo));
+      await aposMudar?.();
+    } catch (e) {
+      aviso(e instanceof Error ? e.message : 'Não foi possível mudar as assinaturas.', true);
+    } finally {
+      setSalvandoAss(false);
+    }
+  }
   // sem assinaturas: a folha ASSINATURAS some da tela (e da impressão) e do PDF
   useEffect(() => {
     document.body.classList.toggle('lw-sem-assinaturas', !comAss);
@@ -914,6 +937,18 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
         <input type="checkbox" checked={comAss} onChange={(e) => setComAss(e.target.checked)} disabled={gerando} />
         Com assinaturas
       </label>
+      {comAss && assAuto && (
+        <>
+          <label className="linha" style={{ gap: 6, whiteSpace: 'nowrap', cursor: 'pointer' }} title="A Renova assina o laudo sozinha, na liberação">
+            <input type="checkbox" checked={assAuto.renova} onChange={(e) => mudarAssAuto({ ...assAuto, renova: e.target.checked })} disabled={gerando || salvandoAss} />
+            Assinatura da Renova
+          </label>
+          <label className="linha" style={{ gap: 6, whiteSpace: 'nowrap', cursor: 'pointer' }} title="Cada vistoriador assina sozinho, ao concluir a vistoria no app">
+            <input type="checkbox" checked={assAuto.vistoriador} onChange={(e) => mudarAssAuto({ ...assAuto, vistoriador: e.target.checked })} disabled={gerando || salvandoAss} />
+            Assinatura do vistoriador
+          </label>
+        </>
+      )}
       {temReparos && (
         <label className="linha" style={{ gap: 6, whiteSpace: 'nowrap', cursor: 'pointer' }}>
           <input type="checkbox" checked={comRep} onChange={(e) => setComRep(e.target.checked)} disabled={gerando} />
