@@ -233,21 +233,18 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
               <Icone nome="lapis" />
               <span>
                 <b>Aqui o laudo inteiro é um texto só, sem fotos, como no Word.</b> Clique no texto de qualquer item para corrigir ali mesmo
-                (Ctrl+Enter ou sair do campo salva). Use <b>Localizar</b> (Ctrl+F) para trocar uma palavra em tudo e <b>Português</b> para os erros.
-                O que a IA mexeu aparece embaixo de cada item, com <b>Aceitar</b>, <b>Desfazer</b> e <b>Ajustar</b> em cada troca.
+                (Ctrl+Enter ou sair do campo salva). Use <b>Localizar</b> (Ctrl+F) para trocar uma palavra em tudo e <b>Português</b> para os erros.{' '}
+                <b>Corrigir com IA</b> revisa tudo e já aplica a escrita no padrão; só aparece embaixo do item o que precisa da sua decisão.
               </span>
             </div>
             <details className="doc-ia-resumo">
               <summary className="linha" style={{ cursor: 'pointer', gap: 8 }}>
                 <Icone nome="ia" tam={16} />
-                <b>Revisão da IA</b>
-                <span className="suave pequeno">
-                  {(() => { const n = rc.achados.filter((a) => a.situacao === 'aberto').length; return `${n} ${n === 1 ? 'achado aberto' : 'achados abertos'}`; })()} ·{' '}
-                  {(() => { const n = rc.correcoes.filter((c) => c.origem === 'ia' && c.situacao === 'aplicada').length; return `${n} ${n === 1 ? 'texto' : 'textos'} para conferir`; })()} — clique para ver o resumo e rodar de novo
-                </span>
+                <b>Correção com IA</b>
+                <span className="suave pequeno">{resumoIa(rc)} — clique para ver</span>
               </summary>
               <div style={{ marginTop: 10 }}>
-                <CartaoIa rc={rc} progresso={ia.progresso} pendentes={pendentes} aoRodar={() => ia.rodar(pendentes)} aoPausar={ia.pausar}
+                <CartaoIa semBotao rc={rc} progresso={ia.progresso} pendentes={pendentes} aoRodar={() => ia.rodar(pendentes)} aoPausar={ia.pausar}
                   aoRevisarDeNovo={() => ia.rodar(itensDoLaudo(rc.laudo).map((i) => i.id), true)} recarregar={r.recarregar} />
               </div>
             </details>
@@ -256,9 +253,13 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
               rodapeItem={(i) => <IaNoTexto rc={rc} i={i} recarregar={r.recarregar}
                 verNaRevisao={() => { trocarAba('revisao'); setTimeout(() => irPara(i.id), 350); }} ia={ia} urls={urls} abrir={(fotos, k) => setVer({ fotos, i: k })} />}
               acoesBarra={rc.revisao.situacao === 'em_revisao' ? (
-                <button className="btn" disabled={ia.progresso.rodando || !pendentes.length} onClick={() => ia.rodar(pendentes)}
-                  title={pendentes.length ? 'A IA revisa e corrige os itens que ainda não passaram por ela' : 'Todos os itens já passaram pela IA (para refazer um, use "IA corrige este item")'}>
-                  <Icone nome="ia" />{ia.progresso.rodando ? `IA revisando… ${ia.progresso.feitos}/${ia.progresso.total}` : pendentes.length ? `IA corrige o que falta (${pendentes.length})` : 'IA: tudo revisado'}
+                <button className="btn btn-marinho" disabled={ia.progresso.rodando}
+                  title={pendentes.length ? 'A IA revisa os itens que faltam e já aplica a escrita no padrão' : 'A IA passa de novo em todos os itens e corrige os textos no padrão'}
+                  onClick={() => {
+                    if (pendentes.length) return ia.rodar(pendentes);
+                    if (confirm('A IA já passou por todos os itens. Corrigir tudo de novo, no padrão?')) ia.rodar(itensDoLaudo(rc.laudo).map((x) => x.id), true);
+                  }}>
+                  <Icone nome="ia" />{ia.progresso.rodando ? `IA corrigindo… ${ia.progresso.feitos}/${ia.progresso.total}` : pendentes.length ? 'Corrigir com IA' : 'Corrigir de novo com IA'}
                 </button>
               ) : undefined} />
           </div>
@@ -513,7 +514,7 @@ function Indice({ ambientes, achados, reordenar }: { ambientes: AmbienteLaudo[];
 
 /** Aba Texto corrido: o que a IA fez no item, compacto — correção (Aceitar/Desfazer/o que mudou), sugestões e apontamentos
  *  abertos (com "Ver na Revisão", onde estão as fotos e as decisões completas). */
-function IaNoTexto({ rc, i, recarregar, verNaRevisao, ia, urls, abrir }: { rc: RevisaoCompleta; i: ItemLaudo; recarregar: () => void; verNaRevisao: () => void; ia: ReturnType<typeof useRevisaoIa>; urls: Urls; abrir: (f: FotoVer[], i: number) => void }) {
+function IaNoTexto({ rc, i, recarregar, verNaRevisao, urls, abrir }: { rc: RevisaoCompleta; i: ItemLaudo; recarregar: () => void; verNaRevisao: () => void; ia: ReturnType<typeof useRevisaoIa>; urls: Urls; abrir: (f: FotoVer[], i: number) => void }) {
   const aviso = useAviso();
   const [comFotos, setComFotos] = useState(false);
   const [verDif, setVerDif] = useState(false);
@@ -521,7 +522,8 @@ function IaNoTexto({ rc, i, recarregar, verNaRevisao, ia, urls, abrir }: { rc: R
   const corrIa = i.correcaoIa;
   const abertos = rc.achados.filter((x) => x.item_id === i.id && x.situacao === 'aberto');
   const refs = rc.refazer.filter((x) => x.item_id === i.id && x.situacao === 'pendente');
-  const semIa = !corrIa && !abertos.length && !i.sugestoes.length && !refs.length;
+  // Só o que pede decisão aparece (Tiago, 17/11/2026): aviso de escrita/estilo não ocupa a tela.
+  const altos = abertos.filter((x) => x.gravidade === 'alta');
   async function acao(f: () => Promise<void>, ok: string) {
     setOcupado(true);
     try {
@@ -535,7 +537,6 @@ function IaNoTexto({ rc, i, recarregar, verNaRevisao, ia, urls, abrir }: { rc: R
     }
   }
   const conferir = corrIa?.situacao === 'aplicada' && corrIa.tipo === 'fato';
-  const travada = rc.revisao.situacao !== 'em_revisao';
   return (
     <div className="doc-ia">
       {/* ver as fotos do item (outra página) e pedir à IA para corrigir só este item */}
@@ -544,14 +545,14 @@ function IaNoTexto({ rc, i, recarregar, verNaRevisao, ia, urls, abrir }: { rc: R
           title="Mostra as fotos deste item aqui mesmo, embaixo do texto (clique numa foto para ampliar)">
           <Icone nome="foto" tam={14} />{comFotos ? 'Esconder fotos' : `Ver fotos${i.fotos.length ? ` (${i.fotos.length})` : ''}`}
         </button>
-        {!travada && (
-          <button className="btn btn-fantasma btn-p" disabled={ia.progresso.rodando}
-            title="A IA revisa só este item de novo (olha as fotos, corrige o texto e aponta o que faltar)"
-            onClick={() => ia.rodar([i.id], true)}>
-            <Icone nome="ia" tam={14} />IA corrige este item
+{corrIa && !conferir && (
+          <button className="btn btn-fantasma btn-p" aria-expanded={verDif} onClick={() => setVerDif(!verDif)} title="Mostra o que a IA trocou neste texto; dá para desfazer">
+            <Icone nome="ia" tam={14} />{verDif ? 'Esconder o que a IA mudou' : 'O que a IA mudou'}
           </button>
         )}
-        {semIa && <span className="suave mini">Sem pendência da IA.</span>}
+        {corrIa && !conferir && verDif && (
+          <button className="btn btn-p" disabled={ocupado} onClick={() => acao(() => dados.decidirCorrecao(corrIa.id, 'desfeita'), 'Correção desfeita. Voltou o texto anterior.')}><Icone nome="desfazer" tam={14} />Desfazer</button>
+        )}
       </div>
       {comFotos && (
         <div className="doc-fotos">
@@ -565,12 +566,12 @@ function IaNoTexto({ rc, i, recarregar, verNaRevisao, ia, urls, abrir }: { rc: R
           <Fotos fotos={i.fotos} urls={urls} rotulo={i.nome} abrir={abrir} />
         </div>
       )}
-      {corrIa && (
-        <div className={`doc-ia-linha${conferir ? ' doc-ia-fato' : ''}`}>
+      {corrIa && conferir && (
+        <div className="doc-ia-linha doc-ia-fato">
           <Icone nome="ia" tam={14} />
           <span className="cresce">
             {corrIa.situacao === 'aplicada'
-              ? conferir ? <b>IA mudou informação: confira.</b> : 'IA corrigiu este texto.'
+              ? <b>IA mudou informação: confira.</b>
               : 'Correção da IA conferida.'}
           </span>
           <button className="btn btn-fantasma btn-p" onClick={() => setVerDif(!verDif)}>{verDif !== conferir ? 'Esconder' : 'O que mudou'}</button>
@@ -581,14 +582,14 @@ function IaNoTexto({ rc, i, recarregar, verNaRevisao, ia, urls, abrir }: { rc: R
         </div>
       )}
       {corrIa && (verDif !== conferir) && <Diferencas c={corrIa} aoAjustar={corrIa.situacao !== 'desfeita' ? async (x, n) => { await ajustarTrocaIa(rc, corrIa, i.texto, x, n); aviso('Troca ajustada e salva.'); recarregar(); } : undefined} />}
-      {(abertos.length > 0 || i.sugestoes.length > 0 || refs.length > 0) && (
+      {(altos.length > 0 || i.sugestoes.length > 0 || refs.length > 0) && (
         <div className="doc-ia-linha">
           <Icone nome="alerta" tam={14} />
           <span className="cresce">
-            {abertos.slice(0, 3).map((x) => (
+            {altos.slice(0, 3).map((x) => (
               <span key={x.id} className="doc-achado"><span className={`selo ${corGravidade(x.gravidade)}`}>{ROTULO_GRAVIDADE[x.gravidade] ?? x.gravidade}</span> {x.descricao}</span>
             ))}
-            {abertos.length > 3 && <span className="suave"> e mais {abertos.length - 3}.</span>}
+            {altos.length > 3 && <span className="suave"> e mais {altos.length - 3}.</span>}
             {i.sugestoes.length > 0 && <span className="doc-achado">{i.sugestoes.length === 1 ? '1 sugestão de fato da IA' : `${i.sugestoes.length} sugestões de fato da IA`} para decidir.</span>}
             {refs.length > 0 && <span className="doc-achado">Pedido para refazer em aberto.</span>}
           </span>
@@ -630,7 +631,21 @@ function irPara(itemId: string) {
   setTimeout(() => el.classList.remove('piscar'), 1600);
 }
 
-function CartaoIa({ rc, progresso, pendentes, aoRodar, aoPausar, aoRevisarDeNovo, recarregar }: { rc: RevisaoCompleta; progresso: ProgressoIa; pendentes: (string | null)[]; aoRodar: () => void; aoPausar: () => void; aoRevisarDeNovo: () => void; recarregar: () => void }) {
+/** O que depende de decisão humana na correção da IA: mudança de informação a conferir, sugestão de fato e achado alto. */
+function pontosIa(rc: RevisaoCompleta) {
+  const fatos = rc.correcoes.filter((c) => c.origem === 'ia' && c.situacao === 'aplicada' && c.tipo === 'fato');
+  const sugestoes = rc.correcoes.filter((c) => c.tipo === 'fato' && c.situacao === 'sugerida');
+  const altos = rc.achados.filter((a) => a.situacao === 'aberto' && a.gravidade === 'alta');
+  return { fatos, sugestoes, altos, total: fatos.length + sugestoes.length + altos.length };
+}
+/** Resultado em uma linha: "IA corrigiu 143 itens · 4 pontos para você decidir". */
+function resumoIa(rc: RevisaoCompleta) {
+  const n = new Set(itensDoLaudo(rc.laudo).filter((i) => i.correcaoIa).map((i) => i.id)).size;
+  const p = pontosIa(rc).total;
+  return `IA corrigiu ${n} ${n === 1 ? 'item' : 'itens'} · ${p ? `${p} ${p === 1 ? 'ponto' : 'pontos'} para você decidir` : 'nada para você decidir'}`;
+}
+
+function CartaoIa({ rc, progresso, pendentes, aoRodar, aoPausar, aoRevisarDeNovo, recarregar, semBotao }: { semBotao?: boolean; rc: RevisaoCompleta; progresso: ProgressoIa; pendentes: (string | null)[]; aoRodar: () => void; aoPausar: () => void; aoRevisarDeNovo: () => void; recarregar: () => void }) {
   const aviso = useAviso();
   const itens = itensDoLaudo(rc.laudo);
   const nomeItem = new Map([
@@ -638,12 +653,9 @@ function CartaoIa({ rc, progresso, pendentes, aoRodar, aoPausar, aoRevisarDeNovo
     ...(rc.laudo.medidores ?? []).map((m) => [m.itemId, `Medidores › ${m.rotulo}`] as const),
   ]);
   const abertos = rc.achados.filter((a) => a.situacao === 'aberto');
-  const por = (g: string) => abertos.filter((a) => a.gravidade === g).length;
   // Intervenção da IA (29/10/2026): o texto já vem corrigido (escrita e informação); o revisor confere e aceita ou desfaz.
-  const corrigidos = new Set(itens.filter((i) => i.correcaoIa).map((i) => i.id)).size;
   const conferir = rc.correcoes.filter((c) => c.origem === 'ia' && c.situacao === 'aplicada');
   const conferirFato = conferir.filter((c) => c.tipo === 'fato').length;
-  const sugestoes = rc.correcoes.filter((c) => c.tipo === 'fato' && c.situacao === 'sugerida').length;
   const [aceitando, setAceitando] = useState(false);
   const [deNovo, setDeNovo] = useState(false);
   async function aceitarTodas() {
@@ -663,7 +675,11 @@ function CartaoIa({ rc, progresso, pendentes, aoRodar, aoPausar, aoRevisarDeNovo
   const pct = progresso.rodando ? Math.round((progresso.feitos / Math.max(1, progresso.total)) * 100) : Math.round((feitosBanco / total) * 100);
   const gerais = abertos.filter((a) => !a.item_id && !ehDeMedidor(a));
   const [verTodos, setVerTodos] = useState(false);
-  const lista = [...abertos].sort((a, b) => ordemG(a.gravidade) - ordemG(b.gravidade));
+  const pontos = pontosIa(rc);
+  // Na tela, só o que pede decisão; o resto (escrita, estilo, lembretes) fica em "Ver detalhes".
+  const lista = pontos.altos;
+  const avisos = abertos.filter((a) => a.gravidade !== 'alta').sort((a, b) => ordemG(a.gravidade) - ordemG(b.gravidade));
+  const [verAvisos, setVerAvisos] = useState(false);
   // Revisão em lote (Message Batches): a fila cuida da vistoria recém-concluída; o gestor pode adiantar.
   const lote = rc.iaPendentes?.lote;
   const emLote = !!lote && (lote.fila > 0 || lote.enviado > 0);
@@ -679,7 +695,7 @@ function CartaoIa({ rc, progresso, pendentes, aoRodar, aoPausar, aoRevisarDeNovo
         <div className="linha" style={{ gap: 10 }}>
           <span className="icone-ia"><Icone nome="ia" /></span>
           <div>
-            <h2>Revisão da IA</h2>
+            <h2>Correção com IA</h2>
             <div className="suave pequeno">
               {progresso.rodando
                 ? `Revisando item por item: ${progresso.feitos} de ${progresso.total}`
@@ -693,15 +709,15 @@ function CartaoIa({ rc, progresso, pendentes, aoRodar, aoPausar, aoRevisarDeNovo
             </div>
           </div>
         </div>
-        {progresso.rodando ? (
+        {semBotao ? null : progresso.rodando ? (
           <button className="btn btn-p" onClick={aoPausar}>Pausar</button>
         ) : pendentes.length ? (
           <button className="btn btn-marinho btn-p" onClick={aoRodar} title={esperandoLote ? 'Roda a revisão agora, sem esperar o lote (preço normal)' : undefined}>
-            <Icone nome="ia" tam={16} />{esperandoLote ? 'Revisar agora' : feitosBanco > 0 ? 'Continuar de onde parou' : 'Revisar com a IA'}
+            <Icone nome="ia" tam={16} />{esperandoLote ? 'Corrigir agora' : feitosBanco > 0 ? 'Continuar de onde parou' : 'Corrigir com IA'}
           </button>
         ) : rc.revisao.situacao === 'em_revisao' ? (
           <button className="btn btn-p" onClick={() => setDeNovo(true)} title="A IA passa de novo em todos os itens e corrige os textos no padrão">
-            <Icone nome="ia" tam={16} />Revisar de novo
+            <Icone nome="ia" tam={16} />Corrigir de novo com IA
           </button>
         ) : null}
       </div>
@@ -725,27 +741,21 @@ function CartaoIa({ rc, progresso, pendentes, aoRodar, aoPausar, aoRevisarDeNovo
       {deNovo && !progresso.rodando && (
         <div className="aviso aviso-info" style={{ marginTop: 10 }}>
           <Icone nome="ia" />
-          <span className="cresce">A IA passa de novo em todos os {itens.length} itens e já deixa cada texto corrigido no padrão (escrita e informação). Você confere depois: Aceitar ou Desfazer, item por item ou tudo de uma vez.</span>
-          <button className="btn btn-marinho btn-p" onClick={() => { setDeNovo(false); aoRevisarDeNovo(); }}>Revisar de novo</button>
+          <span className="cresce">A IA passa de novo em todos os {itens.length} itens e já deixa cada texto corrigido no padrão (escrita e informação). Só o que mudar informação fica para você decidir.</span>
+          <button className="btn btn-marinho btn-p" onClick={() => { setDeNovo(false); aoRevisarDeNovo(); }}>Corrigir de novo</button>
           <button className="btn btn-fantasma btn-p" onClick={() => setDeNovo(false)}>Cancelar</button>
         </div>
       )}
 
-      <div className="resumo-ia">
-        <div><b className="txt-alta">{por('alta')}</b><span>altos</span></div>
-        <div><b className="txt-media">{por('media')}</b><span>médios</span></div>
-        <div><b className="txt-baixa">{por('baixa')}</b><span>leves</span></div>
-        <div><b>{corrigidos}</b><span>textos corrigidos</span></div>
-        <div><b className={conferir.length ? 'txt-media' : undefined}>{conferir.length}</b><span>para conferir</span></div>
-        {sugestoes > 0 && <div><b>{sugestoes}</b><span>sugestões de fato</span></div>}
-      </div>
+      <div className="resumo-ia-linha" style={{ marginTop: 12, fontWeight: 600 }}>{resumoIa(rc)}</div>
 
       {conferir.length > 0 && (
         <div className="aviso" style={{ marginTop: 10 }}>
           <Icone nome="ia" />
           <span className="cresce">
-            <b>A IA corrigiu {conferir.length} {conferir.length === 1 ? 'texto' : 'textos'} no padrão.</b> O laudo já mostra o texto novo; confira em cada item (Aceitar ou Desfazer).
-            {conferirFato > 0 && <> {conferirFato} {conferirFato === 1 ? 'muda informação e precisa' : 'mudam informação e precisam'} do seu aceite antes de liberar.</>}
+            {conferirFato > 0
+              ? <><b>{conferirFato} {conferirFato === 1 ? 'correção muda informação' : 'correções mudam informação'}</b> e {conferirFato === 1 ? 'precisa' : 'precisam'} do seu aceite antes de liberar. Confira no item ou aceite tudo.</>
+              : <>O laudo já mostra os textos corrigidos. Aceite para encerrar a conferência.</>}
           </span>
           <button className="btn btn-ok btn-p" disabled={aceitando} onClick={aceitarTodas}><Icone nome="ok" tam={16} />{aceitando ? 'Aceitando…' : `Aceitar todas (${conferir.length})`}</button>
         </div>
@@ -753,7 +763,7 @@ function CartaoIa({ rc, progresso, pendentes, aoRodar, aoPausar, aoRevisarDeNovo
 
       {lista.length > 0 && (
         <div className="pilha-p" style={{ marginTop: 12 }}>
-          <div className="rotulo-sec" style={{ margin: '4px 0' }}>Achados abertos</div>
+          <div className="rotulo-sec" style={{ margin: '4px 0' }}>Para você decidir</div>
           {(verTodos ? lista : lista.slice(0, 5)).map((a) => (
             <button key={a.id} className="achado-linha" onClick={() => (a.item_id ? irPara(a.item_id) : document.getElementById(ehDeMedidor(a) ? 'amb-medidores' : 'achados-gerais')?.scrollIntoView({ behavior: 'smooth' }))}>
               <span className={`selo ${corGravidade(a.gravidade)}`}>{ROTULO_GRAVIDADE[a.gravidade]}</span>
@@ -767,12 +777,33 @@ function CartaoIa({ rc, progresso, pendentes, aoRodar, aoPausar, aoRevisarDeNovo
           {lista.length > 5 && <button className="btn btn-fantasma btn-p" style={{ alignSelf: 'flex-start' }} onClick={() => setVerTodos(!verTodos)}>{verTodos ? 'Mostrar menos' : `Ver todos os ${lista.length}`}</button>}
         </div>
       )}
-      {gerais.length > 0 || rc.achados.some((a) => !a.item_id && !ehDeMedidor(a)) ? (
+      {(avisos.length > 0 || rc.achados.some((a) => !a.item_id && !ehDeMedidor(a))) && (
+        <div style={{ marginTop: 12 }}>
+          <button className="btn btn-fantasma btn-p" aria-expanded={verAvisos} onClick={() => setVerAvisos(!verAvisos)}>
+            {verAvisos ? 'Esconder detalhes' : `Ver detalhes${avisos.length ? ` (${avisos.length} ${avisos.length === 1 ? 'aviso' : 'avisos'})` : ''}`}
+          </button>
+          {verAvisos && (
+            <div className="pilha-p" style={{ marginTop: 8 }}>
+              {avisos.slice(0, 200).map((a) => (
+                <button key={a.id} className="achado-linha" onClick={() => (a.item_id ? irPara(a.item_id) : document.getElementById(ehDeMedidor(a) ? 'amb-medidores' : 'achados-gerais')?.scrollIntoView({ behavior: 'smooth' }))}>
+                  <span className={`selo ${corGravidade(a.gravidade)}`}>{ROTULO_GRAVIDADE[a.gravidade]}</span>
+                  <span className="cresce">
+                    <span className="forte">{a.item_id ? nomeItem.get(a.item_id) ?? 'Item' : ehDeMedidor(a) ? 'Medidores' : 'Vistoria inteira'}</span>
+                    <span className="suave"> — {a.descricao}</span>
+                  </span>
+                  <Icone nome="avancar" tam={16} />
+                </button>
+              ))}
+              {gerais.length > 0 || rc.achados.some((a) => !a.item_id && !ehDeMedidor(a)) ? (
         <div id="achados-gerais" className="pilha-p" style={{ marginTop: 12 }}>
           <div className="rotulo-sec" style={{ margin: '4px 0' }}>Vistoria inteira (regras e leitura geral)</div>
           <ListaAchados achados={rc.achados.filter((a) => !a.item_id && !ehDeMedidor(a))} />
         </div>
       ) : null}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }
@@ -1004,6 +1035,7 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
   const [corrigir, setCorrigir] = useState(false);
   const [refazer, setRefazer] = useState(false);
   const [verDif, setVerDif] = useState(false);
+  const [verAvisos, setVerAvisos] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const achados = conta.gestor ? rc.achados.filter((x) => x.item_id === i.id) : [];
   const destaque = new Set(achados.filter((x) => x.situacao === 'aberto' && x.foto_indice != null).map((x) => x.foto_indice!));
@@ -1083,11 +1115,13 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
       )}
 
       {conta.gestor && corrIa && (
-        <div className={`caixa-ia${corrIa.situacao === 'aplicada' && corrIa.tipo === 'fato' ? ' caixa-ia-fato' : ''}`}>
+        <div className={corrIa.tipo === 'fato' ? `caixa-ia${corrIa.situacao === 'aplicada' ? ' caixa-ia-fato' : ''}` : 'ia-discreta'}>
           <div className="linha-entre">
             <span className="pequeno">
               <Icone nome="ia" tam={14} />{' '}
-              {corrIa.situacao === 'aplicada'
+              {corrIa.tipo !== 'fato'
+                ? <span className="suave">A IA corrigiu a escrita deste texto.</span>
+                : corrIa.situacao === 'aplicada'
                 ? corrIa.tipo === 'fato'
                   ? <><b>A IA corrigiu este texto no padrão, mudando informação.</b> Confira as trocas abaixo.</>
                   : <>A IA corrigiu a escrita deste texto (sem mudar informação).</>
@@ -1097,10 +1131,12 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
               {corrIa.tipo !== 'fato' || corrIa.situacao !== 'aplicada'
                 ? <button className="btn btn-fantasma btn-p" onClick={() => setVerDif(!verDif)}>{verDif ? 'Esconder' : 'Ver o que mudou'}</button>
                 : null}
-              {corrIa.situacao === 'aplicada' && (
+              {corrIa.situacao === 'aplicada' && corrIa.tipo === 'fato' && (
                 <button className="btn btn-ok btn-p" disabled={ocupado} onClick={() => acao(() => dados.decidirCorrecao(corrIa.id, 'aceita'), 'Correção aceita.')}><Icone nome="ok" tam={16} />Aceitar</button>
               )}
-              <button className="btn btn-p" disabled={ocupado} onClick={() => acao(() => dados.decidirCorrecao(corrIa.id, 'desfeita'), 'Correção desfeita. Voltou o texto anterior.')}><Icone nome="desfazer" tam={16} />Desfazer</button>
+              {(corrIa.tipo === 'fato' || verDif) && (
+                <button className="btn btn-p" disabled={ocupado} onClick={() => acao(() => dados.decidirCorrecao(corrIa.id, 'desfeita'), 'Correção desfeita. Voltou o texto anterior.')}><Icone nome="desfazer" tam={16} />Desfazer</button>
+              )}
             </span>
           </div>
           {(verDif || (corrIa.tipo === 'fato' && corrIa.situacao === 'aplicada')) && <Diferencas c={corrIa} aoAjustar={async (x, n) => { await ajustarTrocaIa(rc, corrIa, i.texto, x, n); aviso('Troca ajustada e salva.'); recarregar(); }} />}
@@ -1123,7 +1159,12 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
         </div>
       ))}
 
-      <ListaAchados achados={achados} fotos={i.fotos} urls={urls} rotulo={rotulo} abrir={abrir} itemNome={i.nome} trecho={i.texto} />
+      <ListaAchados achados={verAvisos ? achados : achados.filter((x) => x.gravidade === 'alta')} fotos={i.fotos} urls={urls} rotulo={rotulo} abrir={abrir} itemNome={i.nome} trecho={i.texto} />
+      {(() => { const n = achados.filter((x) => x.gravidade !== 'alta').length; return n > 0 ? (
+        <button className="btn btn-fantasma btn-p" style={{ alignSelf: 'flex-start' }} aria-expanded={verAvisos} onClick={() => setVerAvisos(!verAvisos)}>
+          {verAvisos ? 'Esconder avisos da IA' : `${n} ${n === 1 ? 'aviso' : 'avisos'} da IA`}
+        </button>
+      ) : null; })()}
       {refs.map((x) => <AvisoRefazer key={x.id} r={x} recarregar={recarregar} />)}
 
       {!conta.gestor && conta.imob?.admin && rc.revisao.situacao !== 'em_revisao' && (
