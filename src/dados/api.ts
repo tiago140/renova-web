@@ -3,7 +3,7 @@
 import type {
   AcessoImob, Agendamento, Ajustes, BloqueiosLiberacao, Rescisao, ResultadoBusca, Vaga, AgendamentoForm, Assinatura, ContestacaoCompleta, ContestacaoQuadro, ContestacaoResumo, EventoLinha,
   Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Papel, Parte, PartesVistoria, PedidoImob, Perfil, Pessoa, RespostaSituacao,
-  RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia, MedidoresDoLaudo, ChavesDoLaudo, ChavesLaudo, SugestaoContestacao,
+  RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia, MedidoresDoLaudo, DadosMedidor, ChavesDoLaudo, ChavesLaudo, SugestaoContestacao,
   AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador, ModoAtribuicao, ResultadoAtribuicao, EquipeRegioes, LimiteRegiao, ResultadoTroca, TrocaTexto,
   SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada } from './tipos';
 
@@ -113,6 +113,8 @@ export interface Dados {
   medidoresDoLaudo(vistoriaId: string): Promise<MedidoresDoLaudo | null>;
   /** Escolhe a posição neste laudo (null = voltar ao padrão da imobiliária); o PDF liberado sai de novo. */
   alterarMedidores(vistoriaId: string, posicao: 'inicio' | 'fim' | null): Promise<{ mudou: boolean }>;
+  /** Corrige ou inclui um medidor (igual ao app); `dados` null desfaz e volta ao que o app mandou — só a equipe Renova. */
+  alterarMedidor(vistoriaId: string, tipo: string, dados: DadosMedidor | null): Promise<{ mudou: boolean }>;
   /** Padrão de escrita da imobiliária, por tipo de vistoria (null = padrão Renova) — só a equipe Renova. */
   padraoEscrita(imobId: string): Promise<Record<string, string | null>>;
   /** Grava o padrão de escrita de um tipo ("" = voltar ao padrão Renova). */

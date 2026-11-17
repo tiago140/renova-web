@@ -7,7 +7,7 @@ import { checklistLiberacao, itensDoLaudo, pendentesDoBanco, pendentesIa, podeLi
 import { ensinar as ensinarNova, MOTIVOS_NAO_PROBLEMA } from '../dados/licoesNova';
 import { pendenciasDados, type PendenciaDado } from '../dados/pendenciasDados';
 import { miniaturaNoServidor } from '../dados/snapshot';
-import type { AchadoIa, AlteracaoIa, AmbienteLaudo, Correcao, FotoLaudo, ItemLaudo, MedidorLaudo, Refazer, RevisaoCompleta } from '../dados/tipos';
+import type { AchadoIa, AlteracaoIa, AmbienteLaudo, Correcao, FotoLaudo, ItemLaudo, MedidorLaudo, DadosMedidor, Refazer, RevisaoCompleta } from '../dados/tipos';
 import { Topo } from '../ui/Layout';
 import { MenuMais } from '../ui/MenuMais';
 import { Icone } from '../ui/Icone';
@@ -819,6 +819,94 @@ function Ambiente({ a, rc, urls, saida, recarregar, abrir }: { a: AmbienteLaudo;
 /** Achado da IA ou das regras sobre os medidores (leitura, foto, medidor faltando). */
 const ehDeMedidor = (x: AchadoIa) => x.ambiente_id === 'medidores' || !!x.item_id?.startsWith('medidor:');
 
+/** Editar ou incluir um medidor pelo painel, com os mesmos campos do app (rv_alterar_medidor). */
+function ModalMedidor({ m, vistoriaId, aoFechar, aoSalvar }: { m: MedidorLaudo; vistoriaId: string; aoFechar: () => void; aoSalvar: () => void }) {
+  const aviso = useAviso();
+  const novo = !!m.ausente;
+  const [naoPossui, setNaoPossui] = useState(novo ? false : m.naoPossui);
+  const [semAcesso, setSemAcesso] = useState(!!m.semAcesso);
+  const [ligado, setLigado] = useState<boolean | null>(m.ligado);
+  const [numero, setNumero] = useState(m.numero);
+  const [leitura, setLeitura] = useState(m.leitura);
+  const [motivo, setMotivo] = useState(m.motivoSemAcesso ?? '');
+  const [sujo, setSujo] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const mudar = <T,>(f: (v: T) => void) => (v: T) => { f(v); setSujo(true); };
+  const falta = !naoPossui && !semAcesso && (!numero.trim() || !leitura.trim());
+
+  async function gravar(novos: DadosMedidor | null, ok: string) {
+    setSalvando(true);
+    try {
+      await dados.alterarMedidor(vistoriaId, m.tipo, novos);
+      aviso(ok);
+      aoSalvar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setSalvando(false);
+    }
+  }
+  const salvar = () => gravar({ nao_possui: naoPossui, ligado: naoPossui ? null : ligado, numero: numero.trim(), leitura: leitura.trim(), sem_acesso: !naoPossui && semAcesso, motivo_sem_acesso: motivo.trim() },
+    'Medidor salvo. Se o laudo já estava liberado, o PDF está sendo gerado de novo.');
+  const desfazer = () => { if (confirm('Voltar este medidor ao que o vistoriador mandou pelo app?')) void gravar(null, 'Medidor voltou ao que veio do app.'); };
+
+  return (
+    <Modal titulo={`Medidor de ${m.rotulo.toLowerCase()}`} aoFechar={aoFechar} sujo={sujo}
+      rodape={(
+        <>
+          {m.painel && <button className="btn btn-fantasma" disabled={salvando} onClick={desfazer}>Voltar ao que veio do app</button>}
+          <span className="cresce" />
+          <button className="btn" onClick={aoFechar}>Cancelar</button>
+          <button className="btn btn-marinho" disabled={salvando || falta || (!sujo && !novo)} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar'}</button>
+        </>
+      )}>
+      <div className="pilha" style={{ gap: 12 }}>
+        <div className="campo">
+          <span>O imóvel tem este medidor?</span>
+          <div className="opcoes" role="group" aria-label="O imóvel tem este medidor">
+            <button type="button" className="opcao" aria-pressed={!naoPossui} onClick={() => mudar(setNaoPossui)(false)}>Possui</button>
+            <button type="button" className="opcao" aria-pressed={naoPossui} onClick={() => mudar(setNaoPossui)(true)}>Não possui</button>
+          </div>
+        </div>
+        {!naoPossui && (
+          <>
+            <div className="campo">
+              <span>Situação</span>
+              <div className="opcoes" role="group" aria-label="Situação do medidor">
+                <button type="button" className="opcao" aria-pressed={ligado === true} onClick={() => mudar(setLigado)(true)}>Ligado</button>
+                <button type="button" className="opcao" aria-pressed={ligado === false} onClick={() => mudar(setLigado)(false)}>Desligado</button>
+                <button type="button" className="opcao" aria-pressed={ligado === null} onClick={() => mudar(setLigado)(null)}>Não informado</button>
+              </div>
+            </div>
+            <label className="campo">
+              <span>Nº do medidor{semAcesso ? '' : ' *'}</span>
+              <input className="entrada" maxLength={60} value={numero} onChange={(e) => mudar(setNumero)(e.target.value)} />
+            </label>
+            <label className="campo">
+              <span>Leitura{semAcesso ? '' : ' *'}</span>
+              <input className="entrada" maxLength={60} value={leitura} onChange={(e) => mudar(setLeitura)(e.target.value)} />
+            </label>
+            <label className="linha" style={{ gap: 8 }}>
+              <input type="checkbox" checked={semAcesso} onChange={(e) => mudar(setSemAcesso)(e.target.checked)} />
+              <span>Sem acesso ao medidor</span>
+            </label>
+            {semAcesso && (
+              <label className="campo">
+                <span>Motivo (aparece no laudo)</span>
+                <input className="entrada" maxLength={200} value={motivo} onChange={(e) => mudar(setMotivo)(e.target.value)} placeholder="ex.: quadro trancado pelo condomínio" />
+              </label>
+            )}
+          </>
+        )}
+        <div className="suave pequeno">
+          Vale para o PDF, a versão web e os links, e continua valendo se o app enviar a vistoria de novo. O que o vistoriador
+          mandou fica guardado e dá para voltar.
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 /** Medidores (energia, água, gás): situação, número, leitura (na saída, a da entrada ao lado), fotos e achados. */
 const NUM = { fontVariantNumeric: 'tabular-nums' } as const;
 
@@ -850,18 +938,27 @@ function Medidores({ ms, numero, rc, urls, recarregar, abrir }: { ms: MedidorLau
       void acao(() => dados.ajustarMidia(rc.resumo.id, 'ocultar', f.id), 'Tirada do laudo. Para desfazer, use "Removidas" no medidor.');
     }
   }
+  const [editar, setEditar] = useState<MedidorLaudo | null>(null);
+  const reais = ms;
+  // Equipe Renova: os três medidores aparecem, para incluir pelo painel o que o app não mandou (Tiago, 17/11/2026).
+  if (conta.gestor) {
+    ms = [...ms, ...(['energia', 'agua', 'gas'] as const).filter((t) => !reais.some((m) => m.tipo === t)).map((t): MedidorLaudo => ({
+      tipo: t, rotulo: ({ energia: 'Energia', agua: 'Água', gas: 'Gás' })[t], itemId: `medidor:${rc.resumo.id}:${t}`,
+      naoPossui: true, ligado: null, numero: '', leitura: '', fotos: [], ausente: true,
+    }))].sort((a, b) => ['energia', 'agua', 'gas'].indexOf(a.tipo) - ['energia', 'agua', 'gas'].indexOf(b.tipo));
+  }
   const fotos = ms.reduce((n, m) => n + m.fotos.length, 0);
   const comEntrada = ms.some((m) => m.leituraEntrada);
   const achados = conta.gestor ? rc.achados.filter(ehDeMedidor) : [];
   const gerais = achados.filter((x) => !ms.some((m) => m.itemId === x.item_id));
-  const situacao = (m: MedidorLaudo) => (m.naoPossui ? 'Não possui' : m.ligado == null ? 'Não informado' : m.ligado ? 'Ligado' : 'Desligado');
+  const situacao = (m: MedidorLaudo) => (m.ausente ? 'Não registrado no app' : m.naoPossui ? 'Não possui' : m.semAcesso ? 'Sem acesso' : m.ligado == null ? 'Não informado' : m.ligado ? 'Ligado' : 'Desligado');
   return (
     <section className="card ambiente" id="amb-medidores">
       <div className="ambiente-cab">
         <span className="num">{String(numero).padStart(2, '0')}</span>
         <div className="cresce">
           <h2>Medidores</h2>
-          <div className="suave pequeno">{ms.length ? `${ms.length} ${ms.length === 1 ? 'medidor' : 'medidores'} · ${fotos} fotos` : 'Nenhum medidor registrado no app'}</div>
+          <div className="suave pequeno">{reais.length ? `${reais.length} ${reais.length === 1 ? 'medidor' : 'medidores'} · ${fotos} fotos` : 'Nenhum medidor registrado no app'}</div>
         </div>
       </div>
       <ListaAchados achados={gerais} />
@@ -874,7 +971,15 @@ function Medidores({ ms, numero, rc, urls, recarregar, abrir }: { ms: MedidorLau
             <div className="linha" style={{ gap: 6 }}>
               <span className="item-nome">{m.rotulo}</span>
               <span className={`selo ${m.naoPossui ? '' : m.ligado ? 'selo-verde' : m.ligado === false ? 'selo-laranja' : ''}`}>{situacao(m)}</span>
+              {m.painel && <span className="selo selo-laranja" title={`Por ${m.painel.por}${m.painel.em ? ' em ' + new Date(m.painel.em).toLocaleString('pt-BR') : ''}`}>corrigido no painel</span>}
+              <span className="cresce" />
+              {conta.gestor && (
+                <button className="btn btn-p" disabled={ocupado} onClick={() => setEditar(m)}>
+                  <Icone nome="lapis" tam={14} />{m.ausente || m.naoPossui ? 'Incluir medidor' : 'Editar'}
+                </button>
+              )}
             </div>
+            {!m.naoPossui && m.semAcesso && m.motivoSemAcesso && <div className="suave pequeno" style={{ marginTop: 4 }}>Sem acesso: {m.motivoSemAcesso}</div>}
             {!m.naoPossui && (
               <div className="linha pequeno" style={{ gap: 18, marginTop: 6, flexWrap: 'wrap' }}>
                 <span><span className="suave">Nº do medidor: </span><b style={NUM}>{m.numero || '—'}</b></span>
@@ -888,6 +993,7 @@ function Medidores({ ms, numero, rc, urls, recarregar, abrir }: { ms: MedidorLau
           </div>
         );
       })}
+      {editar && <ModalMedidor m={editar} vistoriaId={rc.resumo.id} aoFechar={() => setEditar(null)} aoSalvar={() => { setEditar(null); recarregar(); }} />}
     </section>
   );
 }

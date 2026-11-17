@@ -577,6 +577,7 @@ export const dadosDemo: Dados = {
     const propria = medidoresDemo.get(vistoriaId) ?? null;
     return { posicao: propria ?? 'fim', propria: propria !== null, padrao: 'fim' };
   },
+  async alterarMedidor() { await espera(120); return { mudou: true }; },
   async alterarMedidores(vistoriaId, posicao) {
     await espera(120);
     if ((medidoresDemo.get(vistoriaId) ?? null) === posicao) return { mudou: false };

@@ -376,6 +376,9 @@ export const real: Dados = {
     if (r.error) throw new Error(`Não foi possível ler a posição dos medidores: ${r.error.message}`);
     return (r.data as MedidoresDoLaudo | null) ?? null;
   },
+  async alterarMedidor(vistoriaId, tipo, dados) {
+    return ok(await sb().rpc('rv_alterar_medidor', { p_vistoria: vistoriaId, p_tipo: tipo, p_dados: dados }) as R<{ mudou: boolean }>, 'gravar o medidor');
+  },
   async alterarMedidores(vistoriaId, posicao) {
     return ok(await sb().rpc('rv_alterar_medidores', { p_vistoria: vistoriaId, p_posicao: posicao }) as R<{ mudou: boolean }>, 'escolher a posição dos medidores');
   },

@@ -337,6 +337,9 @@ export interface Laudo {
   fotosFaltando: number;
 }
 
+/** O que o painel grava num medidor (mesmos campos do app). */
+export interface DadosMedidor { nao_possui: boolean; ligado: boolean | null; numero: string; leitura: string; sem_acesso: boolean; motivo_sem_acesso: string }
+
 /** Medidor do snapshot (tabela medidor do app). itemId = `medidor:{vistoria}:{tipo}`, o mesmo das fotos e dos achados. */
 export interface MedidorLaudo {
   tipo: string;
@@ -346,6 +349,13 @@ export interface MedidorLaudo {
   ligado: boolean | null;
   numero: string;
   leitura: string;
+  /** "Sem acesso ao medidor" (app) e o motivo. */
+  semAcesso?: boolean;
+  motivoSemAcesso?: string;
+  /** Corrigido/incluído pelo painel (rv_alterar_medidor): quem e quando. */
+  painel?: { por: string; em: string };
+  /** Ainda não existe no snapshot: linha vazia para a equipe incluir pelo painel. */
+  ausente?: boolean;
   /** Fotos do app tiradas do laudo pelo ADM master (dá para restaurar). */
   fotosRemovidas?: FotoLaudo[];
   /** Saída/revistoria: a leitura do mesmo medidor na entrada. */
