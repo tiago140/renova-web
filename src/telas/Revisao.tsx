@@ -879,7 +879,7 @@ function ModalMedidor({ m, vistoriaId, aoFechar, aoSalvar }: { m: MedidorLaudo; 
   }
   const salvar = () => gravar({ nao_possui: naoPossui, ligado: naoPossui ? null : ligado, numero: numero.trim(), leitura: leitura.trim(), sem_acesso: !naoPossui && semAcesso, motivo_sem_acesso: motivo.trim() },
     'Medidor salvo. Se o laudo já estava liberado, o PDF está sendo gerado de novo.');
-  const excluir = () => { if (confirm(`Excluir o medidor de ${m.rotulo.toLowerCase()} incluído pelo painel? Ele sai do laudo, com as fotos dele.`)) void gravar(null, 'Medidor excluído.'); };
+  const excluir = () => { if (confirm(`Excluir o medidor de ${m.rotulo.toLowerCase()} incluído pelo painel? Ele volta a ficar como veio do app (sem este medidor) e as fotos incluídas nele saem do laudo.`)) void gravar(null, 'Medidor excluído.'); };
   const desfazer = () => { if (confirm('Voltar este medidor ao que o vistoriador mandou pelo app?')) void gravar(null, 'Medidor voltou ao que veio do app.'); };
 
   return (
