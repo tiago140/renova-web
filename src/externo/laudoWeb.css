@@ -21,6 +21,25 @@
   background: #fff; box-shadow: 0 1px 0 rgba(0, 0, 0, .08), 0 4px 14px rgba(0, 0, 0, .06); flex-wrap: wrap;
 }
 .lw-barra .cresce { flex: 1; min-width: 0; }
+.lw-barra-grupo { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.lw-opc { position: relative; }
+.lw-opc > summary { list-style: none; cursor: pointer; }
+.lw-opc > summary::-webkit-details-marker { display: none; }
+.lw-opc-n { font-weight: 400; font-size: 12px; color: #6b7684; margin-left: 2px; }
+.lw-opc[open] > summary { background: #eef2f7; }
+.lw-opc-painel {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 8; width: 300px; max-width: calc(100vw - 32px);
+  background: #fff; border: 1px solid #dfe3e8; border-radius: 12px; padding: 10px; box-shadow: 0 12px 32px rgba(15, 31, 54, .18);
+  display: flex; flex-direction: column; gap: 2px;
+}
+.lw-opc-tit { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: #6b7684; font-weight: 600; padding: 6px 8px 2px; }
+.lw-opc-linha { display: flex; gap: 10px; align-items: flex-start; padding: 7px 8px; border-radius: 8px; cursor: pointer; }
+.lw-opc-linha:hover { background: #f4f6f9; }
+.lw-opc-linha input { margin-top: 3px; }
+.lw-opc-linha span { display: flex; flex-direction: column; line-height: 1.25; }
+.lw-opc-linha b { font-weight: 600; font-size: 13.5px; }
+.lw-opc-linha small { color: #6b7684; font-size: 12px; }
+@media (max-width: 720px) { .lw-opc-n { display: none; } .lw-opc { position: static; } .lw-barra { position: sticky; } .lw-opc-painel { left: 16px; right: 16px; top: auto; margin-top: 6px; width: auto; max-width: none; } }
 .lw-pagina:has(.lw-barra) { --topo-barra: 58px; }
 /* Versão "sem fotos" escolhida na barra: a tela e a impressão saem sem as fotos, como o PDF dessa versão. */
 .lw-pagina:has(select[data-variante$="sem_fotos"]) :is(.lw-fotos, .lw-mini) { display: none; }

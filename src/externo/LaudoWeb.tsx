@@ -920,9 +920,59 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
       setGerando(false);
     }
   }
+  // menu Opções: fecha ao clicar fora ou com Esc
+  const opcRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    const fora = (e: MouseEvent) => { const d = opcRef.current; if (d?.open && !d.contains(e.target as Node)) d.open = false; };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && opcRef.current?.open) opcRef.current.open = false; };
+    document.addEventListener('mousedown', fora); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', fora); document.removeEventListener('keydown', esc); };
+  }, []);
+  const resumoOpc = [comAss ? 'com assinaturas' : 'sem assinaturas', temReparos ? (comRep ? 'com reparos' : 'sem reparos') : ''].filter(Boolean).join(' · ');
   return (
     <div className="lw-barra nao-imprimir">
       {antes}
+      <div className="lw-barra-grupo">
+        <select className="entrada" style={{ width: 'auto' }} aria-label="Versão do laudo" value={variante} data-variante={variante}
+          onChange={(e) => setVariante(e.target.value as VariantePdf)} disabled={gerando}>
+          <option value="completo">Completo, com fotos</option>
+          <option value="sem_fotos">Completo, sem fotos</option>
+          {comReparos && <option value="reparo">Só reparos, com fotos</option>}
+          {comReparos && <option value="reparo_sem_fotos">Só reparos, sem fotos</option>}
+        </select>
+        {/* As opções ficam num menu só (Tiago, 17/11/2026): a barra mostra a versão, as opções e os dois botões. */}
+        <details className="lw-opc" ref={opcRef}>
+          <summary className="btn"><Icone nome="engrenagem" />Opções<span className="lw-opc-n">{resumoOpc}</span></summary>
+          <div className="lw-opc-painel">
+            <div className="lw-opc-tit">Assinaturas</div>
+            <label className="lw-opc-linha">
+              <input type="checkbox" checked={comAss} onChange={(e) => setComAss(e.target.checked)} disabled={gerando} />
+              <span><b>Folha de assinaturas</b><small>Locador, locatário e demais partes</small></span>
+            </label>
+            {comAss && assAuto && (
+              <>
+                <label className="lw-opc-linha">
+                  <input type="checkbox" checked={assAuto.renova} onChange={(e) => mudarAssAuto({ ...assAuto, renova: e.target.checked })} disabled={gerando || salvandoAss} />
+                  <span><b>Assinatura da Renova</b><small>A Renova assina sozinha, na liberação</small></span>
+                </label>
+                <label className="lw-opc-linha">
+                  <input type="checkbox" checked={assAuto.vistoriador} onChange={(e) => mudarAssAuto({ ...assAuto, vistoriador: e.target.checked })} disabled={gerando || salvandoAss} />
+                  <span><b>Assinatura do vistoriador</b><small>Assina sozinho, ao concluir no app</small></span>
+                </label>
+              </>
+            )}
+            {temReparos && (
+              <>
+                <div className="lw-opc-tit">Conteúdo</div>
+                <label className="lw-opc-linha">
+                  <input type="checkbox" checked={comRep} onChange={(e) => setComRep(e.target.checked)} disabled={gerando} />
+                  <span><b>Sugestão de reparos</b><small>Lista de reparos no fim do laudo</small></span>
+                </label>
+              </>
+            )}
+          </div>
+        </details>
+      </div>
       <span className="cresce suave pequeno">
         {gerando ? 'Preparando o PDF…' : faltaram > 0 ? (
           <span style={{ color: 'var(--pendente, #b42318)' }} role="alert">
@@ -931,35 +981,6 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
           </span>
         ) : ''}
       </span>
-      <select className="entrada" style={{ width: 'auto' }} aria-label="Versão do PDF" value={variante} data-variante={variante}
-        onChange={(e) => setVariante(e.target.value as VariantePdf)} disabled={gerando}>
-        <option value="completo">Completo, com fotos</option>
-        <option value="sem_fotos">Completo, sem fotos</option>
-        {comReparos && <option value="reparo">Só reparos, com fotos</option>}
-        {comReparos && <option value="reparo_sem_fotos">Só reparos, sem fotos</option>}
-      </select>
-      <label className="linha" style={{ gap: 6, whiteSpace: 'nowrap', cursor: 'pointer' }}>
-        <input type="checkbox" checked={comAss} onChange={(e) => setComAss(e.target.checked)} disabled={gerando} />
-        Com assinaturas
-      </label>
-      {comAss && assAuto && (
-        <>
-          <label className="linha" style={{ gap: 6, whiteSpace: 'nowrap', cursor: 'pointer' }} title="A Renova assina o laudo sozinha, na liberação">
-            <input type="checkbox" checked={assAuto.renova} onChange={(e) => mudarAssAuto({ ...assAuto, renova: e.target.checked })} disabled={gerando || salvandoAss} />
-            Assinatura da Renova
-          </label>
-          <label className="linha" style={{ gap: 6, whiteSpace: 'nowrap', cursor: 'pointer' }} title="Cada vistoriador assina sozinho, ao concluir a vistoria no app">
-            <input type="checkbox" checked={assAuto.vistoriador} onChange={(e) => mudarAssAuto({ ...assAuto, vistoriador: e.target.checked })} disabled={gerando || salvandoAss} />
-            Assinatura do vistoriador
-          </label>
-        </>
-      )}
-      {temReparos && (
-        <label className="linha" style={{ gap: 6, whiteSpace: 'nowrap', cursor: 'pointer' }}>
-          <input type="checkbox" checked={comRep} onChange={(e) => setComRep(e.target.checked)} disabled={gerando} />
-          Com sugestão de reparos
-        </label>
-      )}
       <button className="btn" onClick={imprimirComPartes}><Icone nome="imprimir" />Imprimir</button>
       <button className="btn btn-primario" disabled={gerando} onClick={() => pdf(false, true)}><Icone nome="baixo" />{gerando ? 'Gerando…' : 'Baixar PDF'}</button>
     </div>
