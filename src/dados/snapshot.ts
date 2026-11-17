@@ -145,7 +145,7 @@ export function montarLaudo(
         leitura: txt(m.leitura),
         semAcesso: num(m.sem_acesso) === 1 || m.sem_acesso === true || undefined,
         motivoSemAcesso: txt(m.motivo_sem_acesso) || undefined,
-        painel: m.painel && typeof m.painel === 'object' ? { por: txt((m.painel as Record<string, unknown>).por), em: txt((m.painel as Record<string, unknown>).em) } : undefined,
+        painel: m.painel && typeof m.painel === 'object' ? { por: txt((m.painel as Record<string, unknown>).por), em: txt((m.painel as Record<string, unknown>).em), criado: (m.painel as Record<string, unknown>).criado === true } : undefined,
         leituraEntrada: leituraEntrada.get(tipo),
         fotos: fotosPorItem.get(itemId) ?? [],
         fotosRemovidas: removidasPorItem.get(itemId),

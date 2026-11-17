@@ -879,13 +879,16 @@ function ModalMedidor({ m, vistoriaId, aoFechar, aoSalvar }: { m: MedidorLaudo; 
   }
   const salvar = () => gravar({ nao_possui: naoPossui, ligado: naoPossui ? null : ligado, numero: numero.trim(), leitura: leitura.trim(), sem_acesso: !naoPossui && semAcesso, motivo_sem_acesso: motivo.trim() },
     'Medidor salvo. Se o laudo já estava liberado, o PDF está sendo gerado de novo.');
+  const excluir = () => { if (confirm(`Excluir o medidor de ${m.rotulo.toLowerCase()} incluído pelo painel? Ele sai do laudo, com as fotos dele.`)) void gravar(null, 'Medidor excluído.'); };
   const desfazer = () => { if (confirm('Voltar este medidor ao que o vistoriador mandou pelo app?')) void gravar(null, 'Medidor voltou ao que veio do app.'); };
 
   return (
     <Modal titulo={`Medidor de ${m.rotulo.toLowerCase()}`} aoFechar={aoFechar} sujo={sujo}
       rodape={(
         <>
-          {m.painel && <button className="btn btn-fantasma" disabled={salvando} onClick={desfazer}>Voltar ao que veio do app</button>}
+          {m.painel && (m.painel.criado
+            ? <button className="btn btn-perigo" disabled={salvando} onClick={excluir}><Icone nome="lixo" tam={15} />Excluir medidor</button>
+            : <button className="btn btn-fantasma" disabled={salvando} onClick={desfazer}>Voltar ao que veio do app</button>)}
           <span className="cresce" />
           <button className="btn" onClick={aoFechar}>Cancelar</button>
           <button className="btn btn-marinho" disabled={salvando || falta || (!sujo && !novo)} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar'}</button>

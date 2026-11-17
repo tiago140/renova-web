@@ -353,7 +353,7 @@ export interface MedidorLaudo {
   semAcesso?: boolean;
   motivoSemAcesso?: string;
   /** Corrigido/incluído pelo painel (rv_alterar_medidor): quem e quando. */
-  painel?: { por: string; em: string };
+  painel?: { por: string; em: string; criado?: boolean };
   /** Ainda não existe no snapshot: linha vazia para a equipe incluir pelo painel. */
   ausente?: boolean;
   /** Fotos do app tiradas do laudo pelo ADM master (dá para restaurar). */
