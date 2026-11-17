@@ -279,7 +279,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
               <Ambiente key={a.id} a={a} rc={rc} urls={urls} saida={!!a.itens.some((i) => i.entrada)} recarregar={r.recarregar} abrir={(fotos, i) => setVer({ fotos, i })} />
             ))}
             {laudo.ambientes.length > 0 && (
-              <Medidores ms={laudo.medidores ?? []} numero={laudo.ambientes.length + 1} rc={rc} urls={urls} abrir={(fotos, i) => setVer({ fotos, i })} />
+              <Medidores ms={laudo.medidores ?? []} numero={laudo.ambientes.length + 1} rc={rc} urls={urls} recarregar={r.recarregar} abrir={(fotos, i) => setVer({ fotos, i })} />
             )}
             {!laudo.ambientes.length && <div className="card suave">Esta vistoria ainda não tem ambientes.</div>}
           </div>
@@ -434,7 +434,7 @@ function Fotos({ fotos, urls, destaque, rotulo, abrir, remover }: { fotos: FotoL
 }
 
 /** Só ADM master: incluir foto/vídeo no item (limites do app) e restaurar as que foram tiradas do laudo. */
-function MidiasMaster({ i, vistoriaId, urls, ocupado, acao }: { i: ItemLaudo; vistoriaId: string; urls: Urls; ocupado: boolean; acao: (f: () => Promise<void>, ok: string) => Promise<void> }) {
+function MidiasMaster({ i, vistoriaId, urls, ocupado, acao }: { i: Pick<ItemLaudo, 'id' | 'fotos' | 'fotosRemovidas'>; vistoriaId: string; urls: Urls; ocupado: boolean; acao: (f: () => Promise<void>, ok: string) => Promise<void> }) {
   const [verRemovidas, setVerRemovidas] = useState(false);
   const [enviando, setEnviando] = useState('');
   const aviso = useAviso();
@@ -822,8 +822,34 @@ const ehDeMedidor = (x: AchadoIa) => x.ambiente_id === 'medidores' || !!x.item_i
 /** Medidores (energia, água, gás): situação, número, leitura (na saída, a da entrada ao lado), fotos e achados. */
 const NUM = { fontVariantNumeric: 'tabular-nums' } as const;
 
-function Medidores({ ms, numero, rc, urls, abrir }: { ms: MedidorLaudo[]; numero: number; rc: RevisaoCompleta; urls: Urls; abrir: (f: FotoVer[], i: number) => void }) {
+function Medidores({ ms, numero, rc, urls, recarregar, abrir }: { ms: MedidorLaudo[]; numero: number; rc: RevisaoCompleta; urls: Urls; recarregar: () => void; abrir: (f: FotoVer[], i: number) => void }) {
   const conta = useConta();
+  const aviso = useAviso();
+  const [ocupado, setOcupado] = useState(false);
+  // Fotos do medidor pelo painel (Tiago, 17/11/2026): mesmas regras do item — só o ADM master inclui, tira e restaura.
+  async function acao(f: () => Promise<void>, ok: string) {
+    setOcupado(true);
+    try {
+      await f();
+      aviso(ok);
+      recarregar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setOcupado(false);
+    }
+  }
+  function removerMidia(f: FotoLaudo) {
+    if (ocupado) return;
+    const nome = f.midia === 'video' ? 'este vídeo' : 'esta foto';
+    if (f.painel) {
+      if (!confirm(`Excluir ${nome}, incluído pelo painel? Sai do laudo, do PDF e dos links.`)) return;
+      void acao(() => dados.ajustarMidia(rc.resumo.id, 'excluir', f.id), 'Excluída do laudo.');
+    } else {
+      if (!confirm(`Tirar ${nome} do laudo? Sai do PDF, da versão web e dos links. O original fica guardado e dá para restaurar.`)) return;
+      void acao(() => dados.ajustarMidia(rc.resumo.id, 'ocultar', f.id), 'Tirada do laudo. Para desfazer, use "Removidas" no medidor.');
+    }
+  }
   const fotos = ms.reduce((n, m) => n + m.fotos.length, 0);
   const comEntrada = ms.some((m) => m.leituraEntrada);
   const achados = conta.gestor ? rc.achados.filter(ehDeMedidor) : [];
@@ -856,7 +882,8 @@ function Medidores({ ms, numero, rc, urls, abrir }: { ms: MedidorLaudo[]; numero
                 <span><span className="suave">{comEntrada ? 'Leitura agora: ' : 'Leitura: '}</span><b style={semLeitura ? { ...NUM, color: 'var(--pendente)' } : NUM}>{m.leitura || 'sem leitura'}</b></span>
               </div>
             )}
-            {!m.naoPossui && <Fotos fotos={m.fotos} urls={urls} destaque={destaque} rotulo={`Medidor de ${m.rotulo.toLowerCase()}`} abrir={abrir} />}
+            {!m.naoPossui && <Fotos fotos={m.fotos} urls={urls} destaque={destaque} rotulo={`Medidor de ${m.rotulo.toLowerCase()}`} abrir={abrir} remover={conta.master ? removerMidia : undefined} />}
+            {!m.naoPossui && conta.master && <MidiasMaster i={{ id: m.itemId, fotos: m.fotos, fotosRemovidas: m.fotosRemovidas }} vistoriaId={rc.resumo.id} urls={urls} ocupado={ocupado} acao={acao} />}
             <ListaAchados achados={doMedidor} fotos={m.fotos} urls={urls} rotulo={`Medidor de ${m.rotulo.toLowerCase()}`} abrir={abrir} itemNome={`Medidor de ${m.rotulo.toLowerCase()}`} />
           </div>
         );

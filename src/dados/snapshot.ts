@@ -145,6 +145,7 @@ export function montarLaudo(
         leitura: txt(m.leitura),
         leituraEntrada: leituraEntrada.get(tipo),
         fotos: fotosPorItem.get(itemId) ?? [],
+        fotosRemovidas: removidasPorItem.get(itemId),
       };
     })
     .sort((a, b) => ORDEM_MEDIDOR.indexOf(a.tipo) - ORDEM_MEDIDOR.indexOf(b.tipo));

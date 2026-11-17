@@ -346,6 +346,8 @@ export interface MedidorLaudo {
   ligado: boolean | null;
   numero: string;
   leitura: string;
+  /** Fotos do app tiradas do laudo pelo ADM master (dá para restaurar). */
+  fotosRemovidas?: FotoLaudo[];
   /** Saída/revistoria: a leitura do mesmo medidor na entrada. */
   leituraEntrada?: string;
   fotos: FotoLaudo[];
