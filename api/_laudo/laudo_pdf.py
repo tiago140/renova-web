@@ -2753,7 +2753,7 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
             if _nao_possui(m) and not fs:
                 continue
             nome = str(m.get("tipo", "")).upper()
-            alvo = max(2, len(fs))   # 2 fotos obrigatórias; faltando, quadro "FOTO NÃO ENVIADA"
+            alvo = len(fs)   # sem foto, não entra nada (sem quadro "FOTO NÃO ENVIADA"; Tiago, 17/11/2026)
             for i in range(alvo):
                 f = fs[i] if i < len(fs) else None
                 if f is not None and fotos_no_pdf:

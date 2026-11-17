@@ -708,7 +708,7 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
             if _nao_possui(m) and not fs:
                 continue
             nome = str(m.get("tipo", "")).upper()
-            alvo = max(2, len(fs))
+            alvo = len(fs)   # sem foto, não entra nada (Tiago, 17/11/2026)
             for i in range(alvo):
                 f = fs[i] if i < len(fs) else None
                 if not fotos_no_pdf:
