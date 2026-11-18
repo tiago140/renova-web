@@ -195,7 +195,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
             {conta.gestor && !existente?.vistoria && !frustrada && (
               <div className="pilha" style={{ gap: 4, marginTop: 10 }}>
                 <button type="button" className="btn btn-marinho" style={{ alignSelf: 'flex-start' }} disabled={criandoWeb} onClick={fazerPeloWeb}><Icone nome="vistoria" tam={16} />{criandoWeb ? 'Criando…' : 'Fazer pelo web'}</button>
-                <span className="suave pequeno">Cria a vistoria deste agendamento para você incluir os ambientes, os textos e as fotos pelo painel, sem o app. As fotos ficam com a data e a hora do envio, e o laudo sai sem a assinatura do vistoriador.</span>
+                <span className="suave pequeno">Cria a vistoria deste agendamento para você incluir os ambientes, os textos e as fotos pelo painel, sem o app. Não precisa de vistoriador: no laudo sai "Renova Vistorias", só com a assinatura da Renova. As fotos ficam com a data e a hora do envio.</span>
               </div>
             )}
           </section>
