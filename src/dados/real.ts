@@ -660,9 +660,16 @@ export const real: Dados = {
   async ajustarMidia(vistoriaId, acao, fotoId, motivo) {
     ok(await sb().rpc('rv_midia_painel', { p_vistoria: vistoriaId, p_acao: acao, p_foto: fotoId, p_motivo: motivo || null }), 'ajustar a foto');
   },
-  async incluirMidia(vistoriaId, itemId, arquivo, motivo) {
+  async salvarAmbientePainel(vistoriaId, ambiente) {
+    return ok(await sb().rpc('rv_ambiente_painel_salvar', { p_vistoria: vistoriaId, p_ambiente: ambiente }) as R<{ id: string }>, 'gravar o ambiente');
+  },
+  async excluirAmbientePainel(vistoriaId, ambienteId) {
+    ok(await sb().rpc('rv_ambiente_painel_excluir', { p_vistoria: vistoriaId, p_id: ambienteId }), 'excluir o ambiente');
+  },
+  async incluirMidia(vistoriaId, itemId, arquivo, motivo, opcoes) {
     const { prepararMidia } = await import('./midiaPainel');
-    const m = await prepararMidia(arquivo);
+    const m = await prepararMidia(arquivo, opcoes);
+    opcoes?.progresso?.('Enviando…');
     const id = crypto.randomUUID();
     const caminho = `${vistoriaId}/painel/${id}.${m.midia === 'video' ? 'mp4' : 'jpg'}`;
     const st = sb().storage.from('vistorias');

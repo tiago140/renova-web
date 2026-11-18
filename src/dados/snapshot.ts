@@ -128,7 +128,7 @@ export function montarLaudo(
         .forEach((s2, si) => lista.push(paraItem(s2, `${n}.${si + 1}`)));
     });
     const nome = [txt(a.nome), txt(a.complemento)].filter(Boolean).join(' ');
-    return { id: aid, numero: ai + 1, nome: nome || 'Ambiente', observacao: txt(a.observacao) || undefined, itens: lista };
+    return { id: aid, numero: ai + 1, nome: nome || 'Ambiente', painel: txt(a.origem) === 'painel' || undefined, tipo: txt(a.tipo) || undefined, observacao: txt(a.observacao) || undefined, itens: lista };
   });
 
   const medidores: MedidorLaudo[] = lista('medidores')

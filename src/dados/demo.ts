@@ -766,6 +766,8 @@ export const dadosDemo: Dados = {
   },
   async ajustarMidia() { throw new Error('No modo demonstração as fotos não mudam.'); },
   async incluirMidia() { throw new Error('No modo demonstração as fotos não mudam.'); },
+  async salvarAmbientePainel() { await espera(150); return { id: 'painel-demo' }; },
+  async excluirAmbientePainel() { await espera(150); },
   async urlsFotos(caminhos) {
     return Object.fromEntries(caminhos.map((c) => [c, fotoFicticia(c)]));
   },

@@ -81,8 +81,64 @@ function duracaoVideo(f: Blob): Promise<number> {
   });
 }
 
-export async function prepararMidia(f: File): Promise<MidiaPronta> {
+/** Vistoria de telhado (drone, Tiago 18/11/2026): vídeo de até 2 min, de qualquer tamanho. Ele é reduzido AQUI, no
+ *  navegador, antes de subir: Full HD (1080p), H.264, com a taxa calculada para o arquivo final caber em ~45 MB. */
+export const TELHADO_VIDEO_MAX_S = 120;
+const TELHADO_ALVO_BYTES = 45 * 1024 * 1024;
+const TELHADO_LADO_FOTO = 3840;
+
+export interface OpcoesMidia { telhado?: boolean; progresso?: (texto: string) => void }
+
+async function reduzirVideoDeDrone(f: File, progresso?: (texto: string) => void): Promise<{ arquivo: Blob; segundos: number }> {
+  if (typeof (globalThis as { VideoEncoder?: unknown }).VideoEncoder === 'undefined') {
+    throw new Error('Este navegador não consegue reduzir o vídeo. Use o Chrome ou o Edge no computador.');
+  }
+  const mb = await import('mediabunny');
+  const entrada = new mb.Input({ source: new mb.BlobSource(f), formats: mb.ALL_FORMATS });
+  let segundos: number;
+  try {
+    segundos = await entrada.computeDuration();
+  } catch {
+    throw new Error(`"${f.name}": não foi possível ler este vídeo. Use o arquivo MP4 ou MOV original do drone.`);
+  }
+  if (!Number.isFinite(segundos) || segundos <= 0) throw new Error(`"${f.name}": não deu para ler a duração do vídeo.`);
+  if (segundos > TELHADO_VIDEO_MAX_S + 0.5) {
+    throw new Error(`"${f.name}" tem ${Math.floor(segundos / 60)} min ${Math.round(segundos % 60)} s: o limite é 2 minutos por vídeo. Corte o trecho que interessa e envie de novo.`);
+  }
+  const faixa = await entrada.getPrimaryVideoTrack();
+  if (!faixa) throw new Error(`"${f.name}": este arquivo não tem vídeo.`);
+  const deitado = faixa.displayWidth >= faixa.displayHeight;
+  // taxa: até 6 Mbps; em vídeo longo desce para o arquivo caber no alvo (2 min ≈ 2,9 Mbps)
+  const taxa = Math.max(1_500_000, Math.min(6_000_000, Math.floor((TELHADO_ALVO_BYTES * 8) / segundos) - 96_000));
+  const saida = new mb.Output({ format: new mb.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new mb.BufferTarget() });
+  const conversao = await mb.Conversion.init({
+    input: entrada,
+    output: saida,
+    video: {
+      ...(Math.max(faixa.displayWidth, faixa.displayHeight) > 1920 ? (deitado ? { width: 1920 } : { height: 1920 }) : {}),
+      codec: 'avc',
+      bitrate: taxa,
+      frameRate: 30,
+    },
+    audio: { codec: 'aac', bitrate: 96_000, numberOfChannels: 2 },
+  });
+  if (!conversao.isValid) throw new Error(`"${f.name}": este vídeo não pôde ser convertido neste navegador. Exporte em MP4 (H.264) e tente de novo.`);
+  conversao.onProgress = (p) => progresso?.(`Reduzindo o vídeo… ${Math.round(p * 100)}%`);
+  progresso?.('Reduzindo o vídeo… 0%');
+  await conversao.execute();
+  const dados = saida.target.buffer;
+  if (!dados) throw new Error(`"${f.name}": a conversão do vídeo falhou. Tente de novo.`);
+  return { arquivo: new Blob([dados], { type: 'video/mp4' }), segundos };
+}
+
+export async function prepararMidia(f: File, opcoes: OpcoesMidia = {}): Promise<MidiaPronta> {
   const video = f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(f.name);
+  if (video && opcoes.telhado) {
+    const r = await reduzirVideoDeDrone(f, opcoes.progresso);
+    if (r.arquivo.size > VIDEO_MAX_BYTES) throw new Error(`"${f.name}": mesmo reduzido o vídeo passou de 50 MB. Corte um trecho menor.`);
+    const mini = (await posterDoVideo(r.arquivo)) ?? undefined;
+    return { midia: 'video', arquivo: r.arquivo, mini, sha256: await sha256(r.arquivo), duracaoMs: Math.round(r.segundos * 1000) };
+  }
   if (video) {
     if (f.type !== 'video/mp4' && !/\.mp4$/i.test(f.name)) throw new Error(`"${f.name}": envie o vídeo em MP4 (igual ao app).`);
     if (f.size > VIDEO_MAX_BYTES) throw new Error(`"${f.name}": vídeo maior que 50 MB. Grave pelo app — ele já grava o vídeo compactado.`);
@@ -95,7 +151,7 @@ export async function prepararMidia(f: File): Promise<MidiaPronta> {
   }
   if (!f.type.startsWith('image/')) throw new Error(`"${f.name}": envie foto (JPG/PNG) ou vídeo MP4.`);
   const img = await carregarImagem(f);
-  const arquivo = await jpg(img, LADO_FOTO, 0.86);
+  const arquivo = await jpg(img, opcoes.telhado ? TELHADO_LADO_FOTO : LADO_FOTO, 0.86);
   if (arquivo.size > FOTO_MAX_BYTES) throw new Error(`"${f.name}": foto maior que 15 MB mesmo depois de reduzida.`);
   const mini = await jpg(img, LADO_MINI, 0.75);
   return { midia: 'foto', arquivo, mini, sha256: await sha256(arquivo) };

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type PointerEvent as EventoPonteiro, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Icone } from './Icone';
 import { mensagemErro } from '../util';
 
@@ -151,7 +152,8 @@ export function Modal({ titulo, aoFechar, children, rodape, largura, sujo, fixo 
       }, 0);
     };
   }, [tentarFechar, quemAbriu]);
-  return (
+  // No <body>, fora da pilha de camadas de quem abriu: nada da tela (bolinhas das etapas, barras fixas) fica por cima.
+  return createPortal(
     <div className="fundo-modal" onMouseDown={(e) => e.target === e.currentTarget && tentarFechar('fora')}>
       <div ref={caixa} tabIndex={-1} className="modal" role="dialog" aria-modal="true" aria-label={titulo} style={largura ? { width: `min(${largura}px, 100%)` } : undefined}>
         <div className="modal-cab">
@@ -161,7 +163,8 @@ export function Modal({ titulo, aoFechar, children, rodape, largura, sujo, fixo 
         <div className="modal-corpo">{children}</div>
         {rodape && <div className="modal-rodape">{rodape}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

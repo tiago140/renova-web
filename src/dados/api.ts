@@ -3,7 +3,7 @@
 import type {
   AcessoImob, Agendamento, Ajustes, BloqueiosLiberacao, Rescisao, ResultadoBusca, Vaga, AgendamentoForm, Assinatura, ContestacaoCompleta, ContestacaoQuadro, ContestacaoResumo, EventoLinha,
   Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Papel, Parte, PartesVistoria, PedidoImob, Perfil, Pessoa, RespostaSituacao,
-  RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia, MedidoresDoLaudo, DadosMedidor, ChavesDoLaudo, ChavesLaudo, SugestaoContestacao,
+  RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia, MedidoresDoLaudo, DadosMedidor, DadosAmbientePainel, ChavesDoLaudo, ChavesLaudo, SugestaoContestacao,
   AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador, ModoAtribuicao, ResultadoAtribuicao, EquipeRegioes, LimiteRegiao, ResultadoTroca, TrocaTexto,
   SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada } from './tipos';
 
@@ -162,7 +162,11 @@ export interface Dados {
   /** Só ADM master: tira do laudo / restaura uma foto do app, ou exclui uma incluída pelo painel (rv_midia_painel). */
   ajustarMidia(vistoriaId: string, acao: 'ocultar' | 'restaurar' | 'excluir', fotoId: string, motivo?: string): Promise<void>;
   /** Só ADM master: inclui foto (vira JPG) ou vídeo MP4 de até 15 s num item; mesmos limites do app. */
-  incluirMidia(vistoriaId: string, itemId: string, arquivo: File, motivo?: string): Promise<void>;
+  incluirMidia(vistoriaId: string, itemId: string, arquivo: File, motivo?: string, opcoes?: { telhado?: boolean; progresso?: (texto: string) => void }): Promise<void>;
+  /** Cria ou altera um ambiente pelo painel (itens e texto); devolve o id — só a equipe Renova. */
+  salvarAmbientePainel(vistoriaId: string, ambiente: DadosAmbientePainel): Promise<{ id: string }>;
+  /** Exclui um ambiente criado pelo painel, com as fotos incluídas nele. */
+  excluirAmbientePainel(vistoriaId: string, ambienteId: string): Promise<void>;
   corrigirTexto(c: { vistoria_id: string; item_id: string; ambiente: string; item: string; texto_original: string; texto_corrigido: string }): Promise<void>;
   /** Localizar e substituir: troca o texto de vários itens de uma vez (tudo ou nada; confere o texto atual). */
   substituirTextos(vistoriaId: string, trocas: TrocaTexto[]): Promise<ResultadoTroca>;

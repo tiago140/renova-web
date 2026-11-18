@@ -303,10 +303,22 @@ export interface ItemLaudo {
   fotosRemovidas?: FotoLaudo[];
 }
 
+/** Ambiente incluído pelo painel (rv_ambiente_painel_salvar). `id` vazio = novo. */
+export interface DadosAmbientePainel {
+  id?: string;
+  nome: string;
+  tipo: 'comum' | 'telhado';
+  itens: { id?: string; nome: string; descricao: string }[];
+}
+
 export interface AmbienteLaudo {
   id: string;
   numero: number;
   nome: string;
+  /** Criado pelo painel (dá para editar e excluir pelo web). */
+  painel?: boolean;
+  /** 'telhado' = Vistoria de telhado (imagens de drone): vídeo de até 2 min. */
+  tipo?: string;
   observacao?: string;
   itens: ItemLaudo[];
 }
