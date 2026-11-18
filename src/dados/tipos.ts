@@ -291,6 +291,8 @@ export interface ItemLaudo {
   entrada?: { texto: string; fotos: FotoLaudo[]; numero?: string }; // saída: o mesmo item na entrada
   entradaItemId?: string;
   subitem: boolean;
+  /** Item incluído pelo painel (num ambiente do painel ou a mais num ambiente do app). */
+  painel?: boolean;
   classificacao?: string;
   reparo?: string;
   entradaTexto?: string;
@@ -307,7 +309,8 @@ export interface ItemLaudo {
 export interface DadosAmbientePainel {
   id?: string;
   nome: string;
-  tipo: 'comum' | 'telhado';
+  /** 'extra' = itens a mais num ambiente que veio do app (`id` = o id desse ambiente). */
+  tipo: 'comum' | 'telhado' | 'extra';
   itens: { id?: string; nome: string; descricao: string }[];
 }
 

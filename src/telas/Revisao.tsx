@@ -508,11 +508,15 @@ const NOME_TELHADO = 'Telhado · imagens de drone';
 function ModalAmbientePainel({ vistoriaId, ambiente, aoFechar, aoSalvar }: { vistoriaId: string; ambiente?: AmbienteLaudo; aoFechar: () => void; aoSalvar: () => void }) {
   const aviso = useAviso();
   const novo = !ambiente;
+  // ambiente que veio do app: aqui só entram (ou mudam) os itens incluídos pelo painel
+  const extra = !!ambiente && !ambiente.painel;
   const [tipo, setTipo] = useState<'comum' | 'telhado'>(ambiente?.tipo === 'telhado' ? 'telhado' : 'comum');
   const [nome, setNome] = useState(ambiente?.nome ?? '');
   // item que já existe: o texto se corrige no próprio item (clicando nele); aqui só o nome
   const [itens, setItens] = useState<{ id?: string; nome: string; descricao: string; existente?: boolean }[]>(
-    ambiente ? ambiente.itens.map((i) => ({ id: i.id, nome: i.nome, descricao: i.textoOriginal ?? i.texto, existente: true })) : [{ nome: '', descricao: '' }],
+    ambiente
+      ? [...ambiente.itens.filter((i) => !extra || i.painel).map((i) => ({ id: i.id, nome: i.nome, descricao: i.textoOriginal ?? i.texto, existente: true })), ...(extra ? [{ nome: '', descricao: '' }] : [])]
+      : [{ nome: '', descricao: '' }],
   );
   const [sujo, setSujo] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -526,13 +530,13 @@ function ModalAmbientePainel({ vistoriaId, ambiente, aoFechar, aoSalvar }: { vis
   }
   const mudarItem = (k: number, c: Partial<{ nome: string; descricao: string }>) => { setItens(itens.map((x, j) => (j === k ? { ...x, ...c } : x))); setSujo(true); };
   const validos = itens.filter((i) => i.nome.trim());
-  const tirados = ambiente ? ambiente.itens.filter((i) => !itens.some((x) => x.id === i.id)) : [];
+  const tirados = ambiente ? ambiente.itens.filter((i) => (!extra || i.painel) && !itens.some((x) => x.id === i.id)) : [];
   async function salvar() {
     if (tirados.some((i) => i.fotos.length) && !confirm(`${tirados.length === 1 ? 'O item tirado tem fotos' : 'Itens tirados têm fotos'} incluídas pelo painel: elas saem do laudo junto. Continuar?`)) return;
     setSalvando(true);
     try {
-      await dados.salvarAmbientePainel(vistoriaId, { id: ambiente?.id, nome: nome.trim(), tipo, itens: validos.map((i) => ({ id: i.id, nome: i.nome.trim(), descricao: i.descricao.trim() })) });
-      aviso(novo ? 'Ambiente incluído. Agora inclua as fotos em cada item dele.' : 'Ambiente salvo.');
+      await dados.salvarAmbientePainel(vistoriaId, { id: ambiente?.id, nome: nome.trim(), tipo: extra ? 'extra' : tipo, itens: validos.map((i) => ({ id: i.id, nome: i.nome.trim(), descricao: i.descricao.trim() })) });
+      aviso(novo ? 'Ambiente incluído. Agora inclua as fotos em cada item dele.' : extra ? 'Itens salvos.' : 'Ambiente salvo.');
       aoSalvar();
     } catch (e) {
       aviso(mensagemErro(e), true);
@@ -541,12 +545,12 @@ function ModalAmbientePainel({ vistoriaId, ambiente, aoFechar, aoSalvar }: { vis
     }
   }
   return (
-    <Modal titulo={novo ? 'Incluir ambiente pelo painel' : `Editar ${ambiente.nome}`} aoFechar={aoFechar} sujo={sujo}
+    <Modal titulo={novo ? 'Incluir ambiente pelo painel' : extra ? `Incluir item em ${ambiente.nome}` : `Editar ${ambiente.nome}`} aoFechar={aoFechar} sujo={sujo}
       rodape={(
         <>
           <span className="cresce" />
           <button className="btn" onClick={aoFechar}>Cancelar</button>
-          <button className="btn btn-marinho" disabled={salvando || nome.trim().length < 2 || !validos.length || (!sujo && !novo)} onClick={salvar}>{salvando ? 'Salvando…' : novo ? 'Incluir ambiente' : 'Salvar'}</button>
+          <button className="btn btn-marinho" disabled={salvando || (!extra && (nome.trim().length < 2 || !validos.length)) || (!sujo && !novo)} onClick={salvar}>{salvando ? 'Salvando…' : novo ? 'Incluir ambiente' : 'Salvar'}</button>
         </>
       )}>
       <div className="pilha" style={{ gap: 12 }}>
@@ -560,18 +564,18 @@ function ModalAmbientePainel({ vistoriaId, ambiente, aoFechar, aoSalvar }: { vis
             {tipo === 'telhado' && <small className="suave" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400, fontSize: 12.5 }}>Aceita fotos e vídeos do drone. O vídeo pode ter até 2 minutos e qualquer tamanho: ele é reduzido aqui, antes de subir.</small>}
           </div>
         )}
-        <label className="campo">
+        {!extra && <label className="campo">
           <span>Nome do ambiente *</span>
           <input className="entrada" maxLength={80} value={nome} placeholder={tipo === 'telhado' ? NOME_TELHADO : 'ex.: Área gourmet, Edícula, Depósito'} onChange={(e) => { setNome(e.target.value); setSujo(true); }} />
-        </label>
+        </label>}
         <div className="campo">
-          <span>Itens *</span>
+          <span>{extra ? 'Itens incluídos pelo painel' : 'Itens *'}</span>
           <div className="pilha" style={{ gap: 8 }}>
             {itens.map((i, k) => (
               <div key={i.id ?? `novo-${k}`} className="pilha" style={{ gap: 4, border: '1px solid var(--linha, #dfe3e8)', borderRadius: 10, padding: 8 }}>
-                <div style={{ display: 'grid', gridTemplateColumns: itens.length > 1 ? '1fr auto' : '1fr', gap: 6, alignItems: 'center' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: itens.length > 1 || extra ? '1fr auto' : '1fr', gap: 6, alignItems: 'center' }}>
                   <input className="entrada" maxLength={80} value={i.nome} placeholder={tipo === 'telhado' ? 'ex.: Vista aérea, Telhas, Calhas e rufos, Caixa d’água' : 'ex.: Teto, Paredes, Piso, Porta'} aria-label={`Nome do item ${k + 1}`} onChange={(e) => mudarItem(k, { nome: e.target.value })} />
-                  {itens.length > 1 && <button type="button" className="btn btn-p btn-fantasma" aria-label={`Tirar o item ${k + 1}`} onClick={() => { setItens(itens.filter((_, j) => j !== k)); setSujo(true); }}><Icone nome="lixo" tam={15} /></button>}
+                  {(itens.length > 1 || extra) && <button type="button" className="btn btn-p btn-fantasma" aria-label={`Tirar o item ${k + 1}`} onClick={() => { setItens(itens.filter((_, j) => j !== k)); setSujo(true); }}><Icone nome="lixo" tam={15} /></button>}
                 </div>
                 {i.existente
                   ? <small className="suave" style={{ textTransform: 'none', letterSpacing: 0, fontWeight: 400, fontSize: 12 }}>Para mudar o texto deste item, clique no texto dele na vistoria.</small>
@@ -582,8 +586,10 @@ function ModalAmbientePainel({ vistoriaId, ambiente, aoFechar, aoSalvar }: { vis
           </div>
         </div>
         <div className="suave pequeno">
-          O ambiente entra no fim do laudo (use <b>Reordenar</b> para mudar de lugar) e vale para o PDF, a versão web e os links.
-          As fotos são incluídas depois, em cada item, pelo ADM master.
+          {extra
+            ? <>Os itens entram no fim deste ambiente, depois dos que vieram do app, e valem para o PDF, a versão web e os links. </>
+            : <>O ambiente entra no fim do laudo (use <b>Reordenar</b> para mudar de lugar) e vale para o PDF, a versão web e os links. </>}
+          As fotos são incluídas depois, em cada item.
         </div>
       </div>
     </Modal>
@@ -950,9 +956,11 @@ function Ambiente({ a, rc, urls, saida, recarregar, abrir }: { a: AmbienteLaudo;
             <button className="btn btn-p btn-fantasma" onClick={excluir} title="Excluir este ambiente, incluído pelo painel"><Icone nome="lixo" tam={15} /></button>
           </>
         )}
+        {conta.gestor && !a.painel && <button className="btn btn-p so-desk" onClick={() => setEditar(true)} title="Incluir itens neste ambiente pelo painel (ou mudar os que foram incluídos)">+ Item</button>}
         {conta.gestor && !a.painel && <button className="btn btn-p so-desk" onClick={() => setRefazer(true)}><Icone nome="refazer" tam={16} />Refazer ambiente</button>}
         {/* celular: o índice lateral e o botão acima somem — ficam neste menu */}
         <MenuMais className="so-cel" rotulo={`Ações do ambiente ${a.nome}`} itens={[
+          ...(conta.gestor && !a.painel ? [{ rotulo: 'Incluir item', ic: 'lapis' as const, ao: () => setEditar(true) }] : []),
           ...(conta.gestor ? [{ rotulo: 'Refazer ambiente', ic: 'refazer' as const, ao: () => setRefazer(true) }] : []),
           ...(rc.laudo.ambientes.length > 1 ? [{ rotulo: 'Ir para o ambiente', titulo: true }] : []),
           ...rc.laudo.ambientes.filter((x) => x.id !== a.id).map((x) => ({
@@ -1167,6 +1175,8 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
   const [verDif, setVerDif] = useState(false);
   const [verAvisos, setVerAvisos] = useState(false);
   const [ocupado, setOcupado] = useState(false);
+  // Fotos: no item que veio do app, só o ADM master mexe; no item incluído pelo painel, toda a equipe Renova.
+  const podeMidia = conta.master || (conta.gestor && !!i.painel);
   const achados = conta.gestor ? rc.achados.filter((x) => x.item_id === i.id) : [];
   const destaque = new Set(achados.filter((x) => x.situacao === 'aberto' && x.foto_indice != null).map((x) => x.foto_indice!));
   const refs = rc.refazer.filter((x) => x.item_id === i.id && x.situacao === 'pendente');
@@ -1232,15 +1242,15 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
           <div className="lado-saida">
             <div className="rotulo-lado">{rotuloTipo(rc.resumo.tipo)}</div>
             {texto}
-            <Fotos fotos={i.fotos} urls={urls} destaque={destaque} rotulo={rotulo} abrir={abrir} remover={conta.master ? removerMidia : undefined} />
-            {conta.master && <MidiasMaster i={i} vistoriaId={rc.resumo.id} urls={urls} ocupado={ocupado} acao={acao} telhado={a.tipo === 'telhado'} />}
+            <Fotos fotos={i.fotos} urls={urls} destaque={destaque} rotulo={rotulo} abrir={abrir} remover={podeMidia ? removerMidia : undefined} />
+            {podeMidia && <MidiasMaster i={i} vistoriaId={rc.resumo.id} urls={urls} ocupado={ocupado} acao={acao} telhado={a.tipo === 'telhado'} />}
           </div>
         </div>
       ) : (
         <>
           {texto}
-          <Fotos fotos={i.fotos} urls={urls} destaque={destaque} rotulo={rotulo} abrir={abrir} remover={conta.master ? removerMidia : undefined} />
-          {conta.master && <MidiasMaster i={i} vistoriaId={rc.resumo.id} urls={urls} ocupado={ocupado} acao={acao} telhado={a.tipo === 'telhado'} />}
+          <Fotos fotos={i.fotos} urls={urls} destaque={destaque} rotulo={rotulo} abrir={abrir} remover={podeMidia ? removerMidia : undefined} />
+          {podeMidia && <MidiasMaster i={i} vistoriaId={rc.resumo.id} urls={urls} ocupado={ocupado} acao={acao} telhado={a.tipo === 'telhado'} />}
         </>
       )}
 

@@ -105,6 +105,7 @@ export function montarLaudo(
       entrada: ent ? { texto: ent.texto, fotos: ent.fotos, numero: ent.numero } : txt(i.entrada_texto) ? { texto: txt(i.entrada_texto), fotos: [] } : undefined,
       entradaItemId: txt(i.entrada_item_id) || undefined,
       subitem: !!i.pai_id,
+      painel: txt(i.origem) === 'painel' || undefined,
       classificacao: txt(i.classificacao) || undefined,
       reparo: txt(i.reparo) || undefined,
       entradaTexto: txt(i.entrada_texto) || undefined,
