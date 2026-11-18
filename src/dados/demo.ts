@@ -766,6 +766,7 @@ export const dadosDemo: Dados = {
   },
   async ajustarMidia() { throw new Error('No modo demonstração as fotos não mudam.'); },
   async incluirMidia() { throw new Error('No modo demonstração as fotos não mudam.'); },
+  async criarVistoriaWeb() { await espera(150); return { id: '7f1c2a10-0000-4000-8000-000000000001', nova: false }; },
   async salvarAmbientePainel() { await espera(150); return { id: 'painel-demo' }; },
   async excluirAmbientePainel() { await espera(150); },
   async urlsFotos(caminhos) {

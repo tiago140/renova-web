@@ -660,6 +660,9 @@ export const real: Dados = {
   async ajustarMidia(vistoriaId, acao, fotoId, motivo) {
     ok(await sb().rpc('rv_midia_painel', { p_vistoria: vistoriaId, p_acao: acao, p_foto: fotoId, p_motivo: motivo || null }), 'ajustar a foto');
   },
+  async criarVistoriaWeb(agendaId) {
+    return ok(await sb().rpc('rv_vistoria_web_criar', { p_agenda: agendaId }) as R<{ id: string; nova: boolean }>, 'criar a vistoria');
+  },
   async salvarAmbientePainel(vistoriaId, ambiente) {
     return ok(await sb().rpc('rv_ambiente_painel_salvar', { p_vistoria: vistoriaId, p_ambiente: ambiente }) as R<{ id: string }>, 'gravar o ambiente');
   },

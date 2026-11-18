@@ -163,6 +163,8 @@ export interface Dados {
   ajustarMidia(vistoriaId: string, acao: 'ocultar' | 'restaurar' | 'excluir', fotoId: string, motivo?: string): Promise<void>;
   /** Só ADM master: inclui foto (vira JPG) ou vídeo MP4 de até 15 s num item; mesmos limites do app. */
   incluirMidia(vistoriaId: string, itemId: string, arquivo: File, motivo?: string, opcoes?: { telhado?: boolean; progresso?: (texto: string) => void }): Promise<void>;
+  /** "Fazer pelo web": cria a vistoria vazia do agendamento (ou devolve a que já existe) — só a equipe Renova. */
+  criarVistoriaWeb(agendaId: string): Promise<{ id: string; nova: boolean }>;
   /** Cria ou altera um ambiente pelo painel (itens e texto); devolve o id — só a equipe Renova. */
   salvarAmbientePainel(vistoriaId: string, ambiente: DadosAmbientePainel): Promise<{ id: string }>;
   /** Exclui um ambiente criado pelo painel, com as fotos incluídas nele. */

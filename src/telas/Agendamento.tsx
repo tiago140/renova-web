@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { Agendado } from '../dados';
 import { dados } from '../dados';
 import type { Agendamento as Ag, ChavesLocal, Garantia, Imovel, Mobilia, Parte, TipoAgenda, VistoriaResumo } from '../dados/tipos';
@@ -50,6 +50,21 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
   const aviso = useAviso();
   const conta = useConta();
   const a = existente?.a;
+  const navegar = useNavigate();
+  const [criandoWeb, setCriandoWeb] = useState(false);
+  async function fazerPeloWeb() {
+    if (!a) return;
+    if (!confirm('Fazer esta vistoria pelo web? A vistoria é criada vazia para você incluir os ambientes, os textos e as fotos pelo painel. Se um vistoriador já estiver fazendo pelo app, combine com ele antes.')) return;
+    setCriandoWeb(true);
+    try {
+      const r = await dados.criarVistoriaWeb(a.id);
+      if (!r.nova) aviso('Este agendamento já tinha uma vistoria: abrindo a que existe.');
+      navegar(`/vistorias/${r.id}`);
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+      setCriandoWeb(false);
+    }
+  }
   const im0 = existente?.imovel ?? imovelInicial;
   const [imovel, setImovel] = useState<Imovel | null>(im0);
   const [tipo, setTipo] = useState<TipoAgenda>(((a?.tipo ?? tipoInicial ?? 'ENTRADA').toUpperCase() as TipoAgenda));
@@ -176,6 +191,13 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
           <section className="card">
             <Ciclo etapa={etapaDe({ situacao: existente?.vistoria?.situacao, vist: a.vist_email, temVistoria: !!existente?.vistoria })} liberadaIa={!!existente?.vistoria?.liberada_pela_ia} />
             {existente?.vistoria && <Link className="btn btn-p" style={{ marginTop: 10 }} to={`/vistorias/${existente.vistoria.id}`}><Icone nome="vistoria" tam={16} />Abrir a vistoria</Link>}
+            {/* Equipe Renova: monta a vistoria deste agendamento pelo painel, sem o app (Tiago, 18/11/2026). */}
+            {conta.gestor && !existente?.vistoria && !frustrada && (
+              <div className="pilha" style={{ gap: 4, marginTop: 10 }}>
+                <button type="button" className="btn btn-marinho" style={{ alignSelf: 'flex-start' }} disabled={criandoWeb} onClick={fazerPeloWeb}><Icone nome="vistoria" tam={16} />{criandoWeb ? 'Criando…' : 'Fazer pelo web'}</button>
+                <span className="suave pequeno">Cria a vistoria deste agendamento para você incluir os ambientes, os textos e as fotos pelo painel, sem o app. As fotos ficam com a data e a hora do envio, e o laudo sai sem a assinatura do vistoriador.</span>
+              </div>
+            )}
           </section>
         )}
         {a && conta.gestor && <VistoriaDoApp agendaId={a.id} />}
