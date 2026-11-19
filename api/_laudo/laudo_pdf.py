@@ -126,6 +126,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas as rl_canvas
 from reportlab.platypus import (BaseDocTemplate, CondPageBreak, Flowable, Frame, KeepTogether, PageBreak,
+                                PageBreakIfNotEmpty,
                                 PageTemplate, Paragraph, Spacer, Table, TableStyle)
 
 sys.path.insert(0, str(Path(__file__).parent))
@@ -2213,8 +2214,9 @@ def declaracao_assinaturas(fotos, prazo, paginas="{paginas}"):
 
 def pagina_assinaturas(laudo, abertura=None):
     """Bloco final ASSINATURAS (laudo["assinaturas"], montado por snapshot_para_laudo.assinaturas_do_laudo): segue
-    logo depois da data do laudo, na mesma página (sem página nova, pedido do Tiago, 01/11/2026); `abertura` (a data)
-    fica junto do título e do 1º grupo, para a data nunca ficar sozinha no fim de uma página. Título, referência do laudo e os grupos LOCADOR / LOCATÁRIO / OUTRAS PARTES em duas colunas, sem
+    sempre em página nova, numa folha só de assinaturas (pedido do Tiago, 19/11/2026; antes seguia na mesma página
+    e a empresa ficava numa página e a linha do sócio na seguinte). `abertura` (a data do laudo) abre essa folha,
+    junto do título. Cada grupo e cada empresa com os seus sócios ficam inteiros na mesma página. Título, referência do laudo e os grupos LOCADOR / LOCATÁRIO / OUTRAS PARTES em duas colunas, sem
     molduras, com bastante espaço para assinar. [] se não houver o bloco (ou o PDF foi pedido sem assinaturas)."""
     ass = laudo.get("assinaturas")
     if not isinstance(ass, dict) or not ass.get("grupos"):
@@ -2238,20 +2240,20 @@ def pagina_assinaturas(laudo, abertura=None):
         for it in g["itens"]:
             if it.get("tipo") == "empresa":
                 fechar()
-                bloco += [Spacer(1, 4 * mm), EmpresaParte(it["titulo"], it["texto"], it.get("assinado") or "")]
+                # a empresa nunca se separa das linhas dos sócios que assinam por ela
+                emp = [Spacer(1, 4 * mm), EmpresaParte(it["titulo"], it["texto"], it.get("assinado") or "")]
                 socios = it.get("socios") or []
                 for i in range(0, len(socios), 2):
-                    bloco.append(LinhaAssinaturas(socios[i:i + 2]))
+                    emp.append(LinhaAssinaturas(socios[i:i + 2]))
+                bloco.append(KeepTogether(emp))
             else:
                 soltos.append(it)
         fechar()
         # quebra de página: o grupo inteiro (título + linhas) fica junto; grupo maior que a página quebra entre linhas.
         # O 1º grupo leva junto a data e o título ASSINATURAS (nada fica órfão no fim da página).
         if not n_grupo:
-            # só até a 1ª linha de assinaturas fica colada à data e ao título; as demais linhas do grupo podem
-            # descer para a página seguinte (assim a assinatura sobe para logo depois da data)
-            topo = list(abertura or []) + story + bloco[:3]
-            story = [KeepTogether(topo)] + bloco[3:]
+            # folha nova (sem criar página em branco se já estiver no topo); data, título e o 1º grupo juntos
+            story = [PageBreakIfNotEmpty(), KeepTogether(list(abertura or []) + story + bloco)]
         else:
             story += [KeepTogether(bloco)]
     return story
