@@ -10,7 +10,7 @@ import { VistoriaDoApp } from './VistoriaDoApp';
 import { sb } from '../dados/supabase';
 import { useConta } from '../conta';
 import { Icone } from '../ui/Icone';
-import { EscolhaMobilia, EscolherImovel, ResumoImovel } from '../ui/Imovel';
+import { EscolhaMobilia, EscolherImovel, FormImovel, ResumoImovel, faltasImovel, textoFaltas } from '../ui/Imovel';
 import { EditorPartes, assinaturaPartes, erroPartes, partesParaSalvar } from '../ui/Partes';
 import { EscolhaGarantia } from '../ui/Garantia';
 import { EscolhaHorario, horarioParaSalvar, type ValorHorario } from '../ui/Horario';
@@ -83,8 +83,9 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
   const [vist, setVist] = useState(a?.vist_email?.toLowerCase() ?? '');
   const [imobId, setImobId] = useState<string | null>(im0?.imob_id ?? null);
   const [m2, setM2] = useState<number | null>(a?.m2 ?? im0?.m2 ?? null);
-  const [mobilia, setMobilia] = useState<Mobilia>(a?.mobilia ?? im0?.mobilia ?? (a?.mobiliado ? 'mobiliado' : 'sem'));
-  const [planejados, setPlanejados] = useState<boolean>(a?.planejados ?? im0?.planejados ?? false);
+  const [mobilia, setMobilia] = useState<Mobilia | null>(a?.mobilia ?? im0?.mobilia ?? (a?.mobiliado ? 'mobiliado' : null));
+  const [planejados, setPlanejados] = useState<boolean | null>(a?.planejados ?? im0?.planejados ?? null);
+  const [completando, setCompletando] = useState(false);
   const [chaves, setChaves] = useState<ChavesLocal | null>(a?.chaves_local ?? null);
   const [chavesContato, setChavesContato] = useState(a?.chaves_contato ?? '');
   // Partes do contrato: as do agendamento; sem elas, as antigas da locação (inquilino/locador) já aparecem preenchidas.
@@ -127,6 +128,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
 
   function usarImovel(i: Imovel) {
     setImovel(i);
+    setCompletando(false);
     if (i.m2) setM2(i.m2);
     if (i.mobilia) setMobilia(i.mobilia);
     if (i.planejados != null) setPlanejados(i.planejados);
@@ -146,6 +148,11 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
     setErro('');
     if (travado) return setErro('Esta vistoria já subiu do celular. Só o Tiago pode alterar o agendamento.');
     if (!imovel) return setErro('Escolha ou cadastre o imóvel.');
+    // Agendamento novo: o cadastro do imóvel precisa estar completo (endereço, tipo, m², mobília e planejados).
+    if (!a?.id) {
+      const faltas = faltasImovel({ ...imovel, m2, mobilia, planejados });
+      if (faltas.length) return setErro(`Complete o cadastro do imóvel antes de agendar. ${textoFaltas(faltas)}`);
+    }
     if (!dia) return setErro('Informe a data.');
     const h = horarioParaSalvar(tipo, horario);
     if (h.erro) return setErro(h.erro);
@@ -203,11 +210,22 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
         {a && conta.gestor && <VistoriaDoApp agendaId={a.id} />}
         <section className="card pilha">
           <h2>1. Imóvel</h2>
-          {imovel ? (
-            <div className="linha-entre" style={{ alignItems: 'flex-start' }}>
-              <ResumoImovel i={imovel} />
-              <button className="btn btn-p" onClick={() => setImovel(null)}>Trocar imóvel</button>
-            </div>
+          {imovel && completando ? (
+            <FormImovel inicial={{ ...imovel, m2: m2 ?? imovel.m2, mobilia: mobilia ?? imovel.mobilia, planejados: planejados ?? imovel.planejados }} textoSalvar="Salvar cadastro do imóvel" aoCancelar={() => setCompletando(false)} aoSalvar={usarImovel} />
+          ) : imovel ? (
+            <>
+              <div className="linha-entre" style={{ alignItems: 'flex-start' }}>
+                <ResumoImovel i={{ ...imovel, m2: m2 ?? imovel.m2, mobilia: mobilia ?? imovel.mobilia, planejados: planejados ?? imovel.planejados }} />
+                <div className="linha" style={{ gap: 6 }}>
+                  <button className="btn btn-p" onClick={() => setCompletando(true)}>Editar cadastro</button>
+                  <button className="btn btn-p" onClick={() => setImovel(null)}>Trocar imóvel</button>
+                </div>
+              </div>
+              {(() => {
+                const f = faltasImovel({ ...imovel, m2, mobilia, planejados });
+                return f.length ? <div className="aviso aviso-info pequeno"><Icone nome="alerta" />Cadastro do imóvel incompleto. {textoFaltas(f)} Complete em “Editar cadastro” ou nos campos abaixo.</div> : null;
+              })()}
+            </>
           ) : (
             <>
               {a && !a.imovel_id && <div className="aviso aviso-info pequeno"><Icone nome="info" />Este agendamento é do painel antigo ({a.imovel}). Escolha o imóvel no cadastro único para ligar os dois.</div>}
@@ -241,7 +259,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
               </select>
             </label>
             <label className="campo"><span>Código do cliente</span><input value={codCliente} onChange={(e) => setCodCliente(e.target.value.toUpperCase())} placeholder="Ex.: CA0028" maxLength={30} title="Código interno do imóvel na imobiliária. Aparece na lista de vistorias e no laudo (no lugar do REVIST)." /></label>
-            <label className="campo"><span>Área (m²)</span><input inputMode="decimal" value={m2 ?? ''} onChange={(e) => setM2(e.target.value ? Number(e.target.value.replace(',', '.')) || null : null)} /></label>
+            <label className="campo"><span>Área (m²) *</span><input inputMode="decimal" value={m2 ?? ''} onChange={(e) => setM2(e.target.value ? Number(e.target.value.replace(',', '.')) || null : null)} /></label>
           </div>
           <EscolhaHorario tipo={tipo} dia={dia} regiao={regiao} valor={horario} aoMudar={setHorario} atual={a ? { dia: a.dia, inicio: a.inicio, grupo: a.grupo } : null} />
           <EscolhaMobilia mobilia={mobilia} planejados={planejados} aoMudar={(m, p) => { setMobilia(m); setPlanejados(p); }} />

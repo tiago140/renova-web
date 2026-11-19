@@ -10,7 +10,7 @@ import type { ChavesLocal, Garantia, Imovel, Mobilia, Parte, TipoAgenda } from '
 import { Topo } from '../ui/Layout';
 import { useVoltar } from '../ui/navegacao';
 import { Icone } from '../ui/Icone';
-import { EscolhaMobilia, EscolherImovel, FormImovel, ResumoImovel } from '../ui/Imovel';
+import { EscolhaMobilia, EscolherImovel, FormImovel, ResumoImovel, faltasImovel, textoFaltas } from '../ui/Imovel';
 import { EscolhaGarantia } from '../ui/Garantia';
 import { EditorPartes, erroPartes, partesParaSalvar } from '../ui/Partes';
 import { useAviso } from '../ui/comum';
@@ -35,8 +35,9 @@ function Pedido() {
   const [horario, setHorario] = useState<ValorHorario>({ acompanhada: true, hora: null, periodo: null });
   const [feito, setFeito] = useState<(Agendado & { dia: string; quando: string }) | null>(null);
   const [m2, setM2] = useState<number | null>(null);
-  const [mobilia, setMobilia] = useState<Mobilia>('sem');
-  const [planejados, setPlanejados] = useState(false);
+  const [mobilia, setMobilia] = useState<Mobilia | null>(null);
+  const [planejados, setPlanejados] = useState<boolean | null>(null);
+  const [completando, setCompletando] = useState(false);
   const [chaves, setChaves] = useState<ChavesLocal | null>('imobiliaria');
   const [chavesContato, setChavesContato] = useState('');
   const [partes, setPartes] = useState<Parte[]>([]);
@@ -48,6 +49,7 @@ function Pedido() {
   function usar(i: Imovel) {
     setImovel(i);
     setNovoEndereco(null);
+    setCompletando(false);
     if (i.m2) setM2(i.m2);
     if (i.mobilia) setMobilia(i.mobilia);
     if (i.planejados != null) setPlanejados(!!i.planejados);
@@ -68,6 +70,8 @@ function Pedido() {
     setErro('');
     if (!conta.imob) return;
     if (!imovel) return setErro('Escolha o imóvel ou informe o endereço.');
+    const faltas = faltasImovel({ ...imovel, m2, mobilia, planejados });
+    if (faltas.length) return setErro(`Complete o cadastro do imóvel antes de pedir a vistoria. ${textoFaltas(faltas)}`);
     if (dia < hojeIso()) return setErro('Escolha uma data a partir de hoje.');
     const h = horarioParaSalvar(tipo, horario);
     if (h.erro) return setErro(h.erro);
@@ -76,7 +80,7 @@ function Pedido() {
     setEnviando(true);
     try {
       const r = await dados.imobAgendar({
-        imob_id: conta.imob.id, tipo, dia, hora: h.hora, acompanhada: h.acompanhada, imovel_id: imovel.id || null, imovel: imovel.id ? null : imovel,
+        imob_id: conta.imob.id, tipo, dia, hora: h.hora, acompanhada: h.acompanhada, imovel_id: imovel.id || null, imovel, // com imóvel já cadastrado, o banco só preenche o que estava vazio
         m2, mobilia, planejados, chaves_local: chaves, chaves_contato: chavesContato, garantia, obs, partes: partesParaSalvar(partes),
       });
       aviso('Pedido enviado.');
@@ -96,11 +100,22 @@ function Pedido() {
       <div className="pilha" style={{ maxWidth: 880 }}>
         <section className="card pilha">
           <h2>1. Imóvel</h2>
-          {imovel ? (
-            <div className="linha-entre" style={{ alignItems: 'flex-start' }}>
-              <ResumoImovel i={imovel} />
-              <button className="btn btn-p" onClick={() => setImovel(null)}>Trocar</button>
-            </div>
+          {imovel && completando ? (
+            <FormImovel salvarLocal inicial={{ ...imovel, m2: m2 ?? imovel.m2, mobilia: mobilia ?? imovel.mobilia, planejados: planejados ?? imovel.planejados }} textoSalvar="Usar estes dados" aoCancelar={() => setCompletando(false)} aoSalvar={usar} />
+          ) : imovel ? (
+            <>
+              <div className="linha-entre" style={{ alignItems: 'flex-start' }}>
+                <ResumoImovel i={{ ...imovel, m2: m2 ?? imovel.m2, mobilia: mobilia ?? imovel.mobilia, planejados: planejados ?? imovel.planejados }} />
+                <div className="linha" style={{ gap: 6 }}>
+                  <button className="btn btn-p" onClick={() => setCompletando(true)}>Completar cadastro</button>
+                  <button className="btn btn-p" onClick={() => setImovel(null)}>Trocar</button>
+                </div>
+              </div>
+              {(() => {
+                const f = faltasImovel({ ...imovel, m2, mobilia, planejados });
+                return f.length ? <div className="aviso aviso-info pequeno"><Icone nome="alerta" />Cadastro do imóvel incompleto. {textoFaltas(f)}</div> : null;
+              })()}
+            </>
           ) : novoEndereco != null ? (
             <FormImovel salvarLocal inicial={{ logradouro: novoEndereco }} textoSalvar="Usar este endereço" aoCancelar={() => setNovoEndereco(null)} aoSalvar={usar} />
           ) : (
@@ -115,7 +130,7 @@ function Pedido() {
           </div>
           <div className="grade-form">
             <label className="campo"><span>Data desejada</span><input type="date" min={hojeIso()} value={dia} onChange={(e) => { setDia(e.target.value); setHorario((x) => ({ ...x, hora: null })); }} /></label>
-            <label className="campo"><span>Área (m²)</span><input inputMode="decimal" value={m2 ?? ''} onChange={(e) => setM2(e.target.value ? Number(e.target.value.replace(',', '.')) || null : null)} /></label>
+            <label className="campo"><span>Área (m²) *</span><input inputMode="decimal" value={m2 ?? ''} onChange={(e) => setM2(e.target.value ? Number(e.target.value.replace(',', '.')) || null : null)} /></label>
           </div>
           <EscolhaHorario tipo={tipo} dia={dia} regiao={conta.imob?.regiao ?? null} valor={horario} aoMudar={setHorario} />
           <EscolhaMobilia mobilia={mobilia} planejados={planejados} aoMudar={(m, p) => { setMobilia(m); setPlanejados(p); }} />

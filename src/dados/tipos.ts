@@ -218,8 +218,8 @@ export interface AgendamentoForm {
   vist_email: string;
   imob_id: string | null;
   m2: number | null;
-  mobilia: Mobilia;
-  planejados: boolean;
+  mobilia: Mobilia | null;
+  planejados: boolean | null;
   chaves_local: ChavesLocal | null;
   chaves_contato: string;
   /** Locação já ligada ao agendamento (histórico do imóvel); o formulário não cria mais locação nem pessoa. */
@@ -702,8 +702,8 @@ export interface PedidoImob {
   imovel_id: string | null;
   imovel: Partial<Imovel> | null; // endereço novo (quando não escolheu um do cadastro)
   m2: number | null;
-  mobilia: Mobilia;
-  planejados: boolean;
+  mobilia: Mobilia | null;
+  planejados: boolean | null;
   chaves_local: ChavesLocal | null;
   chaves_contato: string;
   garantia: Garantia | null;

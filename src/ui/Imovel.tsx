@@ -10,6 +10,26 @@ import { ROTULO_MOBILIA, enderecoLinha, formatarCep, mensagemErro, soDigitos } f
 export const TIPOS_IMOVEL = ['apartamento', 'casa', 'sobrado', 'comercial', 'terreno', 'outro'];
 const rotuloTipoImovel = (t: string) => t[0].toUpperCase() + t.slice(1);
 
+/** O que falta para o cadastro do imóvel valer (Tiago, 18/11/2026): sem endereço completo, tipo, m², mobília e
+ *  planejados não se cadastra nem se agenda. A mesma lista é conferida no banco (rv_imovel_faltas). */
+export function faltasImovel(i: Partial<Imovel> | null | undefined): string[] {
+  const f: string[] = [];
+  const t = (x: unknown) => String(x ?? '').trim();
+  if (!i) return ['imóvel'];
+  if (soDigitos(i.cep ?? '').length !== 8) f.push('CEP');
+  if (!t(i.logradouro)) f.push('rua');
+  if (!t(i.numero)) f.push('número');
+  if (!t(i.bairro)) f.push('bairro');
+  if (!t(i.cidade)) f.push('cidade');
+  if (t(i.uf).length !== 2) f.push('UF');
+  if (!t(i.tipo)) f.push('tipo do imóvel');
+  if (!(Number(i.m2) > 0)) f.push('área (m²)');
+  if (!i.mobilia) f.push('mobília');
+  if (i.planejados == null) f.push('planejados (tem ou não)');
+  return f;
+}
+export const textoFaltas = (f: string[]) => `Falta ${f.length > 1 ? `${f.slice(0, -1).join(', ')} e ${f[f.length - 1]}` : f[0]}.`;
+
 export function ResumoImovel({ i }: { i: Imovel }) {
   return (
     <div>
@@ -23,6 +43,7 @@ export function ResumoImovel({ i }: { i: Imovel }) {
         {i.mobilia && <span className="selo selo-azul">{ROTULO_MOBILIA[i.mobilia]}</span>}
         {i.planejados && <span className="selo selo-azul">Planejados</span>}
         {i.codigo_imobiliaria && <span className="selo">Cód. {i.codigo_imobiliaria}</span>}
+        {faltasImovel(i).length > 0 && <span className="selo selo-laranja" title={textoFaltas(faltasImovel(i))}>Cadastro incompleto</span>}
       </div>
     </div>
   );
@@ -90,7 +111,7 @@ function valoresDaBusca(b: string): Partial<Imovel> {
 export function FormImovel({ inicial, aoSalvar, textoSalvar = 'Salvar', aoCancelar, salvarLocal }: {
   inicial?: Partial<Imovel>; aoSalvar: (i: Imovel) => void; textoSalvar?: string; aoCancelar?: () => void; salvarLocal?: boolean;
 }) {
-  const [v, setV] = useState<Partial<Imovel>>({ tipo: 'apartamento', mobilia: 'sem', planejados: false, ...inicial });
+  const [v, setV] = useState<Partial<Imovel>>({ ...inicial }); // nada pré-marcado: tipo, mobília e planejados são escolhidos por quem cadastra
   const [erro, setErro] = useState('');
   const [buscandoCep, setBuscandoCep] = useState(false);
   const [salvando, setSalvando] = useState(false);
@@ -116,9 +137,8 @@ export function FormImovel({ inicial, aoSalvar, textoSalvar = 'Salvar', aoCancel
 
   async function salvar() {
     setErro('');
-    if (!v.logradouro?.trim()) return setErro('Informe a rua (logradouro).');
-    if (!v.numero?.trim()) return setErro('Informe o número (use "s/n" se não tiver).');
-    if (!v.cidade?.trim() && soDigitos(v.cep).length !== 8) return setErro('Informe o CEP ou a cidade.');
+    const faltas = faltasImovel(v);
+    if (faltas.length) return setErro(`${textoFaltas(faltas)} Sem isso o imóvel não é cadastrado${faltas.includes('número') ? ' (sem número, use "s/n")' : ''}.`);
     if (salvarLocal) return aoSalvar({ id: '', ...v } as Imovel);
     setSalvando(true);
     try {
@@ -134,28 +154,29 @@ export function FormImovel({ inicial, aoSalvar, textoSalvar = 'Salvar', aoCancel
     <div className="pilha">
       <div className="grade-form">
         <label className="campo">
-          <span>CEP</span>
+          <span>CEP *</span>
           <div className="linha" style={{ flexWrap: 'nowrap', gap: 6 }}>
             <input inputMode="numeric" value={formatarCep(v.cep ?? '')} onChange={(e) => muda('cep', soDigitos(e.target.value))} placeholder="00000-000" />
             <button type="button" className="btn btn-p" onClick={buscarCep} disabled={buscandoCep}>{buscandoCep ? '…' : 'Buscar'}</button>
           </div>
         </label>
         <label className="campo" style={{ gridColumn: 'span 2' }}>
-          <span>Rua / avenida</span>
+          <span>Rua / avenida *</span>
           <input value={v.logradouro ?? ''} onChange={(e) => muda('logradouro', e.target.value)} />
         </label>
-        <label className="campo"><span>Número</span><input value={v.numero ?? ''} onChange={(e) => muda('numero', e.target.value)} /></label>
+        <label className="campo"><span>Número *</span><input value={v.numero ?? ''} onChange={(e) => muda('numero', e.target.value)} /></label>
         <label className="campo"><span>Complemento</span><input value={v.complemento ?? ''} onChange={(e) => muda('complemento', e.target.value)} placeholder="Ap 32, Bloco B" /></label>
-        <label className="campo"><span>Bairro</span><input value={v.bairro ?? ''} onChange={(e) => muda('bairro', e.target.value)} /></label>
-        <label className="campo"><span>Cidade</span><input value={v.cidade ?? ''} onChange={(e) => muda('cidade', e.target.value)} /></label>
-        <label className="campo"><span>UF</span><input maxLength={2} value={v.uf ?? ''} onChange={(e) => muda('uf', e.target.value.toUpperCase())} /></label>
+        <label className="campo"><span>Bairro *</span><input value={v.bairro ?? ''} onChange={(e) => muda('bairro', e.target.value)} /></label>
+        <label className="campo"><span>Cidade *</span><input value={v.cidade ?? ''} onChange={(e) => muda('cidade', e.target.value)} /></label>
+        <label className="campo"><span>UF *</span><input maxLength={2} value={v.uf ?? ''} onChange={(e) => muda('uf', e.target.value.toUpperCase())} /></label>
         <label className="campo">
-          <span>Tipo</span>
-          <select value={v.tipo ?? ''} onChange={(e) => muda('tipo', e.target.value)}>
+          <span>Tipo *</span>
+          <select value={v.tipo ?? ''} onChange={(e) => muda('tipo', e.target.value || null)}>
+            <option value="">Escolha…</option>
             {TIPOS_IMOVEL.map((t) => <option key={t} value={t}>{rotuloTipoImovel(t)}</option>)}
           </select>
         </label>
-        <label className="campo"><span>Área (m²)</span><input inputMode="decimal" value={v.m2 ?? ''} onChange={(e) => muda('m2', e.target.value ? Number(e.target.value.replace(',', '.')) || null : null)} /></label>
+        <label className="campo"><span>Área (m²) *</span><input inputMode="decimal" value={v.m2 ?? ''} onChange={(e) => muda('m2', e.target.value ? Number(e.target.value.replace(',', '.')) || null : null)} /></label>
         {!salvarLocal && (
           <>
             <label className="campo">
@@ -169,7 +190,7 @@ export function FormImovel({ inicial, aoSalvar, textoSalvar = 'Salvar', aoCancel
           </>
         )}
       </div>
-      <EscolhaMobilia mobilia={(v.mobilia as Mobilia) ?? 'sem'} planejados={!!v.planejados} aoMudar={(m, p) => setV((o) => ({ ...o, mobilia: m, planejados: p }))} />
+      <EscolhaMobilia mobilia={(v.mobilia as Mobilia) ?? null} planejados={v.planejados ?? null} aoMudar={(m, p) => setV((o) => ({ ...o, mobilia: m, planejados: p }))} />
       {!salvarLocal && (
         <label className="campo"><span>Observações do imóvel</span><textarea value={v.obs ?? ''} onChange={(e) => muda('obs', e.target.value)} placeholder="Portaria, acesso, vaga…" style={{ minHeight: 64 }} /></label>
       )}
@@ -182,11 +203,11 @@ export function FormImovel({ inicial, aoSalvar, textoSalvar = 'Salvar', aoCancel
   );
 }
 
-export function EscolhaMobilia({ mobilia, planejados, aoMudar }: { mobilia: Mobilia; planejados: boolean; aoMudar: (m: Mobilia, p: boolean) => void }) {
+export function EscolhaMobilia({ mobilia, planejados, aoMudar }: { mobilia: Mobilia | null; planejados: boolean | null; aoMudar: (m: Mobilia | null, p: boolean | null) => void }) {
   return (
     <div className="grade-2">
       <div className="campo">
-        <span>Mobília</span>
+        <span>Mobília *</span>
         <div className="opcoes">
           {(['sem', 'semi', 'mobiliado'] as Mobilia[]).map((m) => (
             <button type="button" key={m} className="opcao" aria-pressed={mobilia === m} onClick={() => aoMudar(m, planejados)}>{ROTULO_MOBILIA[m]}</button>
@@ -194,10 +215,10 @@ export function EscolhaMobilia({ mobilia, planejados, aoMudar }: { mobilia: Mobi
         </div>
       </div>
       <div className="campo">
-        <span>Móveis planejados</span>
+        <span>Móveis planejados *</span>
         <div className="opcoes">
-          <button type="button" className="opcao" aria-pressed={planejados} onClick={() => aoMudar(mobilia, true)}>Tem planejados</button>
-          <button type="button" className="opcao" aria-pressed={!planejados} onClick={() => aoMudar(mobilia, false)}>Não tem</button>
+          <button type="button" className="opcao" aria-pressed={planejados === true} onClick={() => aoMudar(mobilia, true)}>Tem planejados</button>
+          <button type="button" className="opcao" aria-pressed={planejados === false} onClick={() => aoMudar(mobilia, false)}>Não tem</button>
         </div>
       </div>
     </div>

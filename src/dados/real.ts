@@ -292,9 +292,9 @@ export const real: Dados = {
     const im = p.imovel;
     const p_dados = {
       tipo: p.tipo, dia: p.dia, hora: p.hora, acompanhada: p.acompanhada,
-      ...(p.imovel_id
-        ? { imovel_id: p.imovel_id }
-        : { imovel: { cep: soDigitos(im?.cep) || null, logradouro: im?.logradouro?.trim() ?? '', numero: im?.numero?.trim() ?? '', complemento: im?.complemento?.trim() ?? '', bairro: im?.bairro?.trim() ?? '', cidade: im?.cidade?.trim() ?? '', uf: im?.uf?.trim().toUpperCase() ?? '', tipo: im?.tipo || null } }),
+      // imóvel já cadastrado: vai o id e também os dados da tela, para o banco preencher o que estava vazio no cadastro
+      ...(p.imovel_id ? { imovel_id: p.imovel_id } : {}),
+      ...(!im ? {} : { imovel: { cep: soDigitos(im?.cep) || null, logradouro: im?.logradouro?.trim() ?? '', numero: im?.numero?.trim() ?? '', complemento: im?.complemento?.trim() ?? '', bairro: im?.bairro?.trim() ?? '', cidade: im?.cidade?.trim() ?? '', uf: im?.uf?.trim().toUpperCase() ?? '', tipo: im?.tipo || null } }),
       m2: p.m2, mobilia: p.mobilia, planejados: p.planejados, chaves_local: p.chaves_local, chaves_contato: p.chaves_contato || null,
       garantia: p.garantia ?? null, obs: p.obs.trim() || null, ...(p.partes.length ? { partes: p.partes } : {}),
     };
