@@ -55,6 +55,10 @@ export interface LinhaC {
   ia_em: string | null;
   ia_rodando: number;
   ia_na_fila: number;
+  /** "Corrigir agora" pedido na área de Correção (rv_ia_urgentes) */
+  ia_urgente?: boolean;
+  /** NOVA trabalhando (fila, agora ou rodando): itens revisados até aqui */
+  ia_progresso?: { total: number; faltam: number } | null;
   correcao_ok_em: string | null;
   correcao_ok_por: string | null;
   revisor: string | null;
@@ -163,6 +167,22 @@ export async function marcarPresenca(vistoriaId: string, aba: string, sair = fal
   return { presentes: r?.presentes ?? [], correcao_ok_em: r?.correcao_ok_em ?? null, correcao_ok_por: r?.correcao_ok_por ?? null };
 }
 
+// ---------------------------------------------------------------------------
+// Corrigir com a NOVA, várias de uma vez (rv_correcao_nova)
+// ---------------------------------------------------------------------------
+export type ModoNova = 'previa' | 'lote' | 'agora';
+export interface LinhaNova { vistoria_id: string; itens: number; na_fila: number; motivo: string | null; custo_agora: number; custo_lote: number; urgente: boolean }
+export interface ResultadoNova {
+  modo: ModoNova; vistorias: number; itens: number; linhas: LinhaNova[];
+  custo_item: number; custo_agora: number; custo_lote: number; politica: string | null;
+}
+export async function corrigirComNova(ids: string[], modo: ModoNova): Promise<ResultadoNova> {
+  if (DEMO) return demoNova(ids, modo);
+  const r = ok(await sb().rpc('rv_correcao_nova', { p_vistorias: ids, p_modo: modo }) as R<ResultadoNova>, 'pedir a correção à NOVA');
+  if (modo !== 'previa') for (const id of ids) avisarAbas(id, 'nova');
+  return r;
+}
+
 export async function concluirCorrecao(vistoriaId: string, okConcluida: boolean): Promise<void> {
   if (DEMO) { demoConcluir(vistoriaId, okConcluida); avisarAbas(vistoriaId); return; }
   ok(await sb().rpc('rv_correcao_concluir', { p_vistoria: vistoriaId, p_ok: okConcluida }) as R<null>, 'marcar a correção');
@@ -264,8 +284,12 @@ const demoAbrir = (i: number) => `7f1c2a10-0000-4000-8000-00000000000${i < 8 ? i
 const demoLinhaDe = (abrirId: string) => { for (let i = 0; i < 8; i++) if (demoAbrir(i) === abrirId) return demoId(i + 1); return abrirId; };
 const demoBase = Date.now();
 
+type NovaDemo = Record<string, { modo: 'lote' | 'agora'; em: number; total: number }>;
+/** Itens fictícios por vistoria pendente (para a prévia e o progresso da demonstração). */
+const demoItens = (i: number) => 28 + ((i * 11) % 30);
 function demoLinhas(): LinhaC[] {
   const concl = demoLer<Record<string, string | null>>('rv_demo_concluidas', {});
+  const nova = demoLer<NovaDemo>('rv_demo_nova', {});
   return PLANO.map(([etapa0, horas, aDecidir, achados, refazer, , concluida], i) => {
     const id = demoId(i + 1);
     const chegada = new Date(demoBase - horas * H).toISOString();
@@ -299,7 +323,47 @@ function demoLinhas(): LinhaC[] {
             o_que: liberada ? 'liberou' : etapa === 'ajustes' ? 'pediu refazer' : etapa === 'liberar' ? 'concluiu a correção' : 'decidiu' },
       abrir_id: demoAbrir(i),
     };
+  }).map((l, i) => {
+    const n = nova[l.vistoria_id];
+    if (!n || (l.etapa !== 'pendente' && l.etapa !== 'correcao')) return l;
+    // "agora": ~3 itens por segundo; "lote": fica na fila (na demonstração, 40 s) e depois corre igual
+    const comeca = n.modo === 'agora' ? n.em : n.em + 40000;
+    const feitos = Math.max(0, Math.min(n.total, Math.floor((Date.now() - comeca) / 330)));
+    if (feitos >= n.total) {
+      return { ...l, etapa: 'correcao' as EtapaC, ia_em: new Date(comeca + n.total * 330).toISOString(), ia_urgente: false, ia_progresso: null, ia_na_fila: 0, ia_rodando: 0,
+        correcoes: { ...l.correcoes, ia: Math.round(n.total * 0.4), a_decidir: Math.round(n.total * 0.25) }, achados_abertos: 1 + (i % 3),
+        ultima: { em: new Date(comeca + n.total * 330).toISOString(), quem: 'NOVA', o_que: 'corrigiu' } };
+    }
+    return { ...l, ia_urgente: n.modo === 'agora', ia_na_fila: n.modo === 'lote' && feitos === 0 ? n.total : 0, ia_rodando: feitos > 0 ? 1 : 0,
+      ia_progresso: { total: n.total, faltam: n.total - feitos } };
   });
+}
+async function demoNova(ids: string[], modo: ModoNova): Promise<ResultadoNova> {
+  await new Promise((r) => setTimeout(r, 300));
+  const ls = demoLinhas();
+  const nova = demoLer<NovaDemo>('rv_demo_nova', {});
+  const linhas: LinhaNova[] = ids.map((id) => {
+    const i = ls.findIndex((x) => x.vistoria_id === id);
+    const l = ls[i];
+    const base = { vistoria_id: id, itens: 0, na_fila: 0, custo_agora: 0, custo_lote: 0, urgente: !!l?.ia_urgente };
+    if (!l) return { ...base, motivo: 'Vistoria não encontrada.' };
+    if (l.etapa === 'liberada') return { ...base, motivo: 'Já liberada.' };
+    if (l.etapa === 'chegando') return { ...base, motivo: 'Fotos ainda chegando do app.' };
+    if (l.ia_progresso) return { ...base, motivo: 'A NOVA já está corrigindo agora.' };
+    if (l.ia_em) return { ...base, motivo: 'A NOVA já corrigiu tudo.' };
+    const itens = demoItens(i);
+    return { ...base, itens, motivo: null, custo_agora: Math.min(1.5, itens * 0.08), custo_lote: Math.min(1.5, itens * 0.04) };
+  });
+  if (modo !== 'previa') {
+    for (const x of linhas) if (!x.motivo) nova[x.vistoria_id] = { modo, em: Date.now(), total: x.itens };
+    demoGravar('rv_demo_nova', nova);
+    for (const id of ids) avisarAbas(id, 'nova');
+  }
+  const ok_ = linhas.filter((x) => !x.motivo);
+  return {
+    modo, vistorias: ok_.length, itens: ok_.reduce((s, x) => s + x.itens, 0), linhas, custo_item: 0.08,
+    custo_agora: +ok_.reduce((s, x) => s + x.custo_agora, 0).toFixed(2), custo_lote: +ok_.reduce((s, x) => s + x.custo_lote, 0).toFixed(2), politica: 'economico',
+  };
 }
 type PresencaDemo = Record<string, { vistoria_id: string; email: string; nome: string; desde: string; visto: number }>;
 function demoPresencaAtiva(): PresencaC[] {

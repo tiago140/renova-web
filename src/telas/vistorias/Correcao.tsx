@@ -8,12 +8,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  CURTO_ETAPA_C, DICA_ETAPA_C, ETAPAS_C, ROTULO_ETAPA_C, abrirEmAbas, carregarCorrecao, concluirCorrecao, duracao, ha, historicoCorrecao,
+  CURTO_ETAPA_C, DICA_ETAPA_C, ETAPAS_C, ROTULO_ETAPA_C, abrirEmAbas, carregarCorrecao, concluirCorrecao, corrigirComNova, duracao, ha, historicoCorrecao,
   linkVistoria, ouvirCorrecao, prazoDe, type EstadoAoVivo, type EtapaC, type ItemPassoC, type LinhaC, type PainelC, type PassoC,
-  type PresencaC, type PrazoC,
+  type PresencaC, type PrazoC, type ResultadoNova,
 } from '../../dados/correcao';
+import { DEMO } from '../../config';
 import { Icone } from '../../ui/Icone';
-import { Carregando, Erro, FalhaAtualizar, useAviso, useCarregar } from '../../ui/comum';
+import { Carregando, Erro, FalhaAtualizar, Modal, useAviso, useCarregar } from '../../ui/comum';
 import { hojeIso, mensagemErro, rotuloTipo, semAcento, somarDias } from '../../util';
 import { iniciais, LETRA_TIPO, nomeImob, nomeLugar } from './rotulos';
 import './correcao.css';
@@ -63,6 +64,7 @@ export default function Correcao() {
   const [agora, setAgora] = useState(() => Date.now());
   const [mudou, setMudou] = useState<Record<string, number>>({});
   const [sel, setSel] = useState<Set<string>>(new Set());
+  const [pedirNova, setPedirNova] = useState(false);
 
   // tempo real: qualquer mudança (de qualquer aba, de qualquer pessoa) recarrega a fila, com folga de 700 ms
   const recarregar = r.recarregar;
@@ -79,6 +81,13 @@ export default function Correcao() {
     const relogio = setInterval(() => setAgora(Date.now()), 20000);
     return () => { parar(); clearInterval(iv); clearInterval(relogio); if (t) clearTimeout(t); };
   }, [recarregar]);
+  // enquanto a NOVA trabalha em alguma, o progresso anda sozinho (o tempo real já avisa; isto é a garantia)
+  const novaTrabalhando = !!p?.linhas.some((l) => l.ia_progresso);
+  useEffect(() => {
+    if (!novaTrabalhando) return;
+    const iv = setInterval(recarregar, DEMO ? 2500 : 15000);
+    return () => clearInterval(iv);
+  }, [novaTrabalhando, recarregar]);
   // destaca por alguns segundos os cartões que acabaram de mudar
   const ultimoP = useRef<PainelC | null>(null);
   useEffect(() => {
@@ -146,6 +155,8 @@ export default function Correcao() {
     setSel(new Set());
   }
   const trocarSel = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  // "Selecionar para a NOVA": as que estão na tela, abertas, que a NOVA ainda não revisou nem está revisando
+  const paraNova = linhas.filter((l) => (l.etapa === 'pendente' || l.etapa === 'correcao') && !l.ia_em && !l.ia_progresso);
 
   if (r.erro && !p) return <Erro erro={r.erro} tentar={r.recarregar} />;
   if (!p) return <Carregando texto="Carregando a fila de correção…" />;
@@ -156,7 +167,8 @@ export default function Correcao() {
 
   return (
     <div className="cr">
-      <Cabecalho p={p} vivo={vivo} carregando={r.carregando} urgentes={urgentes} sel={selLinhas} aoAbrir={abrirVarias} aoLimparSel={() => setSel(new Set())} />
+      <Cabecalho p={p} vivo={vivo} carregando={r.carregando} urgentes={urgentes} aoAbrir={abrirVarias}
+        nParaNova={paraNova.length} aoSelecionarNova={() => setSel(new Set(paraNova.map((l) => l.vistoria_id)))} />
       <FalhaAtualizar erro={r.erro} dados={p} tentar={r.recarregar} />
       <Indicadores p={p} linhas={base} presenca={presenca} agora={agora} est={est} />
       <Fluxo p={p} linhas={base} agora={agora} sel={est.etapa} aoEscolher={(e) => est.mudar({ cetapa: est.etapa === e ? null : e })} />
@@ -235,6 +247,21 @@ export default function Correcao() {
         Prazo de correção: {p.prazo_h} h contadas de quando as fotos terminam de chegar do app (amarelo a partir de {p.aviso_pct}% do prazo).
         Clique numa vistoria para abrir numa aba nova; tudo o que for feito lá aparece aqui sozinho.
       </p>
+      {selLinhas.length > 0 && (
+        <div className="cr-selbar" role="region" aria-label="Vistorias selecionadas">
+          <b>{selLinhas.length} {selLinhas.length === 1 ? 'selecionada' : 'selecionadas'}</b>
+          <span className="cresce" />
+          <button className="btn btn-fantasma" onClick={() => setSel(new Set())}>Desmarcar</button>
+          <button className="btn" onClick={() => abrirVarias(selLinhas.slice(0, 12))}><Icone nome="link" tam={16} />Abrir em abas</button>
+          <button className="btn btn-primario" onClick={() => setPedirNova(true)}><Icone nome="ia" tam={16} />Corrigir com a NOVA</button>
+        </div>
+      )}
+      {pedirNova && (
+        <ModalNova ls={selLinhas} aoFechar={() => setPedirNova(false)}
+          aoPedir={(res) => { setPedirNova(false); setSel(new Set()); r.recarregar();
+            aviso(res.modo === 'agora' ? `A NOVA começou a corrigir ${res.vistorias} ${res.vistorias === 1 ? 'vistoria' : 'vistorias'} agora.`
+              : `${res.vistorias} ${res.vistorias === 1 ? 'vistoria foi' : 'vistorias foram'} para a fila da NOVA (até 1 h).`); }} />
+      )}
       {est.hist && <Historico id={est.hist} p={p} presenca={presenca} agora={agora} aoFechar={() => est.mudar({ hist: null })} aoMudou={r.recarregar} />}
     </div>
   );
@@ -243,8 +270,8 @@ export default function Correcao() {
 // ---------------------------------------------------------------------------
 // Cabeçalho: ao vivo + abrir várias
 // ---------------------------------------------------------------------------
-function Cabecalho({ p, vivo, carregando, urgentes, sel, aoAbrir, aoLimparSel }: {
-  p: PainelC; vivo: EstadoAoVivo; carregando: boolean; urgentes: LinhaC[]; sel: LinhaC[]; aoAbrir: (ls: LinhaC[]) => void; aoLimparSel: () => void;
+function Cabecalho({ p, vivo, carregando, urgentes, aoAbrir, nParaNova, aoSelecionarNova }: {
+  p: PainelC; vivo: EstadoAoVivo; carregando: boolean; urgentes: LinhaC[]; aoAbrir: (ls: LinhaC[]) => void; nParaNova: number; aoSelecionarNova: () => void;
 }) {
   const hora = new Date(p.gerado_em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   return (
@@ -254,17 +281,14 @@ function Cabecalho({ p, vivo, carregando, urgentes, sel, aoAbrir, aoLimparSel }:
         <span className="suave">· {carregando ? 'atualizando…' : `atualizado ${hora}`}</span>
       </span>
       <span className="cresce" />
-      {sel.length > 0 ? (
-        <>
-          <button className="btn btn-fantasma" onClick={aoLimparSel}>Desmarcar</button>
-          <button className="btn btn-primario" onClick={() => aoAbrir(sel.slice(0, 12))}><Icone nome="link" tam={16} />Abrir {sel.length} em abas</button>
-        </>
-      ) : (
-        <button className="btn btn-primario" disabled={!urgentes.length} onClick={() => aoAbrir(urgentes)}
-          title="Abre em abas as mais urgentes que ninguém está corrigindo agora">
-          <Icone nome="link" tam={16} />Abrir as {urgentes.length || MAX_ABAS} mais urgentes
-        </button>
-      )}
+      <button className="btn" disabled={!nParaNova} onClick={aoSelecionarNova}
+        title="Marca as vistorias da tela que a NOVA ainda não corrigiu, para corrigir todas de uma vez">
+        <Icone nome="ia" tam={16} />Selecionar para a NOVA{nParaNova ? ` (${nParaNova})` : ''}
+      </button>
+      <button className="btn btn-primario" disabled={!urgentes.length} onClick={() => aoAbrir(urgentes)}
+        title="Abre em abas as mais urgentes que ninguém está corrigindo agora">
+        <Icone nome="link" tam={16} />Abrir as {urgentes.length || MAX_ABAS} mais urgentes
+      </button>
     </div>
   );
 }
@@ -397,8 +421,11 @@ function Cartao({ l, p, presenca, agora, mudou, sel, trocarSel, aoHist }: PropsV
       <BarraPrazo pz={pz} />
       <div className="cr-chips">
         {l.etapa === 'chegando' && <span className="cr-chip">Fotos {l.fotos_confirmadas}/{l.total_fotos}</span>}
-        {l.ia_rodando > 0 && <span className="cr-chip ia vivo">NOVA revisando</span>}
-        {l.ia_na_fila > 0 && !l.ia_rodando && <span className="cr-chip ia">NOVA na fila</span>}
+        {l.ia_progresso ? <ProgressoNova l={l} />
+          : <>
+            {l.ia_rodando > 0 && <span className="cr-chip ia vivo">NOVA revisando</span>}
+            {l.ia_na_fila > 0 && !l.ia_rodando && <span className="cr-chip ia">NOVA na fila</span>}
+          </>}
         {c.a_decidir > 0 && <span className="cr-chip ia" title="Correções da NOVA esperando aceitar ou desfazer">{c.a_decidir} a decidir</span>}
         {c.a_decidir === 0 && c.ia > 0 && <span className="cr-chip mudo" title="Correções da NOVA">NOVA {c.ia}</span>}
         {l.achados_abertos > 0 && <span className="cr-chip warn">{l.achados_abertos} apontamento{l.achados_abertos > 1 ? 's' : ''}</span>}
@@ -417,6 +444,91 @@ function Cartao({ l, p, presenca, agora, mudou, sel, trocarSel, aoHist }: PropsV
         <button className="btn btn-fantasma btn-p" onClick={() => aoHist(l.vistoria_id)} title="O que foi feito, antes e depois"><Icone nome="relogio" tam={14} />Histórico</button>
       </div>
     </article>
+  );
+}
+
+/** NOVA trabalhando: na fila / corrigindo agora, com quantos itens já foram. */
+function ProgressoNova({ l }: { l: LinhaC }) {
+  const pg = l.ia_progresso!;
+  const feitos = Math.max(0, pg.total - pg.faltam);
+  const pct = pg.total ? Math.round((feitos / pg.total) * 100) : 0;
+  const rotulo = feitos === 0 && !l.ia_rodando ? (l.ia_urgente ? 'NOVA começando agora' : 'NOVA na fila (até 1 h)') : `NOVA corrigindo ${feitos}/${pg.total}`;
+  return (
+    <span className={`cr-nova${feitos > 0 || l.ia_rodando ? ' vivo' : ''}`} title={l.ia_urgente ? 'Pedido como “agora”' : 'Pela fila do lote (metade do preço)'}>
+      <span className="cr-nova-txt"><Icone nome="ia" tam={13} />{rotulo}</span>
+      <span className="cr-nova-trilho"><i style={{ width: `${Math.max(3, pct)}%` }} /></span>
+    </span>
+  );
+}
+
+/** Confirmação do "Corrigir com a NOVA": o que acontece em cada uma, quanto custa e em que modo. */
+function ModalNova({ ls, aoFechar, aoPedir }: { ls: LinhaC[]; aoFechar: () => void; aoPedir: (r: ResultadoNova) => void }) {
+  const ids = useMemo(() => ls.map((l) => l.vistoria_id), [ls]);
+  const previa = useCarregar(() => corrigirComNova(ids, 'previa'), [ids.join(',')]);
+  const [modo, setModo] = useState<'lote' | 'agora'>('lote');
+  const [enviando, setEnviando] = useState(false);
+  const aviso = useAviso();
+  const pv = previa.dados;
+  const nome = new Map(ls.map((l) => [l.vistoria_id, l]));
+  const vao = pv?.linhas.filter((x) => !x.motivo) ?? [];
+  const fora = pv?.linhas.filter((x) => x.motivo) ?? [];
+  const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  async function pedir() {
+    setEnviando(true);
+    try {
+      aoPedir(await corrigirComNova(vao.map((x) => x.vistoria_id), modo));
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+      setEnviando(false);
+    }
+  }
+  return (
+    <Modal titulo="Corrigir com a NOVA" aoFechar={aoFechar} largura={620}
+      rodape={<>
+        <button className="btn" onClick={aoFechar}>Cancelar</button>
+        <button className="btn btn-primario" disabled={!vao.length || enviando} onClick={pedir}>
+          <Icone nome="ia" tam={16} />{enviando ? 'Enviando…' : vao.length ? `Corrigir ${vao.length} ${vao.length === 1 ? 'vistoria' : 'vistorias'} ${modo === 'agora' ? 'agora' : 'pela fila'}` : 'Nada para corrigir'}
+        </button>
+      </>}>
+      {previa.erro && !pv ? <Erro erro={previa.erro} tentar={previa.recarregar} /> : !pv ? <Carregando texto="Conferindo o que falta corrigir…" /> : (
+        <>
+          <p style={{ margin: 0 }}>
+            A NOVA corrige o texto e aponta o que conferir nas fotos de <b>{vao.length} {vao.length === 1 ? 'vistoria' : 'vistorias'}</b> ({pv.itens} itens).
+            Ninguém precisa abrir as vistorias: depois é só entrar em cada uma para aceitar ou ajustar.
+          </p>
+          <div className="cr-modos" role="radiogroup" aria-label="Como corrigir">
+            <label className={`cr-modo${modo === 'lote' ? ' sel' : ''}`}>
+              <input type="radio" name="modoNova" checked={modo === 'lote'} onChange={() => setModo('lote')} />
+              <span><b>Pela fila</b><small>Fica pronta em até 1 hora</small></span>
+              <em>{reais(pv.custo_lote)}</em>
+            </label>
+            <label className={`cr-modo${modo === 'agora' ? ' sel' : ''}`}>
+              <input type="radio" name="modoNova" checked={modo === 'agora'} onChange={() => setModo('agora')} />
+              <span><b>Agora</b><small>Começa em segundos, preço cheio</small></span>
+              <em>{reais(pv.custo_agora)}</em>
+            </label>
+          </div>
+          <div className="cr-nova-lista">
+            {vao.map((x) => { const l = nome.get(x.vistoria_id); return (
+              <div key={x.vistoria_id} className="cr-nova-linha">
+                <Icone nome="ok" tam={15} /><b>{l?.codigo_rv ?? '—'}</b><span className="cresce suave">{l?.endereco}</span>
+                <span className="mini">{x.itens} itens{x.na_fila ? ` · ${x.na_fila} já na fila` : ''}</span>
+              </div>
+            ); })}
+            {fora.map((x) => { const l = nome.get(x.vistoria_id); return (
+              <div key={x.vistoria_id} className="cr-nova-linha fora">
+                <Icone nome="info" tam={15} /><b>{l?.codigo_rv ?? '—'}</b><span className="cresce suave">{l?.endereco}</span>
+                <span className="mini">{x.motivo} Fica de fora.</span>
+              </div>
+            ); })}
+          </div>
+          <p className="suave mini" style={{ margin: 0 }}>
+            Valores estimados pela média dos últimos 30 dias. Vale o limite de {reais(1.5)} por vistoria e o orçamento do mês: passou disso, o resto
+            é corrigido no modo mais simples.{pv.politica === 'minimo' ? ' Atenção: o orçamento do mês acabou, a NOVA está no modo mais simples (sem olhar as fotos).' : ''}
+          </p>
+        </>
+      )}
+    </Modal>
   );
 }
 
@@ -469,12 +581,12 @@ function Lista({ p, linhas, presenca, agora, mudou, sel, trocarSel, aoHist }: Pr
                 <td style={{ minWidth: 150 }}><BarraPrazo pz={pz} curta /></td>
                 <td>
                   <div className="cr-chips">
-                    {l.ia_rodando > 0 && <span className="cr-chip ia vivo">NOVA revisando</span>}
+                    {l.ia_progresso ? <ProgressoNova l={l} /> : l.ia_rodando > 0 ? <span className="cr-chip ia vivo">NOVA revisando</span> : null}
                     {l.correcoes.a_decidir > 0 && <span className="cr-chip ia">{l.correcoes.a_decidir} a decidir</span>}
                     {l.achados_abertos > 0 && <span className="cr-chip warn">{l.achados_abertos} apont.</span>}
                     {l.refazer_pendentes > 0 && <span className="cr-chip bad">{l.refazer_pendentes} refazer</span>}
                     {l.etapa === 'chegando' && <span className="cr-chip">Fotos {l.fotos_confirmadas}/{l.total_fotos}</span>}
-                    {!l.ia_rodando && !l.correcoes.a_decidir && !l.achados_abertos && !l.refazer_pendentes && l.etapa !== 'chegando' && <span className="suave mini">—</span>}
+                    {!l.ia_progresso && !l.ia_rodando && !l.correcoes.a_decidir && !l.achados_abertos && !l.refazer_pendentes && l.etapa !== 'chegando' && <span className="suave mini">—</span>}
                   </div>
                 </td>
                 <td>
