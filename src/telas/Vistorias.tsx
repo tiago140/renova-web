@@ -1,8 +1,8 @@
 // Vistorias: a tela "guarda-chuva" do agendamento ao laudo liberado. Junta a antiga Lista e a antiga Revisão
 // (Revisão = etapa "Em revisão" da esteira). Tudo fica no endereço: o menu abre /vistorias?etapa=revisao etc.
 // Gestor: rv_vistorias_painel (uma chamada). Imobiliária: só as dela, 4 etapas, sem ações de edição.
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useConta } from '../conta';
 import { dados } from '../dados';
 import { carregarPainel, liberarLinha, rotuloEtapa, ETAPAS_IMOB, ETAPAS_V, ROTULO_ALERTA, type LinhaV } from '../dados/painelVistorias';
@@ -29,8 +29,39 @@ function gravarPref(k: string, v: string) {
   try { localStorage.setItem(k, v); } catch { /* sem armazenamento */ }
 }
 
+// Correção (Tiago, 21/11/2026): a mesa de quem corrige, numa aba desta mesma tela (só equipe Renova).
+const Correcao = lazy(() => import('./vistorias/Correcao'));
+
 export default function Vistorias() {
   const conta = useConta();
+  const [qs, setQs] = useSearchParams();
+  const area = conta.gestor && qs.get('area') === 'correcao' ? 'correcao' : 'todas';
+  if (area === 'todas') return <TodasVistorias />;
+  return (
+    <ProvedorBalao>
+      <div className="vt">
+        <Topo titulo="Vistorias" sub="Correção: o que chegou do app até o laudo liberado, com prazo e quem está corrigindo">
+          <Link className="btn btn-primario" to="/agenda/novo"><Icone nome="mais_" tam={16} />Nova vistoria</Link>
+        </Topo>
+        <AbasArea area={area} aoTrocar={(a) => setQs(a === 'correcao' ? { area: 'correcao' } : {}, { replace: false })} />
+        <Suspense fallback={<Carregando texto="Abrindo a correção…" />}><Correcao /></Suspense>
+      </div>
+    </ProvedorBalao>
+  );
+}
+
+function AbasArea({ area, aoTrocar }: { area: 'todas' | 'correcao'; aoTrocar: (a: 'todas' | 'correcao') => void }) {
+  return (
+    <div className="abas vt-areas" role="tablist" aria-label="Vistorias">
+      <button role="tab" aria-selected={area === 'todas'} onClick={() => aoTrocar('todas')}>Todas as vistorias</button>
+      <button role="tab" aria-selected={area === 'correcao'} onClick={() => aoTrocar('correcao')}>Correção</button>
+    </div>
+  );
+}
+
+function TodasVistorias() {
+  const conta = useConta();
+  const [, setQsArea] = useSearchParams();
   const pdfsPortal = usePodeNoPortal('vpdfs');
   const imob = !conta.gestor;
   const aviso = useAviso();
@@ -101,6 +132,7 @@ export default function Vistorias() {
           <Link className="btn btn-primario" to="/agenda/novo"><Icone nome="mais_" tam={16} />{imob ? 'Agendar vistoria' : 'Nova vistoria'}</Link>
         </Topo>
         {imob && <AbasMinhasVistorias />}
+        {conta.gestor && <AbasArea area="todas" aoTrocar={(a) => setQsArea(a === 'correcao' ? { area: 'correcao' } : {}, { replace: false })} />}
 
         <div className="vt-barra" role="search" aria-label="Período e filtros">
           <div className="vt-seg" role="group" aria-label="Período">

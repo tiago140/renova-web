@@ -1,4 +1,5 @@
 // Revisão da vistoria (gestor) e leitura da vistoria liberada (imobiliária).
+import { BotaoConcluirCorrecao, FaixaCorrecao, useCorrecaoNaRevisao } from '../ui/CorrecaoNaRevisao';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useConta } from '../conta';
@@ -87,6 +88,8 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
   }, [rc, itemPedido, aba]);
 
   useOuvirRecarga(r.recarregar);
+  // área de Correção: presença, recarga quando muda em outra aba/pessoa e "Correção concluída"
+  const corr = useCorrecaoNaRevisao(id, conta.gestor, r.recarregar);
   // O que falta a IA revisar vem do banco (rv_ia_pendentes); sem ele (modo demonstração), das execuções lidas.
   const pendentes = useMemo(() => (!rc || !conta.gestor ? [] : rc.iaPendentes ? pendentesDoBanco(rc.iaPendentes) : pendentesIa(rc.laudo, rc.execucoes)), [rc, conta.gestor]);
 
@@ -156,6 +159,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
           <button className="btn" onClick={() => setBuscaPainel((b) => (b ? null : { aba: 'localizar', foco: 1 }))} aria-pressed={!!painelBusca}
             title="Procurar e trocar palavras em todos os itens, e revisar o português (Ctrl+F)"><Icone nome="busca" />Localizar e corrigir</button>
         )}
+        {conta.gestor && revisao.situacao === 'em_revisao' && <BotaoConcluirCorrecao c={corr} />}
         {conta.gestor && revisao.situacao === 'em_revisao' && (
           <button className="btn btn-ok" disabled={ia.progresso.rodando || travaPartes.length > 0}
             title={ia.progresso.rodando ? 'A IA ainda está revisando: espere terminar (ou pause) para liberar'
@@ -171,6 +175,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
         {(conta.gestor || conta.imob?.admin) && liberada && <BotaoDataLaudo vistoriaId={id} aoMudar={r.recarregar} />}
       </Topo>
       <FalhaAtualizar erro={r.erro} dados={rc} tentar={r.recarregar} />
+      {conta.gestor && <FaixaCorrecao c={corr} />}
       <AvisoFotos f={fotosUrls} />
       {travaPartes.length > 0 && (
         <div className="aviso aviso-erro" role="alert" style={{ marginBottom: 14 }}>
