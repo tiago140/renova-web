@@ -140,7 +140,7 @@ function registrar(c: string, tipo: 'PUSH' | 'REPLACE' | 'POP') {
 }
 
 /** Telas do menu (topo da navegação): sem Voltar quando abertas pelo menu. */
-const TOPO = ['/operacao', '/agenda', '/vistorias', '/imoveis', '/imobiliarias', '/ajustes', '/personalizacao', '/rescisoes', '/orcamentos'];
+const TOPO = ['/operacao', '/agenda', '/vistorias', '/correcao', '/imoveis', '/imobiliarias', '/ajustes', '/personalizacao', '/rescisoes', '/orcamentos'];
 const rotaDe = (c: string) => c.split('?')[0]!.replace(/(.)\/$/, '$1');
 export const ehTopo = (c: string) => TOPO.includes(rotaDe(c));
 
@@ -173,7 +173,7 @@ export function nomeDe(c: string): string {
   if (/^\/rescisoes\/[^/]+\/agendar$/.test(p)) return 'o agendamento da saída';
   if (/^\/imobiliarias\/[^/]+$/.test(p)) return 'a imobiliária';
   if (p === '/operacao/relatorio') return 'o relatório';
-  return ({ '/vistorias': 'Vistorias', '/agenda': 'Agenda', '/imoveis': 'Imóveis', '/imobiliarias': 'Imobiliárias', '/rescisoes': 'Rescisões', '/orcamentos': 'Pré-orçamentos',
+  return ({ '/vistorias': 'Vistorias', '/correcao': 'Correção', '/agenda': 'Agenda', '/imoveis': 'Imóveis', '/imobiliarias': 'Imobiliárias', '/rescisoes': 'Rescisões', '/orcamentos': 'Pré-orçamentos',
     '/operacao': 'Operação', '/ajustes': 'Ajustes', '/personalizacao': 'Personalização do laudo', '/busca': 'a busca' } as Record<string, string>)[p] ?? '';
 }
 

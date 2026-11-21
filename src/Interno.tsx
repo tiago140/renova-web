@@ -18,6 +18,7 @@ const PedidoImob = lazy(() => import('./telas/PedidoImob'));
 const Imoveis = lazy(() => import('./telas/Imoveis'));
 const ImovelFicha = lazy(() => import('./telas/ImovelFicha'));
 const Vistorias = lazy(() => import('./telas/Vistorias'));
+const CorrecaoTela = lazy(() => import('./telas/CorrecaoTela'));
 const Revisao = lazy(() => import('./telas/Revisao'));
 const LaudoImpressao = lazy(() => import('./telas/LaudoImpressao'));
 const ContestacaoTela = lazy(() => import('./telas/Contestacao'));
@@ -175,6 +176,7 @@ export default function Interno() {
             {gestor && (
               <>
                 <Route path="/operacao" element={<Operacao />} />
+                <Route path="/correcao" element={<CorrecaoTela />} />
                 <Route path="/contestacoes/:id" element={<ContestacaoTela />} />
                 <Route path="/imobiliarias" element={<Imobiliarias />} />
                 <Route path="/imobiliarias/:id" element={<ImobiliariaFicha />} />
