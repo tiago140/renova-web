@@ -10,6 +10,7 @@ import AjustesApiNova from './AjustesApiNova';
 import AjustesAssinaturas from './AjustesAssinaturas';
 import AjustesCustoIa from './AjustesCustoIa';
 import AjustesLicoesNova from './AjustesLicoesNova';
+import AjustesAutonomiaNova from './AjustesAutonomiaNova';
 import { RelatorioDatasLaudo } from './DataLaudo';
 import { RegistroAlteracoes } from './RegistroAlteracoes';
 import { useConta } from '../conta';
@@ -95,6 +96,8 @@ export default function Ajustes() {
       {/* âncora do menu "Relatórios › Custo da IA" (/ajustes?secao=custo-ia) */}
       <div id="assinaturas" style={{ scrollMarginTop: 12 }}><AjustesAssinaturas /></div>
       <div id="custo-ia" style={{ scrollMarginTop: 12 }}><AjustesCustoIa /></div>
+      <div style={{ height: 16 }} />
+      <div id="autonomia-nova" style={{ scrollMarginTop: 12 }}><AjustesAutonomiaNova /></div>
       <div style={{ height: 16 }} />
       <div id="licoes-nova" style={{ scrollMarginTop: 12 }}><AjustesLicoesNova /></div>
       <div style={{ height: 16 }} />
