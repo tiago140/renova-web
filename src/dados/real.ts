@@ -680,6 +680,8 @@ export const real: Dados = {
     if (up.error) throw new Error(`Não foi possível enviar o arquivo: ${up.error.message}`);
     // miniatura da foto, ou o poster do vídeo (`{id}.mini.jpg`, ao lado do .mp4): a grade e o laudo mostram ela
     if (m.mini) await st.upload(caminho.replace(/\.[^./]+$/, '.mini.jpg'), m.mini, { contentType: 'image/jpeg', upsert: false });
+    // versão da IA (~1024 px): a NOVA lê ela; falhou, a NOVA usa a original
+    if (m.ia) await st.upload(caminho.replace(/\.[^./]+$/, '.ia.jpg'), m.ia, { contentType: 'image/jpeg', upsert: false }).catch(() => undefined);
     ok(await sb().rpc('rv_midia_painel', {
       p_vistoria: vistoriaId, p_acao: 'adicionar', p_foto: id, p_item: itemId, p_midia: m.midia, p_caminho: caminho,
       p_sha256: m.sha256, p_duracao_ms: m.duracaoMs ?? null, p_motivo: motivo || null,

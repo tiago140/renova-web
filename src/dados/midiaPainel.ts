@@ -6,11 +6,15 @@ export const VIDEO_MAX_BYTES = 50 * 1024 * 1024;
 export const FOTO_MAX_BYTES = 15 * 1024 * 1024;
 const LADO_FOTO = 2560;
 const LADO_MINI = 480;
+// Versão da IA (`{foto}.ia.jpg`, igual ao app): a revisão da NOVA lê ela e não pede ao Supabase para reduzir a foto.
+const LADO_IA = 1024;
 
 export interface MidiaPronta {
   midia: 'foto' | 'video';
   arquivo: Blob;
   mini?: Blob;
+  /** Foto: versão da IA (~1024 px). */
+  ia?: Blob;
   sha256: string;
   duracaoMs?: number;
 }
@@ -154,5 +158,6 @@ export async function prepararMidia(f: File, opcoes: OpcoesMidia = {}): Promise<
   const arquivo = await jpg(img, opcoes.telhado ? TELHADO_LADO_FOTO : LADO_FOTO, 0.86);
   if (arquivo.size > FOTO_MAX_BYTES) throw new Error(`"${f.name}": foto maior que 15 MB mesmo depois de reduzida.`);
   const mini = await jpg(img, LADO_MINI, 0.75);
-  return { midia: 'foto', arquivo, mini, sha256: await sha256(arquivo) };
+  const ia = await jpg(img, LADO_IA, 0.8).catch(() => undefined);
+  return { midia: 'foto', arquivo, mini, ia, sha256: await sha256(arquivo) };
 }
