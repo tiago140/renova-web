@@ -38,7 +38,7 @@ function useEstado() {
   const ler = (k: string) => qs.get(k) ?? '';
   const visao = (['quadro', 'lista', 'prazo', 'pessoas'].includes(ler('cv')) ? ler('cv') : 'quadro') as Visao;
   const ordem = (['urgencia', 'antigas', 'recentes', 'imob'].includes(ler('cord')) ? ler('cord') : 'urgencia') as Ordem;
-  const lib = (['hoje', '7d', '30d'].includes(ler('clib')) ? ler('clib') : 'hoje') as Liberadas;
+  const lib = (['hoje', '7d', '30d'].includes(ler('clib')) ? ler('clib') : '7d') as Liberadas; // padrão: 7 dias (hoje cedo a coluna ficava vazia)
   const etapa = (ETAPAS_C as string[]).includes(ler('cetapa')) ? (ler('cetapa') as EtapaC) : null;
   const prazo = (['atrasadas', 'vencendo', 'no_prazo'].includes(ler('cprazo')) ? ler('cprazo') : '') as FiltroPrazo;
   const mudar = useCallback((m: Record<string, string | null | undefined>) => {
@@ -242,7 +242,7 @@ export default function Correcao() {
         <select className="entrada" value={est.ordem} onChange={(e) => est.mudar({ cord: e.target.value === 'urgencia' ? null : e.target.value })} aria-label="Ordem">
           {(Object.keys(ROTULO_ORDEM) as Ordem[]).map((o) => <option key={o} value={o}>{ROTULO_ORDEM[o]}</option>)}
         </select>
-        <select className="entrada" value={est.lib} onChange={(e) => est.mudar({ clib: e.target.value === 'hoje' ? null : e.target.value })} aria-label="Liberadas">
+        <select className="entrada" value={est.lib} onChange={(e) => est.mudar({ clib: e.target.value === '7d' ? null : e.target.value })} aria-label="Liberadas">
           {(Object.keys(ROTULO_LIB) as Liberadas[]).map((o) => <option key={o} value={o}>{ROTULO_LIB[o]}</option>)}
         </select>
         <span className="suave mini cr-conta">{linhas.length} {linhas.length === 1 ? 'vistoria' : 'vistorias'}{est.etapa ? ` em “${ROTULO_ETAPA_C[est.etapa]}”` : ''}</span>
@@ -258,7 +258,7 @@ export default function Correcao() {
         ) : est.visao === 'lista' ? <Lista {...props} />
           : est.visao === 'prazo' ? <Prazos {...props} />
             : est.visao === 'pessoas' ? <Pessoas {...props} />
-              : <Quadro {...props} etapa={est.etapa} />}
+              : <Quadro {...props} etapa={est.etapa} lib={est.lib} />}
       </div>
       <p className="suave mini cr-rodape">
         Prazo de correção: {p.prazo_h} h contadas de quando as fotos terminam de chegar do app (amarelo a partir de {p.aviso_pct}% do prazo).
@@ -388,8 +388,9 @@ interface PropsVisao {
   aoLiberar: (l: LinhaC) => void; aoMover: (l: LinhaC, para: EtapaC) => void;
 }
 
-function Quadro(props: PropsVisao & { etapa: EtapaC | null }) {
-  const { linhas, etapa, aoMover } = props;
+const PERIODO_LIB: Record<Liberadas, string> = { hoje: 'hoje', '7d': 'últimos 7 dias', '30d': 'últimos 30 dias' };
+function Quadro(props: PropsVisao & { etapa: EtapaC | null; lib: Liberadas }) {
+  const { linhas, etapa, aoMover, lib } = props;
   const [sobre, setSobre] = useState<EtapaC | null>(null);
   const colunas = etapa ? [etapa] : ETAPAS_C.filter((e) => e !== 'chegando' || linhas.some((l) => l.etapa === 'chegando'));
   return (
@@ -401,7 +402,7 @@ function Quadro(props: PropsVisao & { etapa: EtapaC | null }) {
             onDragOver={(ev) => { if (ev.dataTransfer.types.includes('text/rv-vistoria')) { ev.preventDefault(); setSobre(e); } }}
             onDragLeave={() => setSobre((x) => (x === e ? null : x))}
             onDrop={(ev) => { ev.preventDefault(); setSobre(null); const id = ev.dataTransfer.getData('text/rv-vistoria'); const l = linhas.find((x) => x.vistoria_id === id); if (l) aoMover(l, e); }}>
-            <header><i aria-hidden="true" />{ROTULO_ETAPA_C[e]}<b>{ls.length}</b></header>
+            <header><i aria-hidden="true" />{ROTULO_ETAPA_C[e]}{e === 'liberada' && <span className="suave" style={{ fontWeight: 500 }}>· {PERIODO_LIB[lib]}</span>}<b>{ls.length}</b></header>
             <div className="cr-col-cartoes">
               {ls.map((l) => <Cartao key={l.vistoria_id} l={l} {...props} />)}
               {!ls.length && <p className="suave mini cr-col-vazia">Nenhuma</p>}
