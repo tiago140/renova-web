@@ -13,6 +13,9 @@ import {
   type PresencaC, type PrazoC, type ResultadoNova,
 } from '../../dados/correcao';
 import { DEMO } from '../../config';
+import { dados } from '../../dados';
+import { podeLiberar } from '../../dados/liberacao';
+import { avisarAbas } from '../../dados/correcao';
 import { Icone } from '../../ui/Icone';
 import { Carregando, Erro, FalhaAtualizar, Modal, useAviso, useCarregar } from '../../ui/comum';
 import { hojeIso, mensagemErro, rotuloTipo, semAcento, somarDias } from '../../util';
@@ -65,6 +68,20 @@ export default function Correcao() {
   const [mudou, setMudou] = useState<Record<string, number>>({});
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [pedirNova, setPedirNova] = useState(false);
+  const [liberarL, setLiberarL] = useState<LinhaC | null>(null);
+  // Arrastar no Quadro: para "Aguardando liberação" = correção concluída; para "Liberada" = liberar; de volta para
+  // "Em correção" = reabrir a correção. O resto o quadro só mostra.
+  async function mover(l: LinhaC, para: EtapaC) {
+    if (para === l.etapa) return;
+    try {
+      if (para === 'liberada') { if (l.etapa === 'liberar' || l.etapa === 'correcao' || l.etapa === 'pendente') setLiberarL(l); else aviso('Esta vistoria ainda não pode ser liberada.', true); return; }
+      if (para === 'liberar' && (l.etapa === 'correcao' || l.etapa === 'pendente')) { await concluirCorrecao(l.abrir_id && DEMO ? l.abrir_id : l.vistoria_id, true); aviso('Correção concluída: foi para “Aguardando liberação”.'); recarregar(); return; }
+      if (para === 'correcao' && l.etapa === 'liberar' && l.correcao_ok_em) { await concluirCorrecao(l.abrir_id && DEMO ? l.abrir_id : l.vistoria_id, false); aviso('Correção reaberta.'); recarregar(); return; }
+      aviso(para === 'ajustes' ? 'Para pedir ajuste ao vistoriador, abra a vistoria e use “Pedir para refazer”.' : 'O quadro só move para “Aguardando liberação”, “Liberada” ou de volta para “Em correção”.', true);
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    }
+  }
 
   // tempo real: qualquer mudança (de qualquer aba, de qualquer pessoa) recarrega a fila, com folga de 700 ms
   const recarregar = r.recarregar;
@@ -163,7 +180,7 @@ export default function Correcao() {
 
   const opcoes = opcoesFiltro(p);
   const ativos = filtrosAtivos(est, p, opcoes);
-  const props: PropsVisao = { p, linhas, presenca, agora, mudou, sel, trocarSel, aoHist: (id) => est.mudar({ hist: id }) };
+  const props: PropsVisao = { p, linhas, presenca, agora, mudou, sel, trocarSel, aoHist: (id) => est.mudar({ hist: id }), aoLiberar: setLiberarL, aoMover: mover };
 
   return (
     <div className="cr">
@@ -262,6 +279,7 @@ export default function Correcao() {
             aviso(res.modo === 'agora' ? `A NOVA começou a corrigir ${res.vistorias} ${res.vistorias === 1 ? 'vistoria' : 'vistorias'} agora.`
               : `${res.vistorias} ${res.vistorias === 1 ? 'vistoria foi' : 'vistorias foram'} para a fila da NOVA (até 1 h).`); }} />
       )}
+      {liberarL && <ModalLiberarCartao l={liberarL} aoFechar={() => setLiberarL(null)} aoLiberar={() => { setLiberarL(null); recarregar(); }} />}
       {est.hist && <Historico id={est.hist} p={p} presenca={presenca} agora={agora} aoFechar={() => est.mudar({ hist: null })} aoMudou={r.recarregar} />}
     </div>
   );
@@ -367,17 +385,22 @@ function Fluxo({ p, linhas, agora, sel, aoEscolher }: { p: PainelC; linhas: Linh
 interface PropsVisao {
   p: PainelC; linhas: LinhaC[]; presenca: Map<string, PresencaC[]>; agora: number; mudou: Record<string, number>;
   sel: Set<string>; trocarSel: (id: string) => void; aoHist: (id: string) => void;
+  aoLiberar: (l: LinhaC) => void; aoMover: (l: LinhaC, para: EtapaC) => void;
 }
 
 function Quadro(props: PropsVisao & { etapa: EtapaC | null }) {
-  const { linhas, etapa } = props;
+  const { linhas, etapa, aoMover } = props;
+  const [sobre, setSobre] = useState<EtapaC | null>(null);
   const colunas = etapa ? [etapa] : ETAPAS_C.filter((e) => e !== 'chegando' || linhas.some((l) => l.etapa === 'chegando'));
   return (
     <div className="cr-quadro" style={{ ['--cols' as string]: colunas.length }}>
       {colunas.map((e) => {
         const ls = linhas.filter((l) => l.etapa === e);
         return (
-          <section key={e} className={`cr-col e-${e}`} aria-label={ROTULO_ETAPA_C[e]}>
+          <section key={e} className={`cr-col e-${e}${sobre === e ? ' alvo' : ''}`} aria-label={ROTULO_ETAPA_C[e]}
+            onDragOver={(ev) => { if (ev.dataTransfer.types.includes('text/rv-vistoria')) { ev.preventDefault(); setSobre(e); } }}
+            onDragLeave={() => setSobre((x) => (x === e ? null : x))}
+            onDrop={(ev) => { ev.preventDefault(); setSobre(null); const id = ev.dataTransfer.getData('text/rv-vistoria'); const l = linhas.find((x) => x.vistoria_id === id); if (l) aoMover(l, e); }}>
             <header><i aria-hidden="true" />{ROTULO_ETAPA_C[e]}<b>{ls.length}</b></header>
             <div className="cr-col-cartoes">
               {ls.map((l) => <Cartao key={l.vistoria_id} l={l} {...props} />)}
@@ -402,13 +425,15 @@ function aoClicarCartao(l: LinhaC) {
   };
 }
 
-function Cartao({ l, p, presenca, agora, mudou, sel, trocarSel, aoHist }: PropsVisao & { l: LinhaC }) {
+function Cartao({ l, p, presenca, agora, mudou, sel, trocarSel, aoHist, aoLiberar }: PropsVisao & { l: LinhaC }) {
   const pz = prazoDe(l, p, agora);
   const ps = presenca.get(l.vistoria_id) ?? [];
   const c = l.correcoes;
   return (
     <article className={`cr-cartao pz-${pz.sit}${mudou[l.vistoria_id] ? ' mudou' : ''}${sel.has(l.vistoria_id) ? ' sel' : ''}`} tabIndex={0}
-      aria-label={`${l.codigo_rv ?? ''} ${l.endereco ?? ''} — abrir numa aba nova`} {...aoClicarCartao(l)}>
+      aria-label={`${l.codigo_rv ?? ''} ${l.endereco ?? ''} — abrir numa aba nova`} {...aoClicarCartao(l)}
+      draggable={l.etapa !== 'liberada' && l.etapa !== 'chegando'}
+      onDragStart={(ev) => { ev.dataTransfer.setData('text/rv-vistoria', l.vistoria_id); ev.dataTransfer.effectAllowed = 'move'; }}>
       <div className="cr-c-topo">
         <input type="checkbox" checked={sel.has(l.vistoria_id)} onChange={() => trocarSel(l.vistoria_id)} aria-label="Selecionar para abrir em abas" />
         <span className={`cr-tipo t-${l.tipo}`} title={rotuloTipo(l.tipo)}>{LETRA_TIPO[l.tipo] ?? '·'}</span>
@@ -441,9 +466,62 @@ function Cartao({ l, p, presenca, agora, mudou, sel, trocarSel, aoHist }: PropsV
         ) : (
           <span className="suave">Chegou {ha(l.chegada, agora)}</span>
         )}
+        {l.etapa === 'liberar' && <button className="btn btn-ok btn-p" onClick={() => aoLiberar(l)} title="Liberar o laudo para a imobiliária"><Icone nome="ok" tam={14} />Liberar</button>}
         <button className="btn btn-fantasma btn-p" onClick={() => aoHist(l.vistoria_id)} title="O que foi feito, antes e depois"><Icone nome="relogio" tam={14} />Histórico</button>
       </div>
     </article>
+  );
+}
+
+ /** Liberar direto do cartão: as mesmas regras do Liberar da vistoria (rv_bloqueios_liberacao / rv_liberar). */
+function ModalLiberarCartao({ l, aoFechar, aoLiberar }: { l: LinhaC; aoFechar: () => void; aoLiberar: () => void }) {
+  const id = DEMO && l.abrir_id ? l.abrir_id : l.vistoria_id;
+  const b = useCarregar(() => dados.bloqueiosLiberacao(id), [id]);
+  const aviso = useAviso();
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState('');
+  const pode = !!b.dados && podeLiberar(b.dados);
+  const bloqueios = b.dados?.bloqueios ?? [];
+  async function liberar() {
+    setSalvando(true); setErro('');
+    try {
+      await dados.liberar(id);
+      avisarAbas(l.vistoria_id);
+      aviso(`${l.codigo_rv ?? 'Vistoria'} liberada. Laudo e links já podem ser usados.`);
+      aoLiberar();
+    } catch (e) {
+      setErro(mensagemErro(e));
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return (
+    <Modal titulo={`Liberar ${l.codigo_rv ?? 'vistoria'}`} aoFechar={aoFechar} largura={560}
+      rodape={<>
+        <button className="btn" onClick={aoFechar}>Voltar</button>
+        <a className="btn" href={linkVistoria(l)} target={`rv-vistoria-${l.abrir_id ?? l.vistoria_id}`} rel="opener"><Icone nome="link" tam={16} />Abrir a vistoria</a>
+        <button className="btn btn-ok" disabled={!pode || salvando} onClick={liberar}><Icone nome="ok" />{salvando ? 'Liberando…' : 'Liberar vistoria'}</button>
+      </>}>
+      <p style={{ margin: 0 }}><b>{l.endereco}</b><br /><span className="suave">{nomeImob(l.imobiliaria)} · {rotuloTipo(l.tipo)}</span></p>
+      <p className="suave pequeno" style={{ margin: 0 }}>Depois de liberada, a vistoria aparece para a imobiliária, o laudo pode ser impresso e os links podem ser gerados.</p>
+      {b.erro ? <Erro erro={b.erro} tentar={b.recarregar} /> : !b.dados ? <Carregando texto="Conferindo o que falta…" /> : bloqueios.length === 0 ? (
+        <div className="aviso aviso-ok" style={{ margin: 0 }}><Icone nome="ok" /><span>Nada pendente.</span></div>
+      ) : (
+        <ul className="checklist">
+          {bloqueios.map((x) => (
+            <li key={x.codigo} className="bloqueia">
+              <span className="marca-check"><Icone nome="fechar" tam={16} /></span>
+              <div><div className="forte">{x.mensagem}</div></div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {b.dados && pode && b.dados.master && bloqueios.length > 0 && (
+        <div className="aviso aviso-info" style={{ margin: 0 }}><Icone nome="info" /><span><b>Liberação como ADM master.</b> Os pontos acima não impedem: a vistoria é liberada assim mesmo e fica registrado quais pendências havia.</span></div>
+      )}
+      {b.dados && !pode && <div className="aviso aviso-erro" style={{ margin: 0 }}><Icone nome="alerta" /><span>{b.dados.master ? 'Nem o ADM master libera vistoria que ainda não foi concluída e enviada pelo app.' : 'Resolva os pontos acima (ou peça a um ADM master) para liberar.'}</span></div>}
+      {erro && <div className="aviso aviso-erro" style={{ margin: 0 }}><Icone nome="alerta" /><span>{erro}</span></div>}
+    </Modal>
   );
 }
 

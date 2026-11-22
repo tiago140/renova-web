@@ -262,3 +262,8 @@
 .cr-nova-linha.fora { color: var(--muted); background: #fafbfc; }
 .cr-nova-linha.fora .mini { color: var(--muted); white-space: normal; text-align: right; max-width: 45%; }
 @media (max-width: 640px) { .cr-modos { grid-template-columns: 1fr; } }
+
+/* arrastar no Quadro */
+.cr-cartao[draggable='true'] { cursor: grab; }
+.cr-cartao[draggable='true']:active { cursor: grabbing; }
+.cr-col.alvo { background: #dfe7f1; box-shadow: 0 0 0 2px var(--cor) inset; }
