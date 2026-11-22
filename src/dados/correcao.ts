@@ -49,7 +49,10 @@ export interface LinhaC {
   total_fotos: number;
   fotos_confirmadas: number;
   correcoes: CorrecoesC;
+  /** apontamentos abertos de gravidade alta e média (os leves não contam) */
   achados_abertos: number;
+  /** quantos itens têm esses apontamentos */
+  itens_apontados?: number;
   refazer_pendentes: number;
   reenvio_pendente: number;
   ia_em: string | null;
@@ -313,7 +316,7 @@ function demoLinhas(): LinhaC[] {
       prazo_em: new Date(+new Date(chegada) + 24 * H).toISOString(),
       total_fotos: fotos, fotos_confirmadas: etapa === 'chegando' ? Math.round(fotos * (0.4 + i * 0.2)) : fotos,
       correcoes: { ia, a_decidir: etapa === 'liberar' || liberada ? 0 : aDecidir, aceitas: Math.max(0, ia - aDecidir - (i % 3)), desfeitas: i % 3, manuais: i % 4, sugeridas: 0 },
-      achados_abertos: etapa === 'liberar' || liberada ? 0 : achados, refazer_pendentes: refazer, reenvio_pendente: 0,
+      achados_abertos: etapa === 'liberar' || liberada ? 0 : achados, itens_apontados: etapa === 'liberar' || liberada ? 0 : achados, refazer_pendentes: refazer, reenvio_pendente: 0,
       ia_em: ia ? new Date(+new Date(chegada) + 0.3 * H).toISOString() : null, ia_rodando: etapa === 'pendente' && i === 5 ? 1 : 0, ia_na_fila: etapa === 'pendente' && i === 3 ? 1 : 0,
       correcao_ok_em: etapa === 'liberar' || liberada ? ok ?? new Date(demoBase - 0.6 * H).toISOString() : null,
       correcao_ok_por: etapa === 'liberar' || liberada ? quem.nome : null,

@@ -428,7 +428,7 @@ function Cartao({ l, p, presenca, agora, mudou, sel, trocarSel, aoHist }: PropsV
           </>}
         {c.a_decidir > 0 && <span className="cr-chip ia" title="Correções da NOVA esperando aceitar ou desfazer">{c.a_decidir} a decidir</span>}
         {c.a_decidir === 0 && c.ia > 0 && <span className="cr-chip mudo" title="Correções da NOVA">NOVA {c.ia}</span>}
-        {l.achados_abertos > 0 && <span className="cr-chip warn">{l.achados_abertos} apontamento{l.achados_abertos > 1 ? 's' : ''}</span>}
+        {l.achados_abertos > 0 && <ChipApontamentos l={l} />}
         {l.refazer_pendentes > 0 && <span className="cr-chip bad">{l.refazer_pendentes} refazer</span>}
         {l.reenvio_pendente > 0 && <span className="cr-chip bad">Reenvio pedido</span>}
         {l.correcao_ok_em && l.etapa === 'liberar' && <span className="cr-chip ok" title={`Por ${l.correcao_ok_por ?? '—'}`}>Correção concluída</span>}
@@ -444,6 +444,17 @@ function Cartao({ l, p, presenca, agora, mudou, sel, trocarSel, aoHist }: PropsV
         <button className="btn btn-fantasma btn-p" onClick={() => aoHist(l.vistoria_id)} title="O que foi feito, antes e depois"><Icone nome="relogio" tam={14} />Histórico</button>
       </div>
     </article>
+  );
+}
+
+/** "12 itens a conferir": quantos itens têm apontamento (alta ou média); o total de apontamentos vai na dica. */
+function ChipApontamentos({ l }: { l: LinhaC }) {
+  const itens = l.itens_apontados ?? 0;
+  const n = l.achados_abertos;
+  return (
+    <span className="cr-chip warn" title={`${n} apontamento${n > 1 ? 's' : ''} da NOVA em aberto (os leves não contam)`}>
+      {itens ? `${itens} ${itens === 1 ? 'item' : 'itens'} a conferir` : `${n} apontamento${n > 1 ? 's' : ''}`}
+    </span>
   );
 }
 
@@ -583,7 +594,7 @@ function Lista({ p, linhas, presenca, agora, mudou, sel, trocarSel, aoHist }: Pr
                   <div className="cr-chips">
                     {l.ia_progresso ? <ProgressoNova l={l} /> : l.ia_rodando > 0 ? <span className="cr-chip ia vivo">NOVA revisando</span> : null}
                     {l.correcoes.a_decidir > 0 && <span className="cr-chip ia">{l.correcoes.a_decidir} a decidir</span>}
-                    {l.achados_abertos > 0 && <span className="cr-chip warn">{l.achados_abertos} apont.</span>}
+                    {l.achados_abertos > 0 && <ChipApontamentos l={l} />}
                     {l.refazer_pendentes > 0 && <span className="cr-chip bad">{l.refazer_pendentes} refazer</span>}
                     {l.etapa === 'chegando' && <span className="cr-chip">Fotos {l.fotos_confirmadas}/{l.total_fotos}</span>}
                     {!l.ia_progresso && !l.ia_rodando && !l.correcoes.a_decidir && !l.achados_abertos && !l.refazer_pendentes && l.etapa !== 'chegando' && <span className="suave mini">—</span>}
