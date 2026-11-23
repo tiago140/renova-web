@@ -402,7 +402,7 @@ function Quadro(props: PropsVisao & { etapa: EtapaC | null; lib: Liberadas }) {
             onDragOver={(ev) => { if (ev.dataTransfer.types.includes('text/rv-vistoria')) { ev.preventDefault(); setSobre(e); } }}
             onDragLeave={() => setSobre((x) => (x === e ? null : x))}
             onDrop={(ev) => { ev.preventDefault(); setSobre(null); const id = ev.dataTransfer.getData('text/rv-vistoria'); const l = linhas.find((x) => x.vistoria_id === id); if (l) aoMover(l, e); }}>
-            <header><i aria-hidden="true" />{ROTULO_ETAPA_C[e]}{e === 'liberada' && <span className="suave" style={{ fontWeight: 500 }}>· {PERIODO_LIB[lib]}</span>}<b>{ls.length}</b></header>
+            <header><i aria-hidden="true" /><span className="cr-col-tit">{ROTULO_ETAPA_C[e]}{e === 'liberada' && <span className="suave" style={{ fontWeight: 500 }}> · {PERIODO_LIB[lib]}</span>}</span><b>{ls.length}</b></header>
             <div className="cr-col-cartoes">
               {ls.map((l) => <Cartao key={l.vistoria_id} l={l} {...props} />)}
               {!ls.length && <p className="suave mini cr-col-vazia">Nenhuma</p>}

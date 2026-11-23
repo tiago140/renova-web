@@ -67,7 +67,7 @@
 .cr-rodape { margin-top: 14px; }
 
 /* quadro */
-.cr-quadro { display: grid; grid-template-columns: repeat(var(--cols), minmax(215px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 6px; align-items: start; }
+.cr-quadro { display: grid; grid-template-columns: repeat(var(--cols), minmax(150px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 6px; align-items: start; }
 .cr-col { background: #eef1f5; border-radius: 12px; padding: 8px; min-width: 0; }
 .cr-col > header { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 700; color: var(--ink); padding: 4px 4px 8px; }
 .cr-col > header i { width: 10px; height: 10px; border-radius: 50%; background: var(--cor); }
@@ -225,10 +225,28 @@
 .cr-dif .del { background: #f9d7d2; color: #8f2a1f; text-decoration: line-through; border-radius: 3px; }
 .cr-dif .add { background: #d5ecdd; color: #1f5c3d; border-radius: 3px; }
 
-@media (max-width: 1200px) {
+/* Tela menor (ex.: notebook com o menu do portal aberto, ~1.000 px): mantém o mesmo padrão da tela grande, com os
+   6 números e as 6 etapas numa linha só e o Quadro cabendo na largura, só mais compacto (Tiago, 23/11/2026). */
+@media (max-width: 1300px) {
+  .cr-kpis { gap: 8px; }
+  .cr-kpi { padding: 8px 10px; }
+  .cr-kpi span { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cr-kpi b { font-size: 22px; }
+  .cr-kpi small { font-size: 11px; }
+  .cr-fluxo { gap: 12px; }
+  .cr-no { padding-top: 9px; padding-bottom: 9px; }
+  .cr-no-nome { font-size: 11px; padding-right: 22px; }
+  .cr-no-num { font-size: 26px; }
+  .cr-no:not(:last-child)::after { right: -11px; }
+  .cr-quadro { grid-template-columns: repeat(var(--cols), minmax(150px, 1fr)); gap: 8px; }
+  .cr-col { padding: 6px; }
+  .cr-cartao { padding: 9px 9px 7px; }
+}
+@media (max-width: 760px) {
   .cr-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cr-fluxo { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cr-no:nth-child(3n)::after { display: none; }
+  .cr-quadro { grid-template-columns: repeat(var(--cols), minmax(215px, 1fr)); }
 }
 @media (max-width: 640px) {
   .cr-kpis, .cr-fluxo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -267,3 +285,13 @@
 .cr-cartao[draggable='true'] { cursor: grab; }
 .cr-cartao[draggable='true']:active { cursor: grabbing; }
 .cr-col.alvo { background: #dfe7f1; box-shadow: 0 0 0 2px var(--cor) inset; }
+
+/* Cartão estreito (Quadro em tela menor): a última ação fica numa linha inteira e os botões descem para baixo dela. */
+.cr-cartao { container-type: inline-size; }
+@container (max-width: 210px) {
+  .cr-c-rodape { flex-wrap: wrap; }
+  .cr-c-rodape > span:first-child { flex-basis: 100%; }
+  .cr-c-rodape .btn:last-child { margin-left: auto; }
+}
+.cr-col-tit { min-width: 0; line-height: 1.25; }
+.cr-col > header i { flex: none; }
