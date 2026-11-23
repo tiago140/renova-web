@@ -178,7 +178,7 @@ export async function planejar(j: GuessJson, arquivos: Set<string>): Promise<Pla
 export interface FotoSubida { id: string; storage_path: string; sha256: string; bytes: number }
 
 /** O retrato (snapshot v1) que o app e a agenda-app já entendem. [imovel] = como está na agenda ("02599 - RUA …"). */
-export function montarSnapshot(j: GuessJson, p: Plano, tipo: TipoGuess, imovel: { endereco: string; empresa: string },
+export function montarSnapshot(j: GuessJson, p: Plano, tipo: TipoGuess, imovel: { endereco: string; empresa: string; imovelId?: string | null },
   subidas: Map<string, FotoSubida>) {
   const v = p.vistoriaId;
   const inicio = dataGuess(j.datahorainicio), fim = dataGuess(j.datahorafim);
@@ -210,6 +210,81 @@ export function montarSnapshot(j: GuessJson, p: Plano, tipo: TipoGuess, imovel: 
     latitude: null, longitude: null, raio_m: 300, excecao_local: 0, distancia_conclusao: null,
     origem_externa: 'guess', vistoria_ext: j.idvistoria, versao_ext: null, imobiliaria_ext: j.idempresa,
     agendamento_ext: j.idagendamento, codigo_imovel: imovel.endereco.split(' - ')[0],
+    ...(imovel.imovelId ? { imovel_id: imovel.imovelId } : {}),
   };
   return { versao: 1, vistoria, ambientes, itens, medidores, fotos };
+}
+
+// ------------------------------------------------------------------ PDF da Guess: imobiliária, código e endereço
+export interface InfoPdf {
+  empresaPadrao: string; // "AE.PATRIM.NIO" — o "_" do nome do arquivo é espaço ou letra com acento
+  empresaTexto: string;  // "AE PATRIM NIO" (para mostrar enquanto não acha a imobiliária)
+  codigo: string | null;
+  tipoImovel: string | null;
+  idCliente: string | null; // "Id 307836" → código do imóvel na imobiliária
+  logradouro: string;
+  numero: string | null;
+  complemento: string | null;
+  bairro: string | null;
+  cidade: string | null;
+  uf: string | null;
+  enderecoTexto: string; // "Id 307836 Rua Joao Wagner Wey 1565 - Bl 20 Apto 102 - Jardim Sao Carlos - Sorocaba/SP"
+}
+
+/** "AE_PATRIM_NIO___Vistoria___02599___Apartamento___Id_307836_Rua_Joao_Wagner_Wey_1565_-_Bl_20_Apto_102_-_Jardim_Sao_Carlos_-_Sorocaba_SP_-_GUESS_….pdf" */
+export function infoDoPdf(nome: string): InfoPdf | null {
+  const base = nome.replace(/\.pdf$/i, '').replace(/^[0-9a-f]{8}-/i, '');
+  const partes = base.split('___');
+  if (partes.length < 5 || !/^vistoria$/i.test(partes[1])) return null;
+  const cod = partes[2].replace(/\D/g, '');
+  const resto = partes.slice(4).join(' ').replace(/_-_GUESS.*$/i, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  const seg = resto.split(' - ').map((s) => s.trim()).filter(Boolean);
+  if (!seg.length) return null;
+  let primeiro = seg[0];
+  let idCliente: string | null = null;
+  const mId = primeiro.match(/^id\s+(\S+)\s+(.*)$/i);
+  if (mId) { idCliente = mId[1]; primeiro = mId[2]; }
+  const mNum = primeiro.match(/^(.*?)[\s,]+(?:n[º°o]?\s*)?(\d+[a-z]?|s\/?n)$/i);
+  const logradouro = (mNum ? mNum[1] : primeiro).trim();
+  const numero = mNum ? mNum[2] : null;
+  const ult = seg.length > 1 ? seg[seg.length - 1] : '';
+  const mCid = ult.match(/^(.*?)\s+([A-Z]{2})$/);
+  const cidade = seg.length > 1 ? (mCid ? mCid[1] : ult) : null;
+  const uf = mCid ? mCid[2] : null;
+  const bairro = seg.length > 2 ? seg[seg.length - 2] : null;
+  const complemento = seg.length > 3 ? seg.slice(1, -2).join(' - ') : null;
+  const empresaTexto = partes[0].replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  return {
+    empresaPadrao: partes[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/_/g, '.'),
+    empresaTexto, codigo: cod ? cod.padStart(5, '0') : null, tipoImovel: partes[3].replace(/_/g, ' ').trim() || null,
+    idCliente, logradouro, numero, complemento, bairro, cidade, uf,
+    enderecoTexto: [seg[0], ...seg.slice(1, -1), uf ? `${cidade}/${uf}` : cidade].filter(Boolean).join(' - '),
+  };
+}
+
+const chave = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const TIPO_RUA = /^(rua|r|avenida|av|alameda|al|travessa|tv|estrada|est|rodovia|rod|praca|pca|largo|via|viela|servidao)\b\.?\s*/i;
+
+/** O endereço do PDF bate com o da agenda/cadastro? Rua (sem o "Rua/Av.") e número precisam aparecer. */
+export function enderecoBate(pdf: InfoPdf | null, outro: string | null | undefined): 'bate' | 'diferente' | 'sem_dados' {
+  if (!pdf || !outro) return 'sem_dados';
+  const rua = chave(pdf.logradouro.replace(TIPO_RUA, ''));
+  if (rua.length < 4) return 'sem_dados';
+  const semCodigo = outro.replace(/^\s*\d+\s*-\s*/, '');
+  const temRua = chave(semCodigo).includes(rua);
+  const num = (pdf.numero ?? '').replace(/\D/g, '');
+  const temNum = !num || new RegExp(`(^|\\D)${num}(\\D|$)`).test(semCodigo);
+  return temRua && temNum ? 'bate' : 'diferente';
+}
+
+/** Tipo do imóvel do PDF no padrão do cadastro (casa, apartamento, sobrado, comercial, terreno, outro). */
+export function tipoCadastro(t: string | null): string | null {
+  const k = chave(t ?? '');
+  if (!k) return null;
+  if (k.startsWith('apart') || k.startsWith('kitnet') || k.startsWith('flat') || k.startsWith('studio')) return 'apartamento';
+  if (k.startsWith('sobrado')) return 'sobrado';
+  if (k.startsWith('casa')) return 'casa';
+  if (k.startsWith('terreno') || k.startsWith('lote')) return 'terreno';
+  if (k.startsWith('sala') || k.startsWith('loja') || k.startsWith('galpao') || k.startsWith('comerc') || k.startsWith('predio')) return 'comercial';
+  return 'outro';
 }

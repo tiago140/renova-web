@@ -62,3 +62,33 @@
   .ig-passos { grid-template-columns: 1fr; }
   .ig-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* uma vistoria por vez: imóvel, destino e cadastro */
+.ig-soltar em { font-style: normal; font-weight: 600; color: var(--ink); word-break: break-all; }
+.ig-bloco { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 12px; }
+.ig-bloco h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 14.5px; }
+.ig-bloco h4 b { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 12px; }
+.ig-imv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+.ig-imv div { display: flex; flex-direction: column; min-width: 0; }
+.ig-imv .largo { grid-column: 1 / -1; }
+.ig-imv span { font-size: 12px; color: var(--muted); font-weight: 600; }
+.ig-imv b { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.ig-imv em { font-style: normal; }
+.ig-destinos { display: flex; flex-direction: column; gap: 8px; }
+.ig-dest { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; background: #fff; }
+.ig-dest.on { border-color: var(--brand); box-shadow: 0 0 0 1px var(--brand) inset; }
+.ig-dest input { margin-top: 3px; }
+.ig-dest > div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.ig-dest > div span { color: var(--muted); overflow-wrap: anywhere; }
+.ig-alerta { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--bad-soft); color: var(--ink); font-size: 13.5px; }
+.ig-alerta p { margin: 0 0 6px; }
+.ig-alerta label { display: flex; gap: 8px; align-items: center; font-weight: 600; }
+.ig-cad { margin-top: 12px; padding: 12px; border-radius: 10px; background: var(--soft); }
+.ig-cad h5 { margin: 0 0 8px; font-size: 13px; }
+.ig-imovel-ok { display: flex; flex-direction: column; gap: 8px; }
+.ig-imovel-ok select { font: inherit; font-size: 13.5px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; max-width: 100%; }
+.ig-linha { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; }
+.ig .pequeno { font-size: 12px; }
+.ig-fim { margin-top: 12px; border-top: 1px solid var(--line); padding-top: 10px; }
+.ig-acoes { gap: 10px; align-items: center; flex-wrap: wrap; }
+@media (max-width: 860px) { .ig-imv { grid-template-columns: 1fr; } }

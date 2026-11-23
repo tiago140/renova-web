@@ -74,7 +74,7 @@ function erroAmigavel(m: string): string {
 }
 
 /** Sobe as fotos e grava. [progresso] recebe (feitas, total). Foto que falhar duas vezes fica de fora (avisa no fim). */
-export async function importarZip(z: ZipLido, tipo: TipoGuess, imovel: { endereco: string; empresa: string },
+export async function importarZip(z: ZipLido, tipo: TipoGuess, imovel: { endereco: string; empresa: string; imovelId?: string | null },
   progresso: (feitas: number, total: number) => void): Promise<{ id: string; fotos: number; falharam: number; regravada: boolean }> {
   const v = z.plano.vistoriaId;
   const total = z.plano.fotos.length;
@@ -128,4 +128,37 @@ export async function importarZip(z: ZipLido, tipo: TipoGuess, imovel: { enderec
   if (error) throw new Error(erroAmigavel(error.message));
   const r = data as { id: string; fotos: number; regravada: boolean };
   return { id: r.id, fotos: r.fotos, falharam, regravada: r.regravada };
+}
+
+// ------------------------------------------------------------------ destino: saída agendada ou imóvel do cadastro
+export interface SaidaAgendada {
+  id: string; dia: string; inicio: string | null; empresa: string; imovel: string; bairro: string | null; cidade: string | null;
+  vist_email: string | null; vist_nome: string | null; origem_id: string | null;
+}
+
+export async function saidasAgendadas(codigo: string): Promise<SaidaAgendada[]> {
+  if (DEMO) {
+    return codigo === '02599'
+      ? [{ id: 'demo-saida', dia: '2026-11-25', inicio: '2026-11-25T14:00', empresa: 'AE PATRIMÔNIO', imovel: '02599 - ID 307836 RUA JOAO WAGNER WEY 1565',
+          bairro: 'JARDIM SAO CARLOS', cidade: 'SOROCABA', vist_email: null, vist_nome: null, origem_id: null }]
+      : [];
+  }
+  const { data, error } = await sb().rpc('rv_guess_saidas', { p_codigo: codigo });
+  if (error) throw new Error(`Não foi possível procurar a saída: ${error.message}`);
+  return (data ?? []) as SaidaAgendada[];
+}
+
+export async function ligarSaida(agendaId: string, vistoriaId: string, trocar = false) {
+  if (DEMO) return;
+  const { error } = await sb().rpc('rv_guess_ligar_saida', { p_agenda: agendaId, p_vistoria: vistoriaId, p_trocar: trocar });
+  if (error) {
+    if (error.message.includes('saida_ja_tem_inicial')) throw new Error('Esta saída já tem outra vistoria inicial escolhida (do sistema). Abra o agendamento para trocar.');
+    throw new Error(`A entrada foi importada, mas não deu para ligar à saída: ${error.message}`);
+  }
+}
+
+export async function definirImovel(vistoriaId: string, imovelId: string) {
+  if (DEMO) return;
+  const { error } = await sb().rpc('rv_guess_definir_imovel', { p_vistoria: vistoriaId, p_imovel: imovelId });
+  if (error) throw new Error(`A entrada foi importada, mas não deu para ligar ao imóvel do cadastro: ${error.message}`);
 }
