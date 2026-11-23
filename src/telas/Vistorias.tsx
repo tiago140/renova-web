@@ -110,6 +110,7 @@ function TodasVistorias() {
       <div className="vt">
         <Topo titulo="Vistorias" sub={sub}>
           {conta.gestor && pdfsPortal && <button className="btn" onClick={() => irNoPortal('vpdfs')}><Icone nome="imprimir" tam={16} />PDFs das rescisões</button>}
+          {conta.gestor && <Link className="btn" to="/vistorias/importar-guess"><Icone nome="foto" tam={16} />Importar entrada da Guess</Link>}
           <Link className="btn btn-primario" to="/agenda/novo"><Icone nome="mais_" tam={16} />{imob ? 'Agendar vistoria' : 'Nova vistoria'}</Link>
         </Topo>
         {imob && <AbasMinhasVistorias />}
