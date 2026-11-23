@@ -23,7 +23,7 @@ export function DocumentoTexto({ rc, recarregar, rodapeItem, abrirBusca, acoesBa
   const conta = useConta();
   const aviso = useAviso();
   const assinado = rc.assinaturas.length > 0 && rc.revisao.situacao !== 'em_revisao';
-  const travado = assinado && !conta.master;
+  const travado = assinado && !conta.gestor; // equipe Renova corrige laudo assinado (23/11/2026)
   const [tela, setTela] = useState(false);
   const [editando, setEditando] = useState<string | null>(null);
   const [desfazer, setDesfazer] = useState<{ r: ResultadoTroca; item: string }[]>([]);

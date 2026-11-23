@@ -54,7 +54,7 @@ export function PainelBusca({ rc, aba, setAba, aoFechar, recarregar, setBusca, f
   const conta = useConta();
   const aviso = useAviso();
   const assinado = rc.assinaturas.length > 0 && rc.revisao.situacao !== 'em_revisao';
-  const travado = assinado && !conta.master;
+  const travado = assinado && !conta.gestor; // equipe Renova corrige laudo assinado (23/11/2026)
   const itens: ItemB[] = useMemo(() => itensDoLaudo(rc.laudo).filter((i) => i.texto.trim()).map((i) => ({
     id: i.id, nome: i.nome, numero: i.numero, ambiente: i.ambiente, ambienteId: i.ambienteId, texto: i.texto,
   })), [rc.laudo]);

@@ -112,8 +112,8 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
   if (!imob && v) menu.push({ rotulo: 'Abrir revisão', ic: 'olho', para: `/vistorias/${v}` });
   if (!imob && l.agenda_id) menu.push({ rotulo: 'Editar agendamento', ic: 'lapis', para: `/agenda/${l.agenda_id}` });
   if (!imob && (laudoPronto || master) && v) menu.push({ rotulo: 'Imprimir laudo / PDF', ic: 'imprimir', para: `/vistorias/${v}/laudo` });
-  // ADM master: libera a vistoria concluída mesmo com pendências (o banco recusa a que ainda está em campo).
-  if (!imob && master && v && l.alerta !== 'prontas' && ['recebida', 'revisao', 'ajustes'].includes(l.etapa)) {
+  // Equipe Renova (Tiago, 23/11/2026): libera a vistoria concluída mesmo com pendências (o banco recusa a que ainda está em campo).
+  if (!imob && v && l.alerta !== 'prontas' && ['recebida', 'revisao', 'ajustes'].includes(l.etapa)) {
     menu.push({ rotulo: 'Liberar mesmo com pendências', ic: 'ok', ao: () => aoLiberar(l) });
   }
   menu.push({

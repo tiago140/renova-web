@@ -518,9 +518,9 @@ function ModalLiberarCartao({ l, aoFechar, aoLiberar }: { l: LinhaC; aoFechar: (
         </ul>
       )}
       {b.dados && pode && b.dados.master && bloqueios.length > 0 && (
-        <div className="aviso aviso-info" style={{ margin: 0 }}><Icone nome="info" /><span><b>Liberação como ADM master.</b> Os pontos acima não impedem: a vistoria é liberada assim mesmo e fica registrado quais pendências havia.</span></div>
+        <div className="aviso aviso-info" style={{ margin: 0 }}><Icone nome="info" /><span><b>Liberação com pendências.</b> Os pontos acima não impedem: a vistoria é liberada assim mesmo e fica registrado quais pendências havia.</span></div>
       )}
-      {b.dados && !pode && <div className="aviso aviso-erro" style={{ margin: 0 }}><Icone nome="alerta" /><span>{b.dados.master ? 'Nem o ADM master libera vistoria que ainda não foi concluída e enviada pelo app.' : 'Resolva os pontos acima (ou peça a um ADM master) para liberar.'}</span></div>}
+      {b.dados && !pode && <div className="aviso aviso-erro" style={{ margin: 0 }}><Icone nome="alerta" /><span>{b.dados.master ? 'Vistoria que ainda não foi concluída e enviada pelo app não pode ser liberada.' : 'Resolva os pontos acima para liberar.'}</span></div>}
       {erro && <div className="aviso aviso-erro" style={{ margin: 0 }}><Icone nome="alerta" /><span>{erro}</span></div>}
     </Modal>
   );

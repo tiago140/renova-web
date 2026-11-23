@@ -1570,9 +1570,9 @@ function ModalCorrigir({ rc, a, i, aoFechar, aoSalvar }: { rc: RevisaoCompleta; 
   const [texto, setTexto] = useState(i.texto);
   const [salvando, setSalvando] = useState(false);
   // Laudo assinado e revisão fechada: o texto assinado não muda por baixo (o banco também recusa).
-  // O ADM master corrige mesmo assim (o banco registra em rv_master_acoes).
+  // A equipe Renova corrige mesmo assim (Tiago, 23/11/2026; o banco registra em rv_master_acoes).
   const assinado = rc.assinaturas.length > 0 && rc.revisao.situacao !== 'em_revisao';
-  const travado = assinado && !conta.master;
+  const travado = assinado && !conta.gestor;
   async function salvar() {
     if (travado) return;
     if (texto.trim() === i.texto.trim()) return aoFechar();
@@ -1590,8 +1590,8 @@ function ModalCorrigir({ rc, a, i, aoFechar, aoSalvar }: { rc: RevisaoCompleta; 
   return (
     <Modal titulo={`Corrigir texto · ${i.nome}`} aoFechar={aoFechar} largura={640} sujo={texto.trim() !== i.texto.trim()}
       rodape={<><button className="btn" onClick={aoFechar}>Cancelar</button><button className="btn btn-marinho" disabled={travado || salvando || !texto.trim()} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar correção'}</button></>}>
-      {assinado && conta.master && (
-        <div className="aviso aviso-info" role="status"><Icone nome="info" /><span><b>Laudo já assinado.</b> Como ADM master você pode corrigir; fica registrado, e quem assinou passa a ver que assinou uma versão anterior.</span></div>
+      {assinado && conta.gestor && (
+        <div className="aviso aviso-info" role="status"><Icone nome="info" /><span><b>Laudo já assinado.</b> Como equipe Renova você pode corrigir; fica registrado, e quem assinou passa a ver que assinou uma versão anterior.</span></div>
       )}
       {travado && (
         <div className="aviso aviso-erro" role="alert"><Icone nome="cadeado" /><span><b>Este laudo já foi assinado.</b> Para corrigir, reabra a revisão{conta.gestor ? '' : ' (peça à Renova)'}; quem assinou passa a ver que assinou uma versão anterior.</span></div>
@@ -1740,9 +1740,9 @@ function ModalLiberar({ rc, pendDados, aoFechar, aoLiberar }: { rc: RevisaoCompl
         )}
       </ul>
       {b.dados && pode && b.dados.master && lista.some((c) => c.bloqueia && !c.ok) && (
-        <div className="aviso aviso-info"><Icone nome="info" /><span><b>Liberação como ADM master.</b> Os pontos em vermelho não impedem: a vistoria é liberada assim mesmo e fica registrado quais pendências havia.</span></div>
+        <div className="aviso aviso-info"><Icone nome="info" /><span><b>Liberação com pendências.</b> Os pontos em vermelho não impedem: a vistoria é liberada assim mesmo e fica registrado quais pendências havia.</span></div>
       )}
-      {b.dados && !pode && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{b.dados.master ? 'Nem o ADM master libera vistoria que ainda não foi concluída e enviada pelo app.' : 'Resolva os pontos em vermelho para liberar.'}</span></div>}
+      {b.dados && !pode && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{b.dados.master ? 'Vistoria que ainda não foi concluída e enviada pelo app não pode ser liberada.' : 'Resolva os pontos em vermelho para liberar.'}</span></div>}
       {erro && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{erro}</span></div>}
     </Modal>
   );
