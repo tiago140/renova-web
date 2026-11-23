@@ -20,6 +20,7 @@ const ImovelFicha = lazy(() => import('./telas/ImovelFicha'));
 const Vistorias = lazy(() => import('./telas/Vistorias'));
 const CorrecaoTela = lazy(() => import('./telas/CorrecaoTela'));
 const ImportarGuess = lazy(() => import('./telas/ImportarGuess'));
+const TestarLaudo = lazy(() => import('./telas/TestarLaudo'));
 const Revisao = lazy(() => import('./telas/Revisao'));
 const LaudoImpressao = lazy(() => import('./telas/LaudoImpressao'));
 const ContestacaoTela = lazy(() => import('./telas/Contestacao'));
@@ -160,6 +161,7 @@ export default function Interno() {
             <Route path="/imoveis/:id" element={<ImovelFicha />} />
             <Route path="/vistorias" element={<Vistorias />} />
             {gestor && <Route path="/vistorias/importar-guess" element={<ImportarGuess />} />}
+            {gestor && <Route path="/vistorias/testar-laudo" element={<TestarLaudo />} />}
             <Route path="/vistorias/:id" element={<Revisao />} />
             <Route path="/rescisoes" element={<Rescisoes />} />
             <Route path="/rescisoes/:id/agendar" element={<AgendarRescisao />} />
