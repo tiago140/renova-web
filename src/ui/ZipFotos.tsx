@@ -5,6 +5,7 @@ import { dados } from '../dados';
 import type { Laudo } from '../dados/tipos';
 import { ZipSimples } from '../dados/zip';
 import { planoZipFotos, type ArquivoZip } from '../dados/zipFotos';
+import { escolherOnde, gravarEm, TIPO_ZIP } from '../dados/salvarComo';
 import { mensagemErro } from '../util';
 import { Icone } from './Icone';
 import { useAviso } from './comum';
@@ -33,6 +34,10 @@ export function BotaoZipFotos({ laudo, codigo }: { laudo: Laudo; codigo: string 
       aviso(plano.naoChegaram ? 'As fotos desta vistoria ainda não chegaram do celular.' : 'Esta vistoria não tem fotos.', true);
       return;
     }
+    // "Salvar como" do Windows (Chrome/Edge) logo no clique; nos outros navegadores vai para Downloads como sempre.
+    const nomeZip = `${plano.raiz.normalize('NFD').replace(/[\u0300-\u036f]/g, '')}.zip`;
+    const destino = await escolherOnde(nomeZip, TIPO_ZIP);
+    if (destino === 'cancelou') return;
     setAndamento(`Preparando ${plano.arquivos.length} arquivos…`);
     try {
       const urls = await dados.urlsFotos(plano.arquivos.map((a) => a.foto.caminho));
@@ -71,17 +76,22 @@ export function BotaoZipFotos({ laudo, codigo }: { laudo: Laudo; codigo: string 
         ];
         zip.adicionar(`${plano.raiz}/LEIA - arquivos que faltaram.txt`, new TextEncoder().encode(linhas.join('\r\n')));
       }
-      const u = URL.createObjectURL(zip.blob());
-      const link = document.createElement('a');
-      link.href = u;
-      // nome do arquivo sem acento: alguns navegadores trocam por "download" quando há acento (as pastas de dentro mantêm)
-      link.download = `${plano.raiz.normalize('NFD').replace(/[\u0300-\u036f]/g, '')}.zip`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(u), 60000);
+      if (destino) {
+        setAndamento('Salvando…');
+        await gravarEm(destino, zip.blob());
+      } else {
+        const u = URL.createObjectURL(zip.blob());
+        const link = document.createElement('a');
+        link.href = u;
+        // nome do arquivo sem acento: alguns navegadores trocam por "download" quando há acento (as pastas de dentro mantêm)
+        link.download = nomeZip;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(u), 60000);
+      }
       const fora = falhas.length + plano.naoChegaram;
-      aviso(fora ? `ZIP baixado com ${feitos.length} arquivos. ${fora} ficaram fora: veja o "LEIA" dentro do ZIP.` : `ZIP baixado com ${feitos.length} arquivos, em pastas por ambiente e item.`, !!fora);
+      aviso(fora ? `ZIP ${destino ? 'salvo' : 'baixado'} com ${feitos.length} arquivos. ${fora} ficaram fora: veja o "LEIA" dentro do ZIP.` : `ZIP ${destino ? 'salvo na pasta escolhida' : 'baixado'} com ${feitos.length} arquivos, em pastas por ambiente e item.`, !!fora);
     } catch (e) {
       aviso(mensagemErro(e), true);
     } finally {

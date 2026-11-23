@@ -15,6 +15,7 @@ import { mensagemErro } from '../util';
 import CabecalhoRenova from './CabecalhoRenova';   // o mesmo cabeçalho do PDF (logo, menu, tipo e código da vistoria)
 import './laudoWeb.css';
 import { alterarAssinaturasDoLaudo, assinaturasDoLaudo, baixar, carregarLaudoWeb, pdfDoLaudo, type Alvo, type VariantePdf } from './laudoWebApi';
+import { escolherOnde, gravarEm, nomeDoLink, TIPO_PDF } from '../dados/salvarComo';
 import type { PdfLaudo } from './laudoWebTipos';
 import { ehItemSaida, type AmbienteWeb, type AssinaturasWeb, type BlocoAssinaturaWeb, type FotoWeb, type ItemLaudoWeb, type ItemSaidaWeb, type LaudoWebDados, type MarcaWeb, type Par, type SeloWeb } from './laudoWebTipos';
 
@@ -904,15 +905,22 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
         aposMudar?.().catch(() => {});
       }
     }
-    if (!forcar && pronto && variante === 'completo' && comAss && (comRep || !temReparos)) {
-      baixar(pronto.url);
+    // "Salvar como" do Windows (Chrome/Edge): pergunta a pasta antes de gerar; nos outros navegadores baixa como sempre.
+    const usarPronto = !forcar && pronto && variante === 'completo' && comAss && (comRep || !temReparos);
+    const destino = await escolherOnde(nomeDoLink(usarPronto ? pronto?.url : null) || `Laudo ${laudo?.codigo ?? ''}`, TIPO_PDF);
+    if (destino === 'cancelou') return;
+    const entregar = async (url: string) => {
+      if (destino) { await gravarEm(destino, url); aviso('PDF salvo na pasta escolhida.'); } else baixar(url);
+    };
+    if (usarPronto && pronto) {
+      try { await entregar(pronto.url); } catch (e) { aviso(mensagemErro(e), true); }
       return;
     }
     setGerando(true);
     try {
       const r = await pdfDoLaudo(alvo, forcar, variante, comAss, comRep || !temReparos);
       setFaltaram(Math.max(0, Number(r.fotos_falharam) || 0));
-      baixar(r.url);
+      await entregar(r.url);
       if (r.aviso) aviso(r.aviso, true);
     } catch (e) {
       aviso(mensagemErro(e), true);
