@@ -82,10 +82,10 @@ export function linhasDemo(): LinhaV[] {
       const x = r();
       let etapa: EtapaV;
       if (d > 0) etapa = 'agendada';
-      else if (d === 0) etapa = t0 > agora ? 'agendada' : x < 0.75 ? 'campo' : 'recebida';
+      else if (d === 0) etapa = t0 > agora ? 'agendada' : x < 0.7 ? 'campo' : x < 0.9 ? 'recebida' : 'frustrada';
       else if (d === -1) etapa = x < 0.15 ? 'campo' : x < 0.4 ? 'recebida' : x < 0.75 ? 'revisao' : x < 0.85 ? 'ajustes' : 'liberada';
-      else if (d >= -3) etapa = x < 0.06 ? 'campo' : x < 0.2 ? 'recebida' : x < 0.45 ? 'revisao' : x < 0.55 ? 'ajustes' : 'liberada';
-      else etapa = x < 0.86 ? 'liberada' : x < 0.92 ? 'contestacao' : x < 0.95 ? 'revisao' : x < 0.98 ? 'agendada' : 'campo';
+      else if (d >= -3) etapa = x < 0.06 ? 'campo' : x < 0.2 ? 'recebida' : x < 0.45 ? 'revisao' : x < 0.52 ? 'ajustes' : x < 0.58 ? 'frustrada' : 'liberada';
+      else etapa = x < 0.04 ? 'frustrada' : x < 0.86 ? 'liberada' : x < 0.92 ? 'contestacao' : x < 0.95 ? 'revisao' : x < 0.98 ? 'agendada' : 'campo';
       const chave = `demo-${k}`;
       if (liberadas.has(chave)) etapa = 'liberada';
       const total = 25 + Math.floor(r() * 65);
@@ -95,13 +95,13 @@ export function linhasDemo(): LinhaV[] {
       const iaFeita = etapa === 'revisao' ? r() < 0.85 : etapa === 'ajustes' || etapa === 'liberada' || etapa === 'contestacao';
       const achados = etapa === 'revisao' ? (r() < 0.5 ? 0 : 1 + Math.floor(r() * 4)) : 0;
       const desde = {
-        agendada: t0 - (2 + Math.floor(r() * 6)) * 24 * H, campo: t0, recebida: t0 + 2 * H, revisao: t0 + 5 * H,
+        agendada: t0 - (2 + Math.floor(r() * 6)) * 24 * H, frustrada: t0 + 35 * 60000, campo: t0, recebida: t0 + 2 * H, revisao: t0 + 5 * H,
         ajustes: t0 + 9 * H, liberada: liberadaEm ?? t0, contestacao: (liberadaEm ?? t0) + 48 * H,
       }[etapa];
       ls.push(classificar({
-        origem: etapa === 'agendada' ? 'agenda' : 'vistoria',
+        origem: etapa === 'agendada' || etapa === 'frustrada' ? 'agenda' : 'vistoria',
         chave,
-        vistoria_id: etapa === 'agendada' ? null : vid(1 + (k % 8)),
+        vistoria_id: etapa === 'agendada' || etapa === 'frustrada' ? null : vid(1 + (k % 8)),
         agenda_id: semAgenda ? null : `rv-demo-${k}`,
         codigo_rv: semAgenda ? null : `REVIST-2026-${String(++seq).padStart(5, '0')}`,
         tipo: tipo(),
@@ -110,8 +110,8 @@ export function linhasDemo(): LinhaV[] {
         vistoriador: d > 3 && r() < 0.25 ? null : v.nome, vistoriador_email: d > 3 && r() < 0.25 ? null : v.email,
         data: iso(t0), etapa, desde: iso(Math.min(desde, agora - 10 * 60000)),
         mexida_em: etapa === 'campo' ? iso(Math.min(t0 + 50 * 60000, agora - 5 * 60000)) : null,
-        situacao: etapa === 'liberada' ? 'liberada' : etapa === 'contestacao' ? 'em_contestacao' : etapa === 'agendada' || etapa === 'campo' ? null : 'em_revisao',
-        total_fotos: etapa === 'agendada' ? 0 : total, fotos_confirmadas: etapa === 'agendada' ? 0 : total - faltam + (k % 23 === 0 ? 1 : 0),
+        situacao: etapa === 'liberada' ? 'liberada' : etapa === 'contestacao' ? 'em_contestacao' : etapa === 'agendada' || etapa === 'frustrada' || etapa === 'campo' ? null : 'em_revisao',
+        total_fotos: etapa === 'agendada' || etapa === 'frustrada' ? 0 : total, fotos_confirmadas: etapa === 'agendada' || etapa === 'frustrada' ? 0 : total - faltam + (k % 23 === 0 ? 1 : 0),
         ia_em: iaFeita ? iso(t0 + 4 * H) : null,
         revisor_email: etapa === 'liberada' ? (r() < 0.3 ? 'IA' : 'revisor@renovavistoria.com.br') : null,
         liberada_em: liberadaEm ? iso(liberadaEm) : null,
@@ -119,13 +119,21 @@ export function linhasDemo(): LinhaV[] {
         contestacoes_abertas: etapa === 'contestacao' ? 1 : 0,
         lat: c.lat + (r() - 0.5) * 0.04, lng: c.lng + (r() - 0.5) * 0.04,
         agendada_para: semAgenda ? null : iso(t0),
-        realizada_inicio: etapa === 'agendada' ? null : iso(t0 + 10 * 60000),
-        realizada_fim: etapa === 'agendada' || etapa === 'campo' ? null : iso(t0 + (60 + Math.floor(r() * 90)) * 60000),
+        realizada_inicio: etapa === 'agendada' || etapa === 'frustrada' ? null : iso(t0 + 10 * 60000),
+        realizada_fim: etapa === 'agendada' || etapa === 'frustrada' || etapa === 'campo' ? null : iso(t0 + (60 + Math.floor(r() * 90)) * 60000),
         ultima_interacao: iso(Math.min(desde, agora - 10 * 60000)),
         obs: r() < 0.25 ? escolher(['Chaves na imobiliária', 'Locador vai acompanhar', 'Ligar para o porteiro antes', 'Imóvel com mobília planejada']) : null,
         codigo_imovel: r() < 0.7 ? String(100 + Math.floor(r() * 9000)).padStart(5, '0') : null,
       }, agora));
     }
+  }
+  // garante uma frustrada da imobiliária de exemplo (para a visão da imobiliária na demonstração)
+  const semana = somarDias(hoje, -14);
+  const i = ls.findIndex((l) => l.imob_id === 'imob-exemplo' && (l.etapa === 'liberada' || l.etapa === 'revisao') && !!l.agenda_id && (l.data ?? '') >= semana);
+  if (i >= 0) {
+    const l = ls[i]!;
+    ls[i] = { ...l, etapa: 'frustrada', origem: 'agenda', vistoria_id: null, situacao: null, total_fotos: 0, fotos_confirmadas: 0, ia_em: null,
+      revisor_email: null, liberada_em: null, realizada_inicio: null, realizada_fim: null, atrasada: false, sem_registro: false, alerta: null };
   }
   cache = ls;
   return ls;

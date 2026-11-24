@@ -43,6 +43,7 @@ export function textoFotos(l: LinhaV): { t: string; pend: boolean; dica?: string
 }
 
 function textoRevisao(l: LinhaV, imob: boolean): string {
+  if (l.etapa === 'frustrada') return 'Vistoria frustrada';
   if (imob) return l.etapa === 'liberada' ? (l.contestacoes_abertas ? 'Contestação aberta' : 'Laudo pronto') : '';
   switch (l.etapa) {
     case 'agendada': return l.sem_registro ? 'Sem registro no app' : l.vistoriador ? '' : 'Sem vistoriador';
@@ -57,6 +58,7 @@ function textoRevisao(l: LinhaV, imob: boolean): string {
 
 /** Para onde o clique na linha leva: a revisão (ou o laudo, para a imobiliária) ou o agendamento. */
 export function destinoLinha(l: LinhaV, imob: boolean): string | null {
+  if (l.etapa === 'frustrada' && l.agenda_id) return `/vistorias/frustrada/${encodeURIComponent(l.agenda_id)}`;
   const laudoPronto = l.etapa === 'liberada' || l.etapa === 'contestacao';
   return imob ? (laudoPronto && l.vistoria_id ? `/vistorias/${l.vistoria_id}` : null)
     : l.vistoria_id ? `/vistorias/${l.vistoria_id}` : l.agenda_id ? `/agenda/${l.agenda_id}` : null;

@@ -23,6 +23,7 @@ const ImportarGuess = lazy(() => import('./telas/ImportarGuess'));
 const TestarLaudo = lazy(() => import('./telas/TestarLaudo'));
 const Revisao = lazy(() => import('./telas/Revisao'));
 const LaudoImpressao = lazy(() => import('./telas/LaudoImpressao'));
+const FrustradaLaudo = lazy(() => import('./telas/FrustradaLaudo'));
 const ContestacaoTela = lazy(() => import('./telas/Contestacao'));
 const ContestacoesQuadro = lazy(() => import('./telas/ContestacoesQuadro'));
 const Imobiliarias = lazy(() => import('./telas/Imobiliarias'));
@@ -149,6 +150,7 @@ export default function Interno() {
       <OuvirPortal />
       <Suspense fallback={<Carregando />}>
         <Routes>
+          <Route path="/vistorias/frustrada/:agendaId" element={<FrustradaLaudo />} />
           <Route path="/vistorias/:id/laudo" element={<LaudoImpressao />} />
           {gestor && <Route path="/vistorias/:id/texto" element={<div className="solo-pagina"><Revisao solo /></div>} />}
           {gestor && <Route path="/operacao/relatorio" element={<RelatorioOperacao />} />}

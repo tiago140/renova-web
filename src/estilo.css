@@ -44,14 +44,14 @@
   /* ETAPAS (fluxo da vistoria): rampa ordinal de um só matiz (ardósia, matiz 250°) — clara = começo, escura = fim.
      Validador --ordinal (claro): monotônica, ΔL ≥ 0,06, ponta clara 2,15:1. Fica longe das cores dos tipos (visão
      normal ≥ 12,8). Contestação sai do fluxo: roxo próprio (7:1 no branco; vs. constatação CVD 7,4 → sempre com ícone + rótulo). */
-  --etapa-agendada: #a3b3c4; --etapa-campo: #8b9aab; --etapa-recebida: #738292; --etapa-revisao: #5c6b7a;
+  --etapa-agendada: #a3b3c4; --etapa-frustrada: #B0246A; --etapa-frustrada-claro: #FBE7F0; --etapa-campo: #8b9aab; --etapa-recebida: #738292; --etapa-revisao: #5c6b7a;
   --etapa-ajustes: #465463; --etapa-liberada: #2c3947; --etapa-contestacao: #8B2F9E; --etapa-contestacao-claro: #F3E6F6;
   color-scheme: light;
 }
 /* Tema escuro (o painel hoje é só claro; os tokens ficam prontos e validados para a superfície #1a1a19). */
 :root[data-theme='dark'] {
   --tipo-entrada: #2E9E5B; --tipo-constatacao: #4F86E6; --tipo-saida: #BC3324; --tipo-revistoria: #D8781F;
-  --etapa-agendada: #46546a; --etapa-campo: #5a697f; --etapa-recebida: #6f7e94; --etapa-revisao: #8594aa;
+  --etapa-agendada: #46546a; --etapa-frustrada: #E5679F; --etapa-frustrada-claro: #3a1d2a; --etapa-campo: #5a697f; --etapa-recebida: #6f7e94; --etapa-revisao: #8594aa;
   --etapa-ajustes: #9cabc0; --etapa-liberada: #b9c6d8; --etapa-contestacao: #B86ACB;
 }
 .selo-tipo-entrada { background: var(--tipo-entrada-claro); color: var(--tipo-entrada); }

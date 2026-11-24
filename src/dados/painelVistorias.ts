@@ -6,18 +6,19 @@ import { DEMO } from '../config';
 import { sb } from './supabase';
 import { hojeIso, semAcento, somarDias } from '../util';
 
-export type EtapaV = 'agendada' | 'campo' | 'recebida' | 'revisao' | 'ajustes' | 'liberada' | 'contestacao';
-export const ETAPAS_V: EtapaV[] = ['agendada', 'campo', 'recebida', 'revisao', 'ajustes', 'liberada', 'contestacao'];
+export type EtapaV = 'agendada' | 'frustrada' | 'campo' | 'recebida' | 'revisao' | 'ajustes' | 'liberada' | 'contestacao';
+export const ETAPAS_V: EtapaV[] = ['agendada', 'frustrada', 'campo', 'recebida', 'revisao', 'ajustes', 'liberada', 'contestacao'];
 /** Imobiliária: sem as etapas internas. */
-export const ETAPAS_IMOB: EtapaV[] = ['agendada', 'campo', 'revisao', 'liberada'];
+export const ETAPAS_IMOB: EtapaV[] = ['agendada', 'frustrada', 'campo', 'revisao', 'liberada'];
 
 export const ROTULO_ETAPA_V: Record<EtapaV, string> = {
-  agendada: 'Agendada', campo: 'Em campo', recebida: 'Aguardando revisão', revisao: 'Em revisão',
+  agendada: 'Agendada', frustrada: 'Frustrada', campo: 'Em campo', recebida: 'Aguardando revisão', revisao: 'Em revisão',
   ajustes: 'Ajustes com o vistoriador', liberada: 'Liberada', contestacao: 'Contestação',
 };
-export const ROTULO_ETAPA_IMOB: Partial<Record<EtapaV, string>> = { agendada: 'Agendada', campo: 'Em andamento', revisao: 'Em revisão', liberada: 'Liberada' };
+export const ROTULO_ETAPA_IMOB: Partial<Record<EtapaV, string>> = { agendada: 'Agendada', frustrada: 'Frustrada', campo: 'Em andamento', revisao: 'Em revisão', liberada: 'Liberada' };
 export const DICA_ETAPA_V: Record<EtapaV, string> = {
   agendada: 'Na agenda, ainda sem vistoria começada no app.',
+  frustrada: 'O vistoriador foi ao imóvel e não conseguiu fazer (registro com foto e localização).',
   campo: 'O vistoriador abriu no app e ainda não enviou.',
   recebida: 'Chegou do app e ninguém (nem a IA) passou por ela ainda.',
   revisao: 'A IA ou a equipe já está revisando.',
@@ -26,7 +27,7 @@ export const DICA_ETAPA_V: Record<EtapaV, string> = {
   contestacao: 'Liberada e com contestação aberta pelas partes.',
 };
 export const DICA_ETAPA_IMOB: Partial<Record<EtapaV, string>> = {
-  agendada: 'Pedido na agenda da Renova.', campo: 'Vistoria acontecendo hoje.', revisao: 'Feita; a Renova está revisando o laudo.', liberada: 'Laudo pronto para você.',
+  agendada: 'Pedido na agenda da Renova.', frustrada: 'O vistoriador foi e não conseguiu fazer; abra o laudo da frustrada.', campo: 'Vistoria acontecendo hoje.', revisao: 'Feita; a Renova está revisando o laudo.', liberada: 'Laudo pronto para você.',
 };
 export const corEtapaV = (e: EtapaV) => `var(--etapa-${e})`;
 export const rotuloEtapa = (e: EtapaV, imob: boolean) => (imob ? ROTULO_ETAPA_IMOB[e] ?? ROTULO_ETAPA_V[e] : ROTULO_ETAPA_V[e]);
@@ -126,7 +127,7 @@ export interface FiltrosV {
 // ---------------------------------------------------------------------------
 // Contas (as mesmas de rv_vistorias_painel), para demonstração e imobiliária
 // ---------------------------------------------------------------------------
-const zeroEtapas = (): PorEtapaV => ({ agendada: 0, campo: 0, recebida: 0, revisao: 0, ajustes: 0, liberada: 0, contestacao: 0 });
+const zeroEtapas = (): PorEtapaV => ({ agendada: 0, frustrada: 0, campo: 0, recebida: 0, revisao: 0, ajustes: 0, liberada: 0, contestacao: 0 });
 const H = 3600000;
 const diaDe = (iso: string | null) => {
   if (!iso) return '';
@@ -247,7 +248,7 @@ function horaDoInicio(dia: string, inicio: string | null) {
   return new Date(`${dia}T${h}:00`).toISOString();
 }
 
-export function linhasImob(agenda: AgendaImob[], vists: VistImob[], imobNome: string | null): LinhaV[] {
+export function linhasImob(agenda: AgendaImob[], vists: VistImob[], imobNome: string | null, frustradas: Set<string> = new Set()): LinhaV[] {
   const hoje = hojeIso();
   const porAgenda = new Set(vists.map((v) => v.agenda_id).filter(Boolean) as string[]);
   const ags = new Map(agenda.map((a) => [a.id, a]));
@@ -265,14 +266,15 @@ export function linhasImob(agenda: AgendaImob[], vists: VistImob[], imobNome: st
     // volta a "Agendada" com o aviso "Sem registro" (igual à visão da Renova). A imobiliária não vê vistorias não
     // liberadas, então o prazo é a regra possível daqui.
     const semRegistro = a.dia < limiteRevisao;
-    const etapa: EtapaV = a.dia > hoje ? 'agendada' : a.dia === hoje ? 'campo' : semRegistro ? 'agendada' : 'revisao';
+    const etapa: EtapaV = frustradas.has(a.id) ? 'frustrada'
+      : a.dia > hoje ? 'agendada' : a.dia === hoje ? 'campo' : semRegistro ? 'agendada' : 'revisao';
     const l = base({
       chave: a.id, agenda_id: a.id, codigo_rv: a.codigo_rv, tipo: tipoChave(a.tipo), endereco: a.imovel || a.bairro, cidade: cidadeChave(a.cidade),
       regiao: a.grupo, imob_id: a.imob_id, vistoriador: a.vist_nome, vistoriador_email: a.vist_email?.toLowerCase() ?? null,
       data: horaDoInicio(a.dia, a.inicio), etapa, desde: a.criado_em ?? null, lat: a.geo_lat ?? null, lng: a.geo_lng ?? null,
     });
     // sem etapas internas: nada de atraso/alerta para a imobiliária
-    ls.push({ ...l, atrasada: false, sem_registro: semRegistro, alerta: null });
+    ls.push({ ...l, atrasada: false, sem_registro: etapa === 'agendada' && semRegistro, alerta: null });
   }
   for (const v of vists) {
     const a = v.agenda_id ? ags.get(v.agenda_id) : undefined;
@@ -321,17 +323,21 @@ export async function carregarPainel(de: string, ate: string, f: FiltrosV, escop
     de2 = somarDias(ate, -91);
     aviso = 'Mostrando os últimos 92 dias do período.';
   }
-  const [ag, vs] = await Promise.all([
+  const [ag, vs, fr] = await Promise.all([
     sb().rpc('rv_imob_agenda', { p_imob_id: escopo.imobId, de: de2, ate }),
     sb().rpc('rv_imob_vistorias', { p_imob_id: escopo.imobId, busca: '', limite: 2000 }),
+    sb().rpc('rv_frustradas_lista', { p_de: de2, p_ate: ate }),
   ]);
-  const ls = linhasImob(ok(ag as R<AgendaImob[]>, 'ler a agenda') ?? [], ok(vs as R<VistImob[]>, 'ler os laudos') ?? [], imobNome);
+  // frustradas: se a leitura falhar, a tela segue sem a marca (não derruba o painel)
+  const frs = new Set(((fr.error ? [] : fr.data) as { agenda_id: string; situacao?: string }[] | null ?? [])
+    .filter((x) => x.situacao !== 'anulada').map((x) => x.agenda_id));
+  const ls = linhasImob(ok(ag as R<AgendaImob[]>, 'ler a agenda') ?? [], ok(vs as R<VistImob[]>, 'ler os laudos') ?? [], imobNome, frs);
   return { ...montarPainel(ls, de2, ate, filtros), aviso };
 }
 
 /** Demonstração da visão da imobiliária: as etapas internas viram as 4 dela. */
 export function paraImob(l: LinhaV): LinhaV {
-  const etapa: EtapaV = l.etapa === 'agendada' ? 'agendada'
+  const etapa: EtapaV = l.etapa === 'agendada' || l.etapa === 'frustrada' ? l.etapa
     : l.etapa === 'campo' ? 'campo'
       : l.etapa === 'liberada' || l.etapa === 'contestacao' ? 'liberada' : 'revisao';
   return { ...l, etapa, atrasada: false, sem_registro: l.etapa === 'agendada' && l.sem_registro, alerta: null, achados_abertos: 0, refazer_pendentes: 0, ia_em: null };

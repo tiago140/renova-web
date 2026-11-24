@@ -15,7 +15,7 @@ import { SegVisao, destinoLinha, haQuanto, textoFotos, type VisaoLista } from '.
 import { iniciais, nomeImob, nomeLugar } from './rotulos';
 
 const PASSOS = ['Agendada', 'Em campo', 'Revisão', 'Liberada'];
-const PASSO: Record<EtapaV, number> = { agendada: 0, campo: 1, recebida: 2, revisao: 2, ajustes: 2, liberada: 3, contestacao: 3 };
+const PASSO: Record<EtapaV, number> = { agendada: 0, frustrada: 1, campo: 1, recebida: 2, revisao: 2, ajustes: 2, liberada: 3, contestacao: 3 };
 
 const hora = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '');
 const diaCurto = (iso: string) => {
@@ -29,7 +29,8 @@ const diaDe = (iso: string | null) => {
 };
 
 /** Tom da situação: ok (liberada), atencao (ajustes, atraso), problema (contestação, sem registro), andamento (o resto). */
-function tom(l: LinhaV): 'ok' | 'atencao' | 'problema' | 'andamento' | 'neutro' {
+function tom(l: LinhaV): 'ok' | 'atencao' | 'problema' | 'andamento' | 'neutro' | 'frustrada' {
+  if (l.etapa === 'frustrada') return 'frustrada';
   if (l.sem_registro || l.etapa === 'contestacao') return 'problema';
   if (l.etapa === 'ajustes' || l.atrasada) return 'atencao';
   if (l.etapa === 'liberada') return 'ok';
@@ -41,6 +42,7 @@ function tom(l: LinhaV): 'ok' | 'atencao' | 'problema' | 'andamento' | 'neutro' 
 function notaAndamento(l: LinhaV, imob: boolean): { t: string; alerta?: boolean } | null {
   const f = textoFotos(l);
   if (l.sem_registro) return { t: 'O dia passou e o app não registrou', alerta: true };
+  if (l.etapa === 'frustrada') return { t: 'Laudo da frustrada com foto e mapa' };
   if (imob) return l.etapa === 'liberada' ? { t: 'Laudo pronto' } : null;
   if (l.alerta === 'prontas') return { t: 'Pronta para liberar' };
   switch (l.etapa) {
@@ -94,7 +96,9 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
 
   // ação principal: a que a situação pede
   let principal: ReactNode = null;
-  if (imob) {
+  if (l.etapa === 'frustrada' && l.agenda_id) {
+    principal = <Link className="btn btn-p btn-frus" to={`/vistorias/frustrada/${encodeURIComponent(l.agenda_id)}`}>Ver frustrada</Link>;
+  } else if (imob) {
     if (laudoPronto && v) principal = <Link className="btn btn-p" to={`/vistorias/${v}`}>Ver laudo</Link>;
   } else if (l.alerta === 'prontas') {
     principal = <button type="button" className="btn btn-p btn-ok" disabled={liberando} onClick={() => aoLiberar(l)}>{liberando ? 'Liberando…' : 'Liberar'}</button>;
@@ -109,6 +113,7 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
   }
 
   const menu: ItemMenu[] = [];
+  if (l.etapa === 'frustrada' && l.agenda_id) menu.push({ rotulo: 'Laudo da vistoria frustrada', ic: 'imprimir', para: `/vistorias/frustrada/${encodeURIComponent(l.agenda_id)}` });
   if (!imob && v) menu.push({ rotulo: 'Abrir revisão', ic: 'olho', para: `/vistorias/${v}` });
   if (!imob && l.agenda_id) menu.push({ rotulo: 'Editar agendamento', ic: 'lapis', para: `/agenda/${l.agenda_id}` });
   if (!imob && (laudoPronto || master) && v) menu.push({ rotulo: 'Imprimir laudo / PDF', ic: 'imprimir', para: `/vistorias/${v}/laudo` });
@@ -158,7 +163,7 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
       <td className="vtt-c-quando" data-rot="Quando">
         <div className="vtt-ag">{agendada ? <>{diaCurto(agendada)} <b>{hora(agendada)}</b></> : <span className="suave">Sem agendamento</span>}</div>
         <div className="vtt-sub">
-          {l.realizada_inicio
+          {l.etapa === 'frustrada' ? 'Não realizada · frustrada no local' : l.realizada_inicio
             ? l.realizada_fim ? <>Feita {hora(l.realizada_inicio)} – {hora(l.realizada_fim)}</> : <>Começou {hora(l.realizada_inicio)}</>
             : 'Ainda não começou'}
         </div>

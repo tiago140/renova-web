@@ -1,0 +1,55 @@
+/* Laudo da VISTORIA FRUSTRADA: mesma folha do laudo (laudoWeb.css), com a cor própria da frustrada. */
+.fl { --fr: #B0246A; --fr-claro: #FBE7F0; padding-bottom: 20px; }
+.fl-vazio { padding: 32px var(--margem); display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.fl-btn { background: #B0246A; border-color: #B0246A; color: #fff; }
+.fl-rot { font-size: 10.5px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--cinza-claro); margin-bottom: 4px; }
+.fl-faixa {
+  margin: 18px var(--margem) 0; display: flex; gap: 16px; align-items: center; padding: 14px 18px;
+  background: var(--fr-claro); border-left: 6px solid var(--fr); border-radius: 6px;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.fl-selo {
+  flex: none; background: var(--fr); color: #fff; font-weight: 600; letter-spacing: .14em; font-size: 13px;
+  padding: 7px 12px; border-radius: 4px; -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.fl-faixa-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fl-faixa-txt b { font-size: 17px; color: var(--fr); }
+.fl-faixa-txt span { color: var(--escuro); }
+.fl-dados {
+  margin: 18px var(--margem) 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 20px;
+  padding-bottom: 16px; border-bottom: 1px solid var(--linha);
+}
+.fl-campo.largo { grid-column: 1 / -1; }
+.fl-val { font-size: 14.5px; color: var(--escuro); }
+.fl-obs { margin: 14px var(--margem) 0; }
+.fl-obs p { margin: 0; font-style: italic; color: var(--cinza); }
+.fl-provas { margin: 18px var(--margem) 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.fl-provas figure { margin: 0; min-width: 0; }
+.fl-foto-quadro { position: relative; border-radius: 6px; overflow: hidden; background: #f1f2f4; aspect-ratio: 4 / 3; }
+.fl-foto-quadro img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fl-foto-falta {
+  height: 100%; min-height: 200px; display: flex; align-items: center; justify-content: center; text-align: center;
+  color: var(--cinza-claro); font-size: 13px; padding: 16px; background: #f1f2f4; border-radius: 6px;
+}
+.fl-carimbo {
+  position: absolute; left: 0; right: 0; bottom: 0; display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 6px 10px; background: rgba(20, 21, 24, .72); color: #fff; font-family: var(--mono); font-size: 11.5px;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+.fl-mapa-el { aspect-ratio: 4 / 3; width: 100%; border-radius: 6px; overflow: hidden; background: #e9ecef; }
+.fl-legenda { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; font-size: 12.5px; color: var(--cinza); }
+.fl-legenda span { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fl-legenda i { width: 11px; height: 11px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #9aa0a8; flex: none; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.fl-legenda code { font-family: var(--mono); font-size: 11.5px; }
+.fl-suave { color: var(--cinza-claro); }
+.fl-rodape { margin: 22px var(--margem) 0; padding-top: 12px; border-top: 1px solid var(--linha); font-size: 12px; color: var(--cinza-claro); }
+@media (max-width: 760px) {
+  .fl-dados { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .fl-provas { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 460px) { .fl-dados { grid-template-columns: minmax(0, 1fr); } .fl-faixa { flex-direction: column; align-items: flex-start; } }
+@media print {
+  .fl-pagina { background: #fff; padding: 0; }
+  .fl { box-shadow: none; margin: 0 auto; }
+  .fl-provas { break-inside: avoid; }
+}
