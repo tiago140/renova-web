@@ -58,9 +58,10 @@ export default function Ajustes() {
               <div className="cresce">
                 <h2>Liberação automática pela IA</h2>
                 <p className="suave" style={{ margin: '6px 0 0' }}>
-                  Quando a IA termina de revisar uma vistoria e não sobra nenhuma pendência (achado alto ou médio aberto,
-                  sugestão de fato sem decisão, pedido para refazer), a vistoria é liberada sozinha e aparece como
-                  <b> “Liberada pela IA”</b>. Se houver qualquer pendência, ela continua esperando um revisor.
+                  Quando a IA termina de revisar uma vistoria e não sobra apontamento <b>alto</b> em aberto, sugestão de texto
+                  esperando decisão nem pedido para refazer, a vistoria é liberada sozinha e aparece como
+                  <b> “Liberada pela IA”</b>. Apontamentos baixos e médios não seguram mais (25/11/2026). Com apontamento
+                  alto, ela continua esperando um revisor.
                 </p>
               </div>
               <label className="chave-liga" aria-label="Liberação automática pela IA">
@@ -185,11 +186,12 @@ function LiberacaoPorImob({ ligadas, todas, trocarTodas, salvandoTodas, aoSalvar
       <div className="linha" style={{ alignItems: 'flex-start', flexWrap: 'nowrap', gap: 14 }}>
         <span className="icone-ia"><Icone nome="ia" /></span>
         <div className="cresce">
-          <h2>Liberação automática pela IA: desligada por padrão</h2>
+          <h2>Liberação automática pela IA</h2>
           <p className="suave" style={{ margin: '6px 0 0' }}>
-            Ligue só para as imobiliárias que aceitam. Nelas, quando a IA termina de revisar e não sobra nada em aberto (nenhum
-            achado, nenhuma sugestão esperando decisão, nenhum pedido para refazer), a vistoria é liberada sozinha e aparece como
-            <b> “Liberada pela IA”</b>. Nas outras, toda vistoria espera um revisor tocar em Liberar.
+            Nas imobiliárias ligadas, quando a IA termina de revisar e não sobra apontamento <b>alto</b> em aberto, sugestão de
+            texto esperando decisão nem pedido para refazer, a vistoria é liberada sozinha e aparece como
+            <b> “Liberada pela IA”</b>. Apontamentos baixos e médios não seguram mais (25/11/2026). Nas outras, toda vistoria
+            espera um revisor tocar em Liberar.
           </p>
         </div>
       </div>

@@ -22,6 +22,8 @@ import { hm } from './util';
 import './operacao.css';
 
 const ATUALIZA_MS = 60_000;
+// Ao vivo (mapa e GPS): mais em tempo real — o app manda posição a cada 1–2 min (Tiago, 25/11/2026).
+const ATUALIZA_AOVIVO_MS = 20_000;
 const ABAS = [
   ['aovivo', 'Ao vivo'], ['quadro', 'Quadro'], ['tempos', 'Tempos'], ['metas', 'Metas'], ['alertas', 'Alertas'],
 ] as const;
@@ -32,19 +34,19 @@ type Aba = (typeof ABAS)[number][0] | keyof typeof VISTAS_POR_LINK;
 const abaValida = (a: string | null): a is Aba => !!a && (ABAS.some(([k]) => k === a) || a in VISTAS_POR_LINK);
 
 /** Relógio da tela: muda a cada 60 s (só com a aba visível) e quando o gestor pede. */
-function useRelogio() {
+function useRelogio(ms: number) {
   const [tique, setTique] = useState(0);
   useEffect(() => {
     const t = setInterval(() => {
       if (!document.hidden) setTique((x) => x + 1);
-    }, ATUALIZA_MS);
+    }, ms);
     const vis = () => !document.hidden && setTique((x) => x + 1);
     document.addEventListener('visibilitychange', vis);
     return () => {
       clearInterval(t);
       document.removeEventListener('visibilitychange', vis);
     };
-  }, []);
+  }, [ms]);
   return [tique, () => setTique((x) => x + 1)] as const;
 }
 
@@ -53,7 +55,7 @@ export default function Operacao() {
   const [qs, setQs] = useSearchParams();
   const pedida = qs.get('aba');
   const aba: Aba = abaValida(pedida) ? pedida : 'aovivo';
-  const [tique, atualizar] = useRelogio();
+  const [tique, atualizar] = useRelogio(aba === 'aovivo' ? ATUALIZA_AOVIVO_MS : ATUALIZA_MS);
   // ranking pede mais dados: abre com 30 dias; o resto abre na semana atual
   const [de, setDe] = useState(() => (aba === 'ranking' ? somarDias(hoje, -29) : inicioSemana(hoje)));
   const [ate, setAte] = useState(hoje);
@@ -82,7 +84,7 @@ export default function Operacao() {
 
   return (
     <>
-      <Topo titulo="Operação" sub={<>Controle do campo · atualiza sozinho a cada minuto{atualizadoEm ? ` · última às ${hm(atualizadoEm)}` : ''}</>}>
+      <Topo titulo="Operação" sub={<>Controle do campo · atualiza sozinho {aba === 'aovivo' ? 'a cada 20 segundos' : 'a cada minuto'}{atualizadoEm ? ` · última às ${hm(atualizadoEm)}` : ''}</>}>
         <BotaoAvisosApp />
         <button className={`btn btn-p op-sino${abertos.length ? ' op-sino-ativo' : ''}`} onClick={() => irPara('alertas')}
           aria-label={`${abertos.length} alertas abertos`} title="Alertas">
