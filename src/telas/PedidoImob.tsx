@@ -7,12 +7,12 @@ import { EscolhaHorario, horarioParaSalvar, type ValorHorario } from '../ui/Hora
 import { Confirmacao } from './Agendamento';
 import { useConta } from '../conta';
 import { dados } from '../dados';
-import type { AgendamentoImob, ChavesLocal, Garantia, Imovel, Mobilia, Parte, TipoAgenda } from '../dados/tipos';
+import type { AgendamentoImob, ChavesLocal, ExtraAgenda, Garantia, Imovel, Mobilia, Parte, TipoAgenda } from '../dados/tipos';
 import { Topo } from '../ui/Layout';
 import { useVoltar } from '../ui/navegacao';
 import { Icone } from '../ui/Icone';
 import { EscolhaMobilia, EscolherImovel, FormImovel, ResumoImovel, faltasImovel, textoFaltas } from '../ui/Imovel';
-import { EscolhaGarantia } from '../ui/Garantia';
+import { EscolhaExtras, EscolhaGarantia } from '../ui/Garantia';
 import { EditorPartes, erroPartes, partesParaSalvar } from '../ui/Partes';
 import { Carregando, Erro, useAviso, useCarregar } from '../ui/comum';
 import { CodigoRV } from '../ui/Ciclo';
@@ -93,6 +93,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
   const [chavesContato, setChavesContato] = useState(a?.chaves_contato ?? '');
   const [partes, setPartes] = useState<Parte[]>(a?.partes ?? []);
   const [garantia, setGarantia] = useState<Garantia | null>(a?.garantia ?? null);
+  const [extras, setExtras] = useState<ExtraAgenda[]>(a?.extras ?? []);
   const [obs, setObs] = useState(a ? a.obs_usuario ?? '' : '');
   // Código do contrato (o da imobiliária, ex.: CA0028): o do agendamento ou, sem ele, o do cadastro do imóvel.
   const cod0 = a?.codigo_cliente ?? im0?.codigo_imobiliaria ?? '';
@@ -140,6 +141,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
       h = horarioParaSalvar(tipo, horario);
       if (h.erro) return setErro(mexeuQuando ? h.erro : `Com a mudança do tipo, escolha de novo o horário. ${h.erro}`);
     }
+    if (tipo === 'ENTRADA' && !garantia) return setErro('Na vistoria de entrada a garantia locatícia é obrigatória. Escolha uma opção (ou "Sem garantia").');
     const ep = erroPartes(partes, garantia);
     if (ep) return setErro(ep);
     setEnviando(true);
@@ -148,7 +150,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
         id: a.id, imob_id: conta.imob.id, tipo, dia, hora: h.hora, acompanhada: h.acompanhada, manter_quando: manter,
         trocar_imovel: mexeuImovel, imovel_id: imovel?.id || null, imovel: mexeuImovel ? imovel : null,
         m2, mobilia, planejados, chaves_local: chaves, chaves_contato: chavesContato, garantia, obs, partes: partesParaSalvar(partes),
-        codigo_cliente: codCliente, codigo_mudou: codCliente.trim().toUpperCase() !== cod0.trim().toUpperCase(),
+        codigo_cliente: codCliente, codigo_mudou: codCliente.trim().toUpperCase() !== cod0.trim().toUpperCase(), extras,
       });
       aviso('Agendamento atualizado. A Renova foi avisada da mudança.');
       navegar(`/agenda?d=${manter ? a.dia : dia}`);
@@ -168,6 +170,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
     if (dia < hojeIso()) return setErro('Escolha uma data a partir de hoje.');
     const h = horarioParaSalvar(tipo, horario);
     if (h.erro) return setErro(h.erro);
+    if (tipo === 'ENTRADA' && !garantia) return setErro('Na vistoria de entrada a garantia locatícia é obrigatória. Escolha uma opção (ou "Sem garantia").');
     const ep = erroPartes(partes, garantia);
     if (ep) return setErro(ep);
     setEnviando(true);
@@ -175,7 +178,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
       const r = await dados.imobAgendar({
         imob_id: conta.imob.id, tipo, dia, hora: h.hora, acompanhada: h.acompanhada, imovel_id: imovel.id || null, imovel, // com imóvel já cadastrado, o banco só preenche o que estava vazio
         m2, mobilia, planejados, chaves_local: chaves, chaves_contato: chavesContato, garantia, obs, partes: partesParaSalvar(partes),
-        codigo_cliente: codCliente,
+        codigo_cliente: codCliente, extras,
       });
       aviso('Pedido enviado.');
       setFeito({ ...r, dia, quando: quandoTexto({ inicio: h.periodo ? h.hora : `${dia}T${h.hora}` }) });
@@ -253,6 +256,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
           </div>
           <EscolhaHorario tipo={tipo} dia={dia} regiao={conta.imob?.regiao ?? null} valor={horario} aoMudar={setHorario} atual={a ? { dia: a.dia, inicio: a.inicio, grupo: a.grupo } : null} />
           <EscolhaMobilia mobilia={mobilia} planejados={planejados} aoMudar={(m, p) => { setMobilia(m); setPlanejados(p); }} />
+          <EscolhaExtras valor={extras} aoMudar={setExtras} />
         </section>
 
         <section className="card pilha">
@@ -263,7 +267,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
             ))}
           </div>
           <label className="campo"><span>Contato para pegar as chaves</span><input value={chavesContato} onChange={(e) => setChavesContato(e.target.value)} placeholder="Nome e telefone" /></label>
-          <EscolhaGarantia valor={garantia} aoMudar={setGarantia} />
+          <EscolhaGarantia valor={garantia} aoMudar={setGarantia} obrigatoria={tipo === 'ENTRADA'} />
           <label className="campo">
             <span>Código do contrato <span className="suave" style={{ fontWeight: 500 }}>(opcional)</span></span>
             <input value={codCliente} onChange={(e) => setCodCliente(e.target.value.toUpperCase())} placeholder="Ex.: CA0028" maxLength={30} style={{ maxWidth: 260 }} />

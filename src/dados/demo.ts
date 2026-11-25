@@ -444,6 +444,7 @@ export const dadosDemo: Dados = {
       planejados: f.planejados, chaves_local: f.chaves_local, chaves_contato: f.chaves_contato, locacao_id: locacaoId,
       garantia: f.garantia, acompanhada: f.acompanhada, origem_painel: 'rv',
       partes: f.partes ? (f.partes.length ? copia(f.partes) : null) : antigo?.partes ?? null,
+      extras: f.extras ?? antigo?.extras ?? [],
     };
     const i = agenda.findIndex((a) => a.id === linha.id);
     if (i >= 0) agenda[i] = linha; else agenda.push(linha);
@@ -464,7 +465,7 @@ export const dadosDemo: Dados = {
       obs: [p.obs, 'Pedido pela imobiliária (atendimento@imobiliariaexemplo.com)'].filter(Boolean).join(' · '), grupo: regiao, imob_id: p.imob_id,
       imovel_id: im?.id ?? null, mobilia: p.mobilia, planejados: p.planejados, chaves_local: p.chaves_local, chaves_contato: p.chaves_contato, locacao_id: null,
       garantia: p.garantia, acompanhada: p.acompanhada, origem_painel: 'rv', partes: p.partes.length ? copia(p.partes) : null,
-      codigo_cliente: p.codigo_cliente?.trim().toUpperCase() || null,
+      codigo_cliente: p.codigo_cliente?.trim().toUpperCase() || null, extras: p.extras ?? [],
     });
     return { id, codigo_rv: codigo };
   },
@@ -504,6 +505,7 @@ export const dadosDemo: Dados = {
     Object.assign(a, {
       m2: p.m2 ?? a.m2, mobilia: p.mobilia ?? a.mobilia, mobiliado: p.mobilia ? p.mobilia !== 'sem' : a.mobiliado, planejados: p.planejados ?? a.planejados,
       chaves_local: p.chaves_local, chaves_contato: p.chaves_contato || null, garantia: p.garantia, partes: p.partes.length ? copia(p.partes) : null,
+      extras: p.extras ?? [],
       ...(p.codigo_mudou ? { codigo_cliente: p.codigo_cliente?.trim().toUpperCase() || null } : {}),
     });
     return { id: a.id, codigo_rv: a.codigo_rv ?? null };

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { Agendado } from '../dados';
 import { dados } from '../dados';
-import type { Agendamento as Ag, ChavesLocal, Garantia, Imovel, Mobilia, Parte, TipoAgenda, VistoriaResumo } from '../dados/tipos';
+import type { Agendamento as Ag, ChavesLocal, ExtraAgenda, Garantia, Imovel, Mobilia, Parte, TipoAgenda, VistoriaResumo } from '../dados/tipos';
 import { Topo } from '../ui/Layout';
 import { useVoltar } from '../ui/navegacao';
 import { EquipeDoAgendamento } from './EquipeVistoria';
@@ -12,7 +12,7 @@ import { useConta } from '../conta';
 import { Icone } from '../ui/Icone';
 import { EscolhaMobilia, EscolherImovel, FormImovel, ResumoImovel, faltasImovel, textoFaltas } from '../ui/Imovel';
 import { EditorPartes, assinaturaPartes, erroPartes, partesParaSalvar } from '../ui/Partes';
-import { EscolhaGarantia } from '../ui/Garantia';
+import { EscolhaExtras, EscolhaGarantia } from '../ui/Garantia';
 import { EscolhaHorario, horarioParaSalvar, type ValorHorario } from '../ui/Horario';
 import { Ciclo, CodigoRV, etapaDe } from '../ui/Ciclo';
 import { Carregando, Erro, useAviso, useCarregar } from '../ui/comum';
@@ -98,6 +98,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
     return [...de(l?.locador, 'locador'), ...de(l?.inquilino, 'locatario')];
   });
   const [garantia, setGarantia] = useState<Garantia | null>(a?.garantia ?? existente?.locacao?.garantia ?? null);
+  const [extras, setExtras] = useState<ExtraAgenda[]>(a?.extras ?? []);
   const [obs, setObs] = useState(a?.obs ?? '');
   // Código interno do cliente (ex.: CA0028): o do agendamento ou, sem ele, o do cadastro do imóvel.
   const codCliente0 = a?.codigo_cliente ?? im0?.codigo_imobiliaria ?? '';
@@ -156,6 +157,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
     if (!dia) return setErro('Informe a data.');
     const h = horarioParaSalvar(tipo, horario);
     if (h.erro) return setErro(h.erro);
+    if (tipo === 'ENTRADA' && !garantia) return setErro('Na vistoria de entrada a garantia locatícia é obrigatória. Escolha uma opção (ou "Sem garantia").');
     const ep = erroPartes(partes, garantia);
     if (ep) return setErro(ep);
     if (salvando) return;
@@ -167,6 +169,8 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
         chaves_local: chaves, chaves_contato: chavesContato,
         ...(codCliente.trim() !== codCliente0.trim() || (!a && codCliente.trim()) ? { codigo_cliente: codCliente } : {}),
         locacao_id: locacao && locacao.imovelId === im.id ? locacao.id : null, garantia, obs,
+        // extras (telhado, drone): só manda quando mudaram (ou no agendamento novo, quando há algum)
+        ...((a ? (a.extras ?? []).join() !== extras.join() : extras.length > 0) ? { extras } : {}),
         ...(temVistoriaInicial(tipo) && !origemExterna ? { origem_id: origemParaSalvar(inicial, origemAtual) } : {}),
         // só manda as partes quando mudaram (agendamento novo: quando há alguma)
         ...(assinaturaPartes(partes) !== assinaturaPartes(partesIniciais) ? { partes: partesParaSalvar(partes) } : {}),
@@ -295,7 +299,8 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
 
         <section className="card pilha">
           <h2>5. Contrato</h2>
-          <EscolhaGarantia valor={garantia} aoMudar={setGarantia} />
+          <EscolhaGarantia valor={garantia} aoMudar={setGarantia} obrigatoria={tipo === 'ENTRADA'} />
+          <EscolhaExtras valor={extras} aoMudar={setExtras} />
           <label className="campo"><span>Observações para o vistoriador</span><textarea value={obs} onChange={(e) => setObs(e.target.value)} /></label>
         </section>
 

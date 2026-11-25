@@ -2,7 +2,7 @@
 // e no laudo ("GARANTIA: Seguro fiança"). Códigos: fianca | caucao | fiador | titulo | credaluga | garantidora | sem.
 import { useState } from 'react';
 import { dados } from '../dados';
-import type { Garantia } from '../dados/tipos';
+import { EXTRAS_AGENDA, ROTULO_EXTRA, type ExtraAgenda, type Garantia } from '../dados/tipos';
 import { mensagemErro } from '../util';
 import { Icone } from './Icone';
 import { Carregando, Erro, Modal, useAviso, useCarregar } from './comum';
@@ -19,11 +19,29 @@ export const ROTULO_GARANTIA: Record<Garantia, string> = {
 
 export const rotuloGarantia = (g?: string | null) => (g ? ROTULO_GARANTIA[g as Garantia] ?? g : null);
 
-/** Chips de escolha única; clicar na escolhida desmarca (volta a "não informada"). */
-export function EscolhaGarantia({ valor, aoMudar }: { valor: Garantia | null; aoMudar: (g: Garantia | null) => void }) {
+/** Serviços extras do agendamento (vistoria de telhado, drone): marca um, os dois ou nenhum. Só sinaliza na agenda. */
+export function EscolhaExtras({ valor, aoMudar }: { valor: ExtraAgenda[]; aoMudar: (e: ExtraAgenda[]) => void }) {
   return (
     <div className="campo">
-      <span>Garantia locatícia</span>
+      <span>Serviços extras <span className="suave" style={{ fontWeight: 500 }}>(opcional)</span></span>
+      <div className="opcoes" role="group" aria-label="Serviços extras">
+        {EXTRAS_AGENDA.map((e) => (
+          <button key={e} type="button" className="opcao" aria-pressed={valor.includes(e)}
+            onClick={() => aoMudar(valor.includes(e) ? valor.filter((x) => x !== e) : EXTRAS_AGENDA.filter((x) => x === e || valor.includes(x)))}>
+            {ROTULO_EXTRA[e]}
+          </button>
+        ))}
+      </div>
+      <span className="ajuda">Marque se esta vistoria também tem vistoria de telhado ou uso de drone. Aparece no agendamento, na agenda e para o vistoriador.</span>
+    </div>
+  );
+}
+
+/** Chips de escolha única; clicar na escolhida desmarca (volta a "não informada"). `obrigatoria`: entrada não agenda sem. */
+export function EscolhaGarantia({ valor, aoMudar, obrigatoria }: { valor: Garantia | null; aoMudar: (g: Garantia | null) => void; obrigatoria?: boolean }) {
+  return (
+    <div className="campo">
+      <span>Garantia locatícia{obrigatoria ? ' *' : ''}</span>
       <div className="opcoes" role="group" aria-label="Garantia locatícia">
         {(Object.keys(ROTULO_GARANTIA) as Garantia[]).map((g) => (
           <button key={g} type="button" className="opcao" aria-pressed={valor === g} onClick={() => aoMudar(valor === g ? null : g)}>

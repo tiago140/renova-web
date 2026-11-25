@@ -911,6 +911,12 @@ nav.side .sel-imob option { color: #000; }
 .ag-card .ag-bairro { font-weight: 600; font-size: 0.78rem; }
 .ag-card .ag-vist { font-size: 0.75rem; font-weight: 600; line-height: 1.25; word-break: break-word; }
 .ag-card .ag-vist.sem-vist { color: var(--bad, #c0392b); }
+/* Selos do cartão da agenda: mobília, planejados e extras (telhado, drone) — Tiago, 25/11/2026 */
+.ag-selos { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.ag-selo { font-size: 0.62rem; font-weight: 700; line-height: 1; padding: 3px 5px; border-radius: 5px; background: var(--lavanda); color: var(--marinho); white-space: nowrap; }
+.ag-selo.mob-sem { background: #eef0f3; color: #5b6472; }
+.ag-selo.plan { background: #e6f1ea; color: #2f6b4a; }
+.ag-selo.extra { background: #b0246a; color: #fff; }
 .ag-card.frustrada { opacity: .6; filter: grayscale(1); border-left-color: #9aa1ad !important; background: #f1f2f4; }
 .ag-card.frustrada:hover { opacity: .85; }
 .ag-card[draggable='true'] { cursor: grab; }

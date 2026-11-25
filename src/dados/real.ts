@@ -281,6 +281,7 @@ export const real: Dados = {
       const r = await sb().rpc('rv_definir_codigo_cliente', { p_agenda: id, p_codigo: f.codigo_cliente.trim() || null });
       if (r.error && !semFuncao(r.error)) ok(r, 'salvar o código do cliente');
     }
+    if (f.extras !== undefined) ok(await sb().rpc('rv_agenda_extras_definir', { p_agenda: id, p_extras: f.extras }), 'salvar os serviços extras');
     if (f.partes) {
       const r = await sb().rpc('rv_agenda_partes_salvar', { p_agenda_id: id, p_partes: f.partes });
       if (r.error && !semFuncao(r.error)) ok(r, 'salvar as partes do contrato');
@@ -299,7 +300,12 @@ export const real: Dados = {
       garantia: p.garantia ?? null, obs: p.obs.trim() || null, ...(p.partes.length ? { partes: p.partes } : {}),
     };
     const id = ok(await sb().rpc('rv_imob_agendar', { p_imob_id: p.imob_id, p_dados }), 'pedir o agendamento') as string;
-    // Código do contrato: o pedido já está feito; se o código não gravar, a imobiliária põe depois pelo lápis da lista.
+    // Extras (telhado, drone) e código do contrato: o pedido já está feito; se um deles não gravar, dá para pôr depois
+    // editando o agendamento (o aviso não derruba o pedido).
+    if (p.extras?.length) {
+      const r = await sb().rpc('rv_agenda_extras_definir', { p_agenda: id, p_extras: p.extras });
+      if (r.error) console.warn('extras do agendamento não gravados:', r.error.message);
+    }
     const cod = p.codigo_cliente?.trim();
     if (cod) {
       const r = await sb().rpc('rv_definir_codigo_cliente', { p_agenda: id, p_codigo: cod });
@@ -320,7 +326,7 @@ export const real: Dados = {
         ...(!im ? {} : { imovel: { cep: soDigitos(im?.cep) || null, logradouro: im?.logradouro?.trim() ?? '', numero: im?.numero?.trim() ?? '', complemento: im?.complemento?.trim() ?? '', bairro: im?.bairro?.trim() ?? '', cidade: im?.cidade?.trim() ?? '', uf: im?.uf?.trim().toUpperCase() ?? '', tipo: im?.tipo || null } }),
       } : {}),
       m2: p.m2, mobilia: p.mobilia, planejados: p.planejados, chaves_local: p.chaves_local, chaves_contato: p.chaves_contato || null,
-      garantia: p.garantia ?? null, obs: p.obs.trim() || null, partes: p.partes,
+      garantia: p.garantia ?? null, obs: p.obs.trim() || null, partes: p.partes, extras: p.extras ?? [],
       ...(p.codigo_mudou ? { codigo_cliente: p.codigo_cliente?.trim() || null } : {}),
     };
     const id = ok(await sb().rpc('rv_imob_editar_agendamento', { p_imob_id: p.imob_id, p_agenda: p.id, p_dados }), 'salvar o agendamento') as string;

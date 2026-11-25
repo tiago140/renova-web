@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { useConta } from '../conta';
 import { dados } from '../dados';
 import { sb } from '../dados/supabase';
-import type { Agendamento, AtribuicaoInfo, VisitaFrustrada, CandidatoVistoriador, Membro } from '../dados/tipos';
+import { ROTULO_EXTRA, type Agendamento, type AtribuicaoInfo, type VisitaFrustrada, type CandidatoVistoriador, type Membro } from '../dados/tipos';
 import { Topo } from '../ui/Layout';
 import { AbasMinhasVistorias } from '../ui/AbasMinhasVistorias';
 import { irNoPortal, usePodeNoPortal } from '../ui/portal';
@@ -303,6 +303,17 @@ function Faixa({ f, dias, itens, ocupacao, hoje, abrir, largo, recusadas }: { f:
 
 const FrustradasCtx = createContext<Map<string, VisitaFrustrada>>(new Map());
 
+/** Selos do cartão (Tiago, 25/11/2026): mobília, planejados e os extras do agendamento (telhado, drone). */
+function SelosAgenda({ a }: { a: Agendamento }) {
+  const mob = a.mobilia ?? (a.mobiliado === true ? 'mobiliado' : a.mobiliado === false ? 'sem' : null);
+  const selos: [string, string, string][] = [];
+  if (mob) selos.push([mob === 'mobiliado' ? 'Mobiliado' : mob === 'semi' ? 'Semi' : 'Sem mob.', ROTULO_MOBILIA[mob] ?? mob, `mob-${mob}`]);
+  if (a.planejados) selos.push(['Planejados', 'Tem móveis planejados', 'plan']);
+  for (const e of a.extras ?? []) selos.push([e === 'telhado' ? 'Telhado' : 'Drone', `Tem ${ROTULO_EXTRA[e].toLowerCase()}`, 'extra']);
+  if (!selos.length) return null;
+  return <div className="ag-selos">{selos.map(([t, dica, c]) => <span key={t} className={`ag-selo ${c}`} title={dica}>{t}</span>)}</div>;
+}
+
 function Cartao({ a, abrir, completo, recusadaPor }: { a: Agendamento; abrir?: (a: Agendamento) => void; completo?: boolean; recusadaPor?: string }) {
   const conta = useConta();
   const frustrada = useContext(FrustradasCtx).get(a.id);
@@ -321,6 +332,7 @@ function Cartao({ a, abrir, completo, recusadaPor }: { a: Agendamento; abrir?: (
           </>
         : <div className="suave mini">{a.vist_nome || 'Vistoriador a definir'}</div>}
       {completo && a.bairro && <div className="suave cortar mini">{a.bairro}</div>}
+      <SelosAgenda a={a} />
     </>
   );
   const cls = `ag-card t-${(a.tipo ?? '').toUpperCase()}${frustrada ? ' frustrada' : ''}`;
@@ -413,6 +425,7 @@ function ListaCelular({ dias, itens, ocupacao, abrir, recusadas }: { dias: strin
                         {recusadas?.get(a.id) && conta.gestor && <ChipRecusada nome={recusadas.get(a.id)!} />}
                         {mapaFr.get(a.id) && <ChipFrustrada f={mapaFr.get(a.id)!} />}
                         <div className={`pequeno cortar${a.vist_nome || !conta.gestor ? ' suave' : ' sem-vist'}`}>{a.vist_nome || (conta.gestor ? 'Sem vistoriador' : 'Vistoriador a definir')}{a.empresa && conta.gestor ? ` · ${a.empresa}` : ''}</div>
+                        <SelosAgenda a={a} />
                       </div>
                       <Icone nome="avancar" />
                     </>
@@ -552,7 +565,8 @@ function Detalhe({ a, aoFechar }: { a: Agendamento; aoFechar: () => void }) {
     ['Imóvel', [a.imovel, a.bairro, a.cidade].filter(Boolean).join(' · ')],
     ['Vistoriador', a.vist_nome || 'A definir'],
     ['Acompanhada', periodoDe(a.inicio) ? 'Não (vistoriador passa no período)' : 'Sim'],
-    ['Mobília', a.mobilia ? ROTULO_MOBILIA[a.mobilia] : a.mobiliado ? 'Mobiliado' : null],
+    ['Mobília', [a.mobilia ? ROTULO_MOBILIA[a.mobilia] : a.mobiliado ? 'Mobiliado' : null, a.planejados ? 'com planejados' : null].filter(Boolean).join(' · ')],
+    ['Serviços extras', (a.extras ?? []).map((e) => ROTULO_EXTRA[e]).join(' + ')],
     ['Chaves', [a.chaves_local && ROTULO_CHAVES[a.chaves_local], a.chaves_contato].filter(Boolean).join(' · ')],
     ['Garantia locatícia', rotuloGarantia(a.garantia)],
     ['Observações', a.obs],

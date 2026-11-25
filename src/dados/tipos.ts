@@ -170,6 +170,11 @@ export interface Locacao {
 }
 
 /** Linha de portal_agenda (colunas antigas + novas). */
+/** Serviço extra marcado no agendamento. Só sinaliza (a cobrança do telhado segue a regra do ambiente na vistoria). */
+export type ExtraAgenda = 'telhado' | 'drone';
+export const EXTRAS_AGENDA: ExtraAgenda[] = ['telhado', 'drone'];
+export const ROTULO_EXTRA: Record<ExtraAgenda, string> = { telhado: 'Vistoria de telhado', drone: 'Drone' };
+
 export interface Agendamento {
   id: string;
   dia: string; // AAAA-MM-DD
@@ -203,6 +208,8 @@ export interface Agendamento {
   partes?: Parte[] | null;
   /** Código interno do cliente/imobiliária (ex.: CA0028) — aparece na lista e no laudo no lugar do REVIST. */
   codigo_cliente?: string | null;
+  /** Serviços extras pedidos no agendamento (portal_agenda.extras): vistoria de telhado, drone. */
+  extras?: ExtraAgenda[] | null;
   /** PDF da vistoria inicial (bucket rescisoes). */
   entrada_pdf_path?: string | null;
 }
@@ -230,6 +237,8 @@ export interface AgendamentoForm {
   partes?: Parte[];
   /** Código interno do cliente (ex.: CA0028). Vazio = usa o do cadastro do imóvel. */
   codigo_cliente?: string;
+  /** Serviços extras (vistoria de telhado, drone); undefined = não mexe. */
+  extras?: ExtraAgenda[];
   /** Vistoria inicial do sistema (saída/revistoria): id em app_vistorias; null = tira; undefined = não mexe. */
   origem_id?: string | null;
 }
@@ -712,6 +721,8 @@ export interface PedidoImob {
   partes: Parte[];
   /** Código do contrato (o da imobiliária, ex.: CA0028): sai no cartão do laudo. */
   codigo_cliente?: string;
+  /** Serviços extras (vistoria de telhado, drone). */
+  extras?: ExtraAgenda[];
 }
 
 /** Agendamento lido para a imobiliária editar (rv_imob_agendamento). */
