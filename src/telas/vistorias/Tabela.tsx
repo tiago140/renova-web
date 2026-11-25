@@ -11,7 +11,7 @@ import { copiar, useAviso } from '../../ui/comum';
 import { sb } from '../../dados/supabase';
 import { rotuloEtapa, type EtapaV, type LinhaV, type PainelV } from '../../dados/painelVistorias';
 import { corDoTipo, corTipo, diaLongo, hojeIso, rotuloTipo, somarDias } from '../../util';
-import { SegVisao, destinoLinha, haQuanto, textoFotos, type VisaoLista } from './Lista';
+import { SegVisao, destinoLinha, haQuanto, imobPodeEditar, textoFotos, type VisaoLista } from './Lista';
 import { iniciais, nomeImob, nomeLugar } from './rotulos';
 
 const PASSOS = ['Agendada', 'Em campo', 'Revisão', 'Liberada'];
@@ -43,7 +43,7 @@ function notaAndamento(l: LinhaV, imob: boolean): { t: string; alerta?: boolean 
   const f = textoFotos(l);
   if (l.sem_registro) return { t: 'O dia passou e o app não registrou', alerta: true };
   if (l.etapa === 'frustrada') return { t: 'Laudo da frustrada com foto e mapa' };
-  if (imob) return l.etapa === 'liberada' ? { t: 'Laudo pronto' } : null;
+  if (imob) return l.etapa === 'liberada' ? { t: 'Laudo pronto' } : imobPodeEditar(l) ? { t: 'Aguardando vistoriador · dá para editar' } : null;
   if (l.alerta === 'prontas') return { t: 'Pronta para liberar' };
   switch (l.etapa) {
     case 'agendada': return l.vistoriador ? null : { t: 'Sem vistoriador', alerta: true };
@@ -101,6 +101,8 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
     principal = <Link className="btn btn-p btn-frus" to={`/vistorias/frustrada/${encodeURIComponent(l.agenda_id)}`}>Ver frustrada</Link>;
   } else if (imob) {
     if (laudoPronto && v) principal = <Link className="btn btn-p" to={`/vistorias/${v}`}>Ver laudo</Link>;
+    // sem vistoriador definido, a própria imobiliária edita o agendamento (Tiago, 25/11/2026)
+    else if (imobPodeEditar(l)) principal = <Link className="btn btn-p" to={`/agenda/${encodeURIComponent(l.agenda_id!)}`}>Editar</Link>;
   } else if (l.alerta === 'prontas') {
     principal = <button type="button" className="btn btn-p btn-ok" disabled={liberando} onClick={() => aoLiberar(l)}>{liberando ? 'Liberando…' : 'Liberar'}</button>;
   } else if (l.etapa === 'contestacao' && v) {

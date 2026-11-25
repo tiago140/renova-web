@@ -2,7 +2,7 @@
 // real.ts (Supabase) e demo.ts (dados fictícios) implementam a mesma interface.
 import type {
   AcessoImob, Agendamento, Ajustes, BloqueiosLiberacao, Rescisao, ResultadoBusca, Vaga, AgendamentoForm, Assinatura, ContestacaoCompleta, ContestacaoQuadro, ContestacaoResumo, EventoLinha,
-  Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Papel, Parte, PartesVistoria, PedidoImob, Perfil, Pessoa, RespostaSituacao,
+  Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Papel, Parte, PartesVistoria, PedidoImob, AgendamentoImob, EdicaoImob, Perfil, Pessoa, RespostaSituacao,
   RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia, MedidoresDoLaudo, DadosMedidor, DadosAmbientePainel, ChavesDoLaudo, ChavesLaudo, SugestaoContestacao,
   AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador, ModoAtribuicao, ResultadoAtribuicao, EquipeRegioes, LimiteRegiao, ResultadoTroca, TrocaTexto,
   SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada } from './tipos';
@@ -73,6 +73,10 @@ export interface Dados {
   salvarAgendamento(f: AgendamentoForm): Promise<Agendado>;
   /** Pedido de agendamento feito pela imobiliária (rv_imob_agendar). */
   imobAgendar(p: PedidoImob): Promise<Agendado>;
+  /** Agendamento da imobiliária para a tela de edição, com `editavel`/`bloqueio` (rv_imob_agendamento). */
+  imobAgendamento(imobId: string, id: string): Promise<AgendamentoImob | null>;
+  /** Imobiliária edita o agendamento enquanto não tem vistoriador (rv_imob_editar_agendamento). */
+  imobEditarAgendamento(p: EdicaoImob): Promise<Agendado>;
   /** Ocupação dos 6 horários fixos + Manhã/Tarde do dia na região (rv_vagas). */
   vagas(dia: string, regiao: string | null): Promise<Vaga[]>;
   /** Vistoria do app ligada ao agendamento (rv_vistorias.agenda_id), se já existe. */

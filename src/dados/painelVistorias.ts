@@ -77,6 +77,8 @@ export interface LinhaV {
   alerta: AlertaV | null;
   lat: number | null;
   lng: number | null;
+  /** Agendamento feito pelo painel (portal_agenda.origem_painel = 'rv'): sem vistoriador, a imobiliária ainda edita. */
+  agenda_painel?: boolean;
   /** Visão em tabela (rv_vistorias_painel_tabela; ausentes na imobiliária e na demonstração antiga). */
   agendada_para?: string | null;
   realizada_inicio?: string | null;
@@ -228,7 +230,7 @@ export function montarPainel(todas: LinhaV[], de: string, ate: string, f: Filtro
 type AgendaImob = {
   id: string; codigo_rv: string | null; dia: string; inicio: string | null; tipo: string | null; imovel: string | null; bairro: string | null;
   cidade: string | null; grupo: string | null; imob_id: string | null; empresa: string | null; vist_nome: string | null; vist_email: string | null;
-  geo_lat?: number | null; geo_lng?: number | null; criado_em?: string | null; codigo_cliente?: string | null;
+  geo_lat?: number | null; geo_lng?: number | null; criado_em?: string | null; codigo_cliente?: string | null; origem_painel?: string | null;
   /** situação do portal, quando a linha traz (ex.: "cancelada") */
   status?: string | null; situacao?: string | null;
 };
@@ -273,6 +275,7 @@ export function linhasImob(agenda: AgendaImob[], vists: VistImob[], imobNome: st
       regiao: a.grupo, imob_id: a.imob_id, vistoriador: a.vist_nome, vistoriador_email: a.vist_email?.toLowerCase() ?? null,
       data: horaDoInicio(a.dia, a.inicio), etapa, desde: a.criado_em ?? null, lat: a.geo_lat ?? null, lng: a.geo_lng ?? null,
       codigo_imovel: a.codigo_cliente ?? null, // código do contrato que a imobiliária cadastrou
+      agenda_painel: a.origem_painel === 'rv',
     });
     // sem etapas internas: nada de atraso/alerta para a imobiliária
     ls.push({ ...l, atrasada: false, sem_registro: etapa === 'agendada' && semRegistro, alerta: null });

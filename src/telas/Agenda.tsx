@@ -545,6 +545,7 @@ function Detalhe({ a, aoFechar }: { a: Agendamento; aoFechar: () => void }) {
   const vist = useCarregar(() => dados.vistoriaDoAgendamento(a, conta.escopo).catch(() => null), [a.id, conta.escopo.imobId]);
   const atrib = useCarregar(() => dados.atribuicaoInfo([a.id]).then((l) => l[0] ?? null).catch(() => null), [a.id]);
   const frustrada = useContext(FrustradasCtx).get(a.id);
+  const podeEditar = a.origem_painel === 'rv' && !a.vist_email && !frustrada && !vist.carregando && !vist.dados && a.dia >= hojeIso();
   const linhas: [string, string | null | undefined][] = [
     ['Quando', `${diaLongo(a.dia)} · ${quandoTexto(a)}`],
     ['Tipo', rotuloTipo(a.tipo)],
@@ -569,7 +570,11 @@ function Detalhe({ a, aoFechar }: { a: Agendamento; aoFechar: () => void }) {
         </div>
       ))}
       {vist.dados && <Link className="btn btn-p" to={`/vistorias/${vist.dados.id}`} onClick={aoFechar}><Icone nome="vistoria" tam={16} />Abrir a vistoria</Link>}
-      <div className="aviso aviso-info pequeno"><Icone nome="info" />Para mudar data ou cancelar, fale com a Renova.</div>
+      {/* Sem vistoriador definido, a própria imobiliária edita (Tiago, 25/11/2026). */}
+      {podeEditar && <Link className="btn btn-primario" to={`/agenda/${encodeURIComponent(a.id)}`} onClick={aoFechar}><Icone nome="lapis" tam={16} />Editar agendamento</Link>}
+      <div className="aviso aviso-info pequeno"><Icone nome="info" />{podeEditar
+        ? 'Você pode editar enquanto a Renova não define o vistoriador. Para cancelar, fale com a Renova.'
+        : 'Para mudar data ou cancelar, fale com a Renova.'}</div>
     </Modal>
   );
 }

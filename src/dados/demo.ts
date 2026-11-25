@@ -464,8 +464,49 @@ export const dadosDemo: Dados = {
       obs: [p.obs, 'Pedido pela imobiliária (atendimento@imobiliariaexemplo.com)'].filter(Boolean).join(' · '), grupo: regiao, imob_id: p.imob_id,
       imovel_id: im?.id ?? null, mobilia: p.mobilia, planejados: p.planejados, chaves_local: p.chaves_local, chaves_contato: p.chaves_contato, locacao_id: null,
       garantia: p.garantia, acompanhada: p.acompanhada, origem_painel: 'rv', partes: p.partes.length ? copia(p.partes) : null,
+      codigo_cliente: p.codigo_cliente?.trim().toUpperCase() || null,
     });
     return { id, codigo_rv: codigo };
+  },
+  async imobAgendamento(imobId, id) {
+    await espera(150);
+    const a = agenda.find((x) => x.id === id && x.empresa === nomeImob(imobId));
+    if (!a) return null;
+    const bloqueio = a.origem_painel !== 'rv' ? 'Este agendamento foi lançado pela equipe Renova. Para mudar, fale com a Renova.'
+      : a.vist_email ? `Este agendamento já foi para o vistoriador${a.vist_nome ? ` (${a.vist_nome})` : ''}. Para mudar, fale com a Renova.`
+      : a.dia < hojeIso() ? 'A data deste agendamento já passou. Para mudar, fale com a Renova.' : null;
+    const proprio = (a.obs ?? '').includes('Pedido pela imobiliária (');
+    const obsUsuario = (a.obs ?? '').split(' · ').filter((s) => s.trim() && !s.startsWith('Pedido pela imobiliária (') && s !== 'Imóvel a vincular pela equipe Renova').join(' · ');
+    return { ...copia(a), editavel: !bloqueio, bloqueio, proprio, obs_usuario: proprio ? obsUsuario || null : null };
+  },
+  async imobEditarAgendamento(p) {
+    await espera(300);
+    const a = agenda.find((x) => x.id === p.id && x.empresa === nomeImob(p.imob_id));
+    if (!a) throw new Error('Agendamento não encontrado.');
+    if (a.origem_painel !== 'rv') throw new Error('Este agendamento foi lançado pela equipe Renova. Para mudar, fale com a Renova.');
+    if (a.vist_email) throw new Error(`Este agendamento já foi para o vistoriador${a.vist_nome ? ` (${a.vist_nome})` : ''}. Para mudar, fale com a Renova.`);
+    const proprio = (a.obs ?? '').includes('Pedido pela imobiliária (');
+    if (!p.manter_quando) {
+      if (p.dia < hojeIso()) throw new Error('Escolha uma data a partir de hoje.');
+      const inicio = inicioDe(p.dia, p.hora);
+      if (p.dia !== a.dia || inicio !== a.inicio) conferirVaga(p.dia, p.hora, a.grupo, a.id);
+      Object.assign(a, { dia: p.dia, inicio, acompanhada: p.acompanhada, ...(proprio ? { tipo: p.tipo } : {}) });
+    }
+    if (proprio && p.trocar_imovel) {
+      let im = p.imovel_id ? imoveis.find((i) => i.id === p.imovel_id) : undefined;
+      if (!im && p.imovel?.logradouro) im = await dadosDemo.salvarImovel({ ...p.imovel, logradouro: p.imovel.logradouro, imob_id: p.imob_id });
+      if (im) Object.assign(a, { imovel_id: im.id, imovel: enderecoLinha(im), bairro: im.bairro ?? null, cidade: im.cidade ?? null });
+    }
+    if (proprio) {
+      const sistema = (a.obs ?? '').split(' · ').filter((s) => s.startsWith('Pedido pela imobiliária (') || s === 'Imóvel a vincular pela equipe Renova');
+      a.obs = [p.obs.trim(), ...sistema].filter(Boolean).join(' · ') || null;
+    }
+    Object.assign(a, {
+      m2: p.m2 ?? a.m2, mobilia: p.mobilia ?? a.mobilia, mobiliado: p.mobilia ? p.mobilia !== 'sem' : a.mobiliado, planejados: p.planejados ?? a.planejados,
+      chaves_local: p.chaves_local, chaves_contato: p.chaves_contato || null, garantia: p.garantia, partes: p.partes.length ? copia(p.partes) : null,
+      ...(p.codigo_mudou ? { codigo_cliente: p.codigo_cliente?.trim().toUpperCase() || null } : {}),
+    });
+    return { id: a.id, codigo_rv: a.codigo_rv ?? null };
   },
   async vagas(dia, regiao) {
     await espera(80);

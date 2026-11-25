@@ -158,7 +158,7 @@ export default function Interno() {
             <Route index element={<Navigate to={gestor ? "/operacao" : "/agenda"} replace />} />
             <Route path="/agenda" element={<Agenda />} />
             <Route path="/agenda/novo" element={gestor ? <Agendamento /> : <PedidoImob />} />
-            {gestor && <Route path="/agenda/:id" element={<Agendamento />} />}
+            <Route path="/agenda/:id" element={gestor ? <Agendamento /> : <PedidoImob />} />
             <Route path="/imoveis" element={<Imoveis />} />
             <Route path="/imoveis/:id" element={<ImovelFicha />} />
             <Route path="/vistorias" element={<Vistorias />} />

@@ -710,6 +710,31 @@ export interface PedidoImob {
   obs: string;
   /** Partes do contrato (opcional) — vão em p_dados.partes de rv_imob_agendar. */
   partes: Parte[];
+  /** Código do contrato (o da imobiliária, ex.: CA0028): sai no cartão do laudo. */
+  codigo_cliente?: string;
+}
+
+/** Agendamento lido para a imobiliária editar (rv_imob_agendamento). */
+export interface AgendamentoImob extends Agendamento {
+  /** A imobiliária ainda pode editar: sem vistoriador, sem vistoria no app, sem frustrada e data por vir. */
+  editavel: boolean;
+  /** Por que não pode mais (texto pronto para a tela). */
+  bloqueio: string | null;
+  /** Pedido feito pela própria imobiliária no painel: muda também tipo, imóvel e observações. */
+  proprio: boolean;
+  /** Só o que a imobiliária escreveu nas observações (sem as marcas do sistema). */
+  obs_usuario: string | null;
+}
+
+/** O que a imobiliária manda ao editar o agendamento (rv_imob_editar_agendamento). */
+export interface EdicaoImob extends PedidoImob {
+  id: string;
+  /** Não mexeu em data, horário nem tipo: o banco mantém exatamente como está. */
+  manter_quando: boolean;
+  /** Escolheu outro imóvel (só no pedido da própria imobiliária). */
+  trocar_imovel: boolean;
+  /** Manda o código do contrato só quando mudou. */
+  codigo_mudou: boolean;
 }
 
 // ---------- Atribuição automática (backend/supabase/sql/atribuicao_auto.sql) ----------

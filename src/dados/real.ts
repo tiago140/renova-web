@@ -7,7 +7,7 @@ import { montarLaudo, type FotoServidor } from './snapshot';
 import { sb } from './supabase';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config';
 import type {
-  AcessoImob, AchadoIa, Agendamento, AgendamentoForm, Apontamento, Assinatura, AtribuicaoCfg, AtribuicaoInfo, Bloqueio, BloqueiosLiberacao, CandidatoVistoriador,
+  AcessoImob, AchadoIa, Agendamento, AgendamentoForm, AgendamentoImob, Apontamento, Assinatura, AtribuicaoCfg, AtribuicaoInfo, Bloqueio, BloqueiosLiberacao, CandidatoVistoriador,
   ContestacaoQuadro, ContestacaoResumo, Correcao, EventoLinha, ExecucaoIa, ResultadoAtribuicao, IaPendentes, Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, SituacaoRevisao, Vaga, VistoriaResumo,
   EquipeRegioes, LimiteRegiao, ResultadoTroca, SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada, Garantia, ChavesDoLaudo, SugestaoContestacao, MedidoresDoLaudo,
 } from './tipos';
@@ -299,6 +299,31 @@ export const real: Dados = {
       garantia: p.garantia ?? null, obs: p.obs.trim() || null, ...(p.partes.length ? { partes: p.partes } : {}),
     };
     const id = ok(await sb().rpc('rv_imob_agendar', { p_imob_id: p.imob_id, p_dados }), 'pedir o agendamento') as string;
+    // Código do contrato: o pedido já está feito; se o código não gravar, a imobiliária põe depois pelo lápis da lista.
+    const cod = p.codigo_cliente?.trim();
+    if (cod) {
+      const r = await sb().rpc('rv_definir_codigo_cliente', { p_agenda: id, p_codigo: cod });
+      if (r.error) console.warn('código do contrato não gravado:', r.error.message);
+    }
+    return comCodigo(id);
+  },
+  async imobAgendamento(imobId, id) {
+    return (ok(await sb().rpc('rv_imob_agendamento', { p_imob_id: imobId, p_agenda: id }), 'ler o agendamento') as AgendamentoImob | null) ?? null;
+  },
+  async imobEditarAgendamento(p) {
+    const im = p.imovel;
+    const p_dados = {
+      tipo: p.tipo, dia: p.dia, hora: p.hora, acompanhada: p.acompanhada, manter_quando: p.manter_quando,
+      ...(p.trocar_imovel ? {
+        trocar_imovel: true,
+        ...(p.imovel_id ? { imovel_id: p.imovel_id } : {}),
+        ...(!im ? {} : { imovel: { cep: soDigitos(im?.cep) || null, logradouro: im?.logradouro?.trim() ?? '', numero: im?.numero?.trim() ?? '', complemento: im?.complemento?.trim() ?? '', bairro: im?.bairro?.trim() ?? '', cidade: im?.cidade?.trim() ?? '', uf: im?.uf?.trim().toUpperCase() ?? '', tipo: im?.tipo || null } }),
+      } : {}),
+      m2: p.m2, mobilia: p.mobilia, planejados: p.planejados, chaves_local: p.chaves_local, chaves_contato: p.chaves_contato || null,
+      garantia: p.garantia ?? null, obs: p.obs.trim() || null, partes: p.partes,
+      ...(p.codigo_mudou ? { codigo_cliente: p.codigo_cliente?.trim() || null } : {}),
+    };
+    const id = ok(await sb().rpc('rv_imob_editar_agendamento', { p_imob_id: p.imob_id, p_agenda: p.id, p_dados }), 'salvar o agendamento') as string;
     return comCodigo(id);
   },
   async vagas(dia, regiao) {

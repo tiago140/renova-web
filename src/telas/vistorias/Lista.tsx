@@ -56,11 +56,16 @@ function textoRevisao(l: LinhaV, imob: boolean): string {
   }
 }
 
+/** A imobiliária edita o próprio agendamento enquanto a Renova não define o vistoriador (o banco confere de novo). */
+export function imobPodeEditar(l: LinhaV): boolean {
+  return l.etapa === 'agendada' && !l.sem_registro && !!l.agenda_painel && !!l.agenda_id && !l.vistoria_id && !l.vistoriador && !l.vistoriador_email;
+}
+
 /** Para onde o clique na linha leva: a revisão (ou o laudo, para a imobiliária) ou o agendamento. */
 export function destinoLinha(l: LinhaV, imob: boolean): string | null {
   if (l.etapa === 'frustrada' && l.agenda_id) return `/vistorias/frustrada/${encodeURIComponent(l.agenda_id)}`;
   const laudoPronto = l.etapa === 'liberada' || l.etapa === 'contestacao';
-  return imob ? (laudoPronto && l.vistoria_id ? `/vistorias/${l.vistoria_id}` : null)
+  return imob ? (laudoPronto && l.vistoria_id ? `/vistorias/${l.vistoria_id}` : imobPodeEditar(l) ? `/agenda/${encodeURIComponent(l.agenda_id!)}` : null)
     : l.vistoria_id ? `/vistorias/${l.vistoria_id}` : l.agenda_id ? `/agenda/${l.agenda_id}` : null;
 }
 
@@ -114,6 +119,7 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
       <div className="vt-item-acoes">
         {!imob && l.vistoria_id && <Link className="btn btn-p btn-primario" to={`/vistorias/${l.vistoria_id}`}>Abrir revisão</Link>}
         {!imob && !l.vistoria_id && l.agenda_id && <Link className="btn btn-p" to={`/agenda/${l.agenda_id}`}>Abrir agendamento</Link>}
+        {imob && imobPodeEditar(l) && <Link className="btn btn-p" to={`/agenda/${encodeURIComponent(l.agenda_id!)}`}>Editar agendamento</Link>}
         {laudoPronto && l.vistoria_id && <Link className={`btn btn-p${imob ? ' btn-primario' : ''}`} to={imob ? `/vistorias/${l.vistoria_id}` : `/vistorias/${l.vistoria_id}/laudo`}>Ver laudo</Link>}
         {!imob && l.vistoria_id && ['campo', 'recebida', 'revisao', 'ajustes'].includes(l.etapa) && <BotaoReenviar vistoriaId={l.vistoria_id} />}
         {!imob && l.alerta === 'prontas' && <button className="btn btn-p btn-ok" disabled={liberando} onClick={() => aoLiberar(l)}>{liberando ? 'Liberando…' : 'Liberar'}</button>}
