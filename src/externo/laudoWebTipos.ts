@@ -116,7 +116,8 @@ export interface LaudoWebDados {
     imobiliaria?: string; // linha IMOBILIÁRIA em destaque no cartão
     rotulo_imovel: string;
     imovel: string;
-    codigo: string;
+    codigo: string; // cartão: código do contrato (da imobiliária) desde 25/11/2026; "—" quando ela não cadastrou
+    rotulo_codigo?: string;
     linhas: Par[][];
     prazo: string;
     prazo_obs: string;

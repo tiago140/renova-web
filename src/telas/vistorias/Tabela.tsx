@@ -78,7 +78,8 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
   const { master } = useConta();
   const destino = destinoLinha(l, imob);
   const laudoPronto = l.etapa === 'liberada' || l.etapa === 'contestacao';
-  // Código do cliente (ex.: CA0028) no lugar do número interno; com REVIST, ele fica embaixo. Tiago 06/11/2026.
+  // Código do contrato (o da imobiliária, ex.: CA0028): fica embaixo do REVIST e vai no cartão do laudo. A própria
+  // imobiliária cadastra e corrige (lápis), além da equipe Renova. Tiago 06/11 e 25/11/2026.
   const [cli, setCli] = useState(l.codigo_imovel ?? '');
   const [editCli, setEditCli] = useState<string | null>(null);
   useEffect(() => setCli(l.codigo_imovel ?? ''), [l.codigo_imovel]);
@@ -86,10 +87,10 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
   async function salvarCli() {
     if (editCli === null || !l.agenda_id) return setEditCli(null);
     const r = await sb().rpc('rv_definir_codigo_cliente', { p_agenda: l.agenda_id, p_codigo: editCli.trim() || null });
-    if (r.error) return aviso('Não foi possível salvar o código: ' + r.error.message, true);
+    if (r.error) return aviso('Não foi possível salvar o código do contrato: ' + r.error.message, true);
     setCli((r.data as string | null) ?? '');
     setEditCli(null);
-    aviso('Código do cliente salvo. O laudo usa o código novo.');
+    aviso('Código do contrato salvo. Ele aparece no cartão do laudo.');
   }
   const v = l.vistoria_id;
   const agendada = l.agendada_para ?? (l.origem === 'agenda' ? l.data : null);
@@ -125,7 +126,7 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
     rotulo: 'Copiar código', ic: 'copiar',
     ao: async () => { const c = cli || cod; const ok = await copiar(c); aviso(ok ? `Código ${c} copiado.` : 'Não foi possível copiar.', !ok); },
   });
-  if (!imob && l.agenda_id) menu.push({ rotulo: cli ? 'Trocar código do cliente' : 'Pôr código do cliente', ic: 'lapis', ao: () => setEditCli(cli) });
+  if (l.agenda_id) menu.push({ rotulo: cli ? 'Trocar código do contrato' : 'Pôr código do contrato', ic: 'lapis', ao: () => setEditCli(cli) });
 
   return (
     <tr className={destino ? 'clicavel' : ''} style={{ ['--tipo' as string]: corDoTipo(l.tipo) }}
@@ -133,7 +134,7 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
       <td className="vtt-c-vist" data-rot="Vistoria">
         {editCli !== null ? (
           <div className="vtt-cod-ed" onClick={(e) => e.stopPropagation()}>
-            <input autoFocus value={editCli} maxLength={30} placeholder="Ex.: CA0028" aria-label="Código do cliente"
+            <input autoFocus value={editCli} maxLength={30} placeholder="Código do contrato" aria-label="Código do contrato"
               onChange={(e) => setEditCli(e.target.value.toUpperCase())}
               onKeyDown={(e) => { if (e.key === 'Enter') void salvarCli(); if (e.key === 'Escape') setEditCli(null); }} />
             <button type="button" className="btn btn-p" onClick={() => void salvarCli()}>Salvar</button>
@@ -141,10 +142,10 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
         ) : (
           <div className="vtt-cod">
             {destino ? <Link to={destino} className={!l.codigo_rv && !cli ? 'sem' : ''}>{cod}</Link> : cod}
-            {!imob && l.agenda_id && <button type="button" className="vtt-cod-lapis" title="Código do cliente (ex.: CA0028)" aria-label="Editar código do cliente" onClick={() => setEditCli(cli)}><Icone nome="lapis" tam={12} /></button>}
+            {l.agenda_id && <button type="button" className="vtt-cod-lapis" title="Código do contrato (o código da imobiliária). Aparece no laudo." aria-label="Editar código do contrato" onClick={() => setEditCli(cli)}><Icone nome="lapis" tam={12} /></button>}
           </div>
         )}
-        {l.codigo_rv && cli && editCli === null && <div className="vtt-cli">Cliente {cli}</div>}
+        {l.codigo_rv && cli && editCli === null && <div className="vtt-cli">Contrato {cli}</div>}
         <span className={`selo ${corTipo(l.tipo)}`}>{laudoPronto && <Icone nome="cadeado" tam={11} />}{rotuloTipo(l.tipo)}</span>
       </td>
       <td className="vtt-c-imovel" data-rot="Imóvel">

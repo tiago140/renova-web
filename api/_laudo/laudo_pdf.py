@@ -1414,7 +1414,9 @@ def _destaques(laudo, n_amb, n_itens, n_midias, pers=None):
     return {
         "linhas_juntas": juntas,
         "n_faixas_partes": n_partes,
-        "codigo": laudo.get("codigo", ""),
+        # cartão: código do CONTRATO (o da imobiliária); o código da Renova fica no título e no rodapé (25/11/2026)
+        "codigo": laudo.get("codigo_contrato") or "—",
+        "rotulo_codigo": "Código do contrato",
         "imovel": imovel,
         "rotulo_imovel": rot,
         "imobiliaria": {"nome": PL.nome_imobiliaria(nome_imob)} if nome_imob else None,

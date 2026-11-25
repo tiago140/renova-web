@@ -198,7 +198,8 @@ function Rot({ children }: { children: ReactNode }) {
 
 function Cartao({ laudo, logo }: { laudo: LaudoWebDados; logo?: string | null }) {
   const c = laudo.cabecalho;
-  const codigo = <div className="cod"><Rot>Código do laudo</Rot><div className="lw-codigo">{c.codigo}</div></div>;
+  // cartão: código do CONTRATO (o da imobiliária); o código da Renova fica no título e no rodapé (Tiago, 25/11/2026)
+  const codigo = <div className="cod"><Rot>{c.rotulo_codigo ?? 'Código do laudo'}</Rot><div className="lw-codigo">{c.codigo || '—'}</div></div>;
   return (
     <section className="lw-cartao" aria-label="Dados do laudo">
       {c.imobiliaria ? (

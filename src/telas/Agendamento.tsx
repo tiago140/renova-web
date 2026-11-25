@@ -258,7 +258,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
                 {(imobs.dados ?? []).map((i) => <option key={i.id} value={i.id}>{i.nome}</option>)}
               </select>
             </label>
-            <label className="campo"><span>Código do cliente</span><input value={codCliente} onChange={(e) => setCodCliente(e.target.value.toUpperCase())} placeholder="Ex.: CA0028" maxLength={30} title="Código interno do imóvel na imobiliária. Aparece na lista de vistorias e no laudo (no lugar do REVIST)." /></label>
+            <label className="campo"><span>Código do contrato</span><input value={codCliente} onChange={(e) => setCodCliente(e.target.value.toUpperCase())} placeholder="Ex.: CA0028" maxLength={30} title="O código do contrato (ou do imóvel) na imobiliária. Aparece na lista de vistorias e no cartão do laudo, junto com o código da Renova." /></label>
             <label className="campo"><span>Área (m²) *</span><input inputMode="decimal" value={m2 ?? ''} onChange={(e) => setM2(e.target.value ? Number(e.target.value.replace(',', '.')) || null : null)} /></label>
           </div>
           <EscolhaHorario tipo={tipo} dia={dia} regiao={regiao} valor={horario} aoMudar={setHorario} atual={a ? { dia: a.dia, inicio: a.inicio, grupo: a.grupo } : null} />

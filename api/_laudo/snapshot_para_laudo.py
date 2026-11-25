@@ -28,7 +28,8 @@ Entradas:
 - revisao: {situacao, revisor_email, revisor_nome?, liberada_em}. Só 'liberada' ou posterior gera laudo
   (senao NaoLiberada). revisor_email 'IA' = "Liberado pela Nova"; senão "Revisado por <nome> em <data>".
 - imobiliaria: nome (str) ou {"nome", "prazo_contestacao"?, "cidade"?}. Vira o "Solicitante".
-- codigo_rv: código do agendamento (portal_agenda.codigo_rv) — código do laudo no cartão, na faixa e no rodapé.
+- codigo_rv: código da Renova (REVIST-…, portal_agenda.codigo_rv) — no título, na faixa e no rodapé. O cartão mostra o
+  código do CONTRATO, o da imobiliária, que vem em agendamento["codigo_contrato"] (vazio = "—").
 - fotos_servidor: linhas de app_fotos JÁ CONFIRMADAS (id, storage_path, ...) — prevalece o storage_path delas e
   foto do snapshot que não está na lista fica de fora (não chegou ao Storage). None = usa o snapshot inteiro.
 - entrada: origem da saída/revistoria: {"snapshot", "fotos_servidor"?, "codigo_rv"?, "correcoes"?}.
@@ -63,7 +64,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 31   # 31: assinaturas sempre em folha nova, empresa junto dos sócios; 30: medidor sem foto não mostra o quadro "FOTO NÃO ENVIADA"; 29: assinatura desenhada do vistoriador e da Renova na folha de assinaturas; 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
+VERSAO_CONVERSOR = 32   # 32: dois códigos — o da Renova (REVIST) no título e no rodapé, e o código do contrato (da imobiliária) no cartão; 31: assinaturas sempre em folha nova, empresa junto dos sócios; 30: medidor sem foto não mostra o quadro "FOTO NÃO ENVIADA"; 29: assinatura desenhada do vistoriador e da Renova na folha de assinaturas; 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
 #                         numa página; 14: textos do corpo 7% maiores, "Cuide" com fundo branco
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
@@ -643,6 +644,9 @@ def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_r
         "titulo": "Revistoria" if tipo == "revistoria" else f"Vistoria de {rotulo.lower()}",
         "tipo": rotulo,
         "codigo": _txt(codigo_rv) or codigo_padrao(e["id"], ini),
+        # código do contrato: o que a imobiliária cadastra (agendamento → cadastro do imóvel → escrito no endereço).
+        # Vai no cartão; o código da Renova (acima) fica no título e no rodapé. Tiago, 25/11/2026.
+        "codigo_contrato": _txt(ag.get("codigo_contrato")),
         "imovel": _txt(v.get("endereco")),
         "tipo_imovel": _txt(v.get("tipo_imovel")).capitalize(),
         "data_hora": data_hora,
@@ -1322,6 +1326,7 @@ def para_web(conv):
 
 def _cab_web(dest):
     return {"rotulo_imovel": dest["rotulo_imovel"], "imovel": dest["imovel"], "codigo": dest["codigo"],
+            "rotulo_codigo": dest.get("rotulo_codigo") or "Código do laudo",
             "imobiliaria": PL.nome_imobiliaria((dest.get("imobiliaria") or {}).get("nome") or ""),
             "linhas": [[[r, str(getattr(v, "texto", v) or "").replace("<br/>", "\n")] for r, v, _ in linha] for linha in dest["linhas"]],
             "prazo": dest["prazo"], "prazo_obs": dest["prazo_obs"], "numeros": [list(x) for x in dest["numeros"]],

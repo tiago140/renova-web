@@ -228,7 +228,7 @@ export function montarPainel(todas: LinhaV[], de: string, ate: string, f: Filtro
 type AgendaImob = {
   id: string; codigo_rv: string | null; dia: string; inicio: string | null; tipo: string | null; imovel: string | null; bairro: string | null;
   cidade: string | null; grupo: string | null; imob_id: string | null; empresa: string | null; vist_nome: string | null; vist_email: string | null;
-  geo_lat?: number | null; geo_lng?: number | null; criado_em?: string | null;
+  geo_lat?: number | null; geo_lng?: number | null; criado_em?: string | null; codigo_cliente?: string | null;
   /** situação do portal, quando a linha traz (ex.: "cancelada") */
   status?: string | null; situacao?: string | null;
 };
@@ -272,6 +272,7 @@ export function linhasImob(agenda: AgendaImob[], vists: VistImob[], imobNome: st
       chave: a.id, agenda_id: a.id, codigo_rv: a.codigo_rv, tipo: tipoChave(a.tipo), endereco: a.imovel || a.bairro, cidade: cidadeChave(a.cidade),
       regiao: a.grupo, imob_id: a.imob_id, vistoriador: a.vist_nome, vistoriador_email: a.vist_email?.toLowerCase() ?? null,
       data: horaDoInicio(a.dia, a.inicio), etapa, desde: a.criado_em ?? null, lat: a.geo_lat ?? null, lng: a.geo_lng ?? null,
+      codigo_imovel: a.codigo_cliente ?? null, // código do contrato que a imobiliária cadastrou
     });
     // sem etapas internas: nada de atraso/alerta para a imobiliária
     ls.push({ ...l, atrasada: false, sem_registro: etapa === 'agendada' && semRegistro, alerta: null });
@@ -284,7 +285,7 @@ export function linhasImob(agenda: AgendaImob[], vists: VistImob[], imobNome: st
       vistoriador: v.vistoriador, vistoriador_email: v.vistoriador_email?.toLowerCase() ?? null, data: v.data, etapa: 'liberada',
       desde: v.liberada_em, situacao: v.situacao, total_fotos: v.total_fotos, fotos_confirmadas: v.fotos_confirmadas,
       liberada_em: v.liberada_em, revisor_email: v.revisor_email, contestacoes_abertas: v.contestacoes_abertas ?? 0,
-      lat: a?.geo_lat ?? null, lng: a?.geo_lng ?? null,
+      lat: a?.geo_lat ?? null, lng: a?.geo_lng ?? null, codigo_imovel: a?.codigo_cliente ?? null,
     });
     ls.push({ ...l, atrasada: false, sem_registro: false, alerta: null });
   }
