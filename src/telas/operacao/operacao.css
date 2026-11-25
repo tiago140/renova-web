@@ -223,3 +223,10 @@ a.op-cartao:hover { box-shadow: 0 0 0 2px var(--azul-claro), var(--sombra); }
   .op-alerta { flex-wrap: wrap; }
   .op-dica-balao { max-width: 220px; }
 }
+
+/* Avisos para os vistoriadores (AvisosApp.tsx) */
+.av-lista-vist { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 14px; max-height: 190px; overflow: auto; padding: 8px 10px; border: 1px solid var(--linha, #e3e6ea); border-radius: 10px; margin-top: 6px; }
+.av-item { border: 1px solid var(--linha, #e3e6ea); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.av-item.av-fim { opacity: 0.65; }
+.av-contagem { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; border: 0; background: var(--lavanda, #eef0f6); color: var(--marinho, #1b2e4f); font: inherit; font-size: 0.8rem; font-weight: 700; padding: 4px 9px; border-radius: 999px; cursor: pointer; }
+.av-quem { display: flex; flex-direction: column; gap: 3px; padding: 6px 2px 0; border-top: 1px dashed var(--linha, #e3e6ea); }

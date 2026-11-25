@@ -16,6 +16,7 @@ import Tempos from './Tempos';
 import Ranking from './Ranking';
 import Metas from './Metas';
 import Alertas from './Alertas';
+import { BotaoAvisosApp } from './AvisosApp';
 import VisaoGeral from './visao/VisaoGeral';
 import { hm } from './util';
 import './operacao.css';
@@ -82,6 +83,7 @@ export default function Operacao() {
   return (
     <>
       <Topo titulo="Operação" sub={<>Controle do campo · atualiza sozinho a cada minuto{atualizadoEm ? ` · última às ${hm(atualizadoEm)}` : ''}</>}>
+        <BotaoAvisosApp />
         <button className={`btn btn-p op-sino${abertos.length ? ' op-sino-ativo' : ''}`} onClick={() => irPara('alertas')}
           aria-label={`${abertos.length} alertas abertos`} title="Alertas">
           <Icone nome="alerta" tam={16} /> {abertos.length}
