@@ -1,7 +1,7 @@
 // Revisão da vistoria (gestor) e leitura da vistoria liberada (imobiliária).
 import { BotaoConcluirCorrecao, FaixaCorrecao, useCorrecaoNaRevisao } from '../ui/CorrecaoNaRevisao';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useConta } from '../conta';
 import { dados } from '../dados';
 import { checklistLiberacao, itensDoLaudo, pendentesDoBanco, pendentesIa, podeLiberar } from '../dados/liberacao';
@@ -27,6 +27,7 @@ import { papelForaDaGarantia, pessoaRepetida, rotuloPapel } from '../ui/Partes';
 import { BotaoMedidores } from '../ui/Medidores';
 import { BotaoChaves } from '../ui/Chaves';
 import { BotaoZipFotos } from '../ui/ZipFotos';
+import { ModalApagarVistoria, useSouDono } from '../ui/ApagarVistoria';
 import { DocumentoTexto } from './DocumentoTexto';
 
 type Aba = 'revisao' | 'texto' | 'links' | 'contestacoes';
@@ -48,6 +49,9 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
   const ia = useRevisaoIa(id, r.recarregar);
   const autoIniciada = useRef(false);
   const [liberar, setLiberar] = useState(false);
+  const souDono = useSouDono();
+  const navegar = useNavigate();
+  const [apagarV, setApagarV] = useState(false);
   // Partes x garantia (Tiago, 03/11/2026): fiador com "Seguro fiança" trava o Liberar; a mesma pessoa em dois papéis avisa.
   const [versaoPartes, setVersaoPartes] = useState(0);
   const conf = useCarregar(async () => {
@@ -173,6 +177,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
         {conta.gestor && liberada && <AcoesSituacao id={id} situacao={revisao.situacao} recarregar={r.recarregar} />}
         {/* só o administrador da imobiliária muda a data do laudo (registrado; o master vê em Ajustes) */}
         {(conta.gestor || conta.imob?.admin) && liberada && <BotaoDataLaudo vistoriaId={id} aoMudar={r.recarregar} />}
+        {souDono && !solo && <button className="btn btn-perigo" onClick={() => setApagarV(true)} title="Só o Tiago: apaga esta vistoria de teste (com cópia de segurança)"><Icone nome="lixo" />Apagar vistoria de teste</button>}
       </Topo>
       <FalhaAtualizar erro={r.erro} dados={rc} tentar={r.recarregar} />
       {conta.gestor && <FaixaCorrecao c={corr} />}
@@ -302,6 +307,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
           aoFechar={() => setBuscaPainel(null)} recarregar={r.recarregar} setBusca={setReBusca} />
       )}
 
+      {apagarV && <ModalApagarVistoria vistoriaId={id} aoFechar={() => setApagarV(false)} aoApagar={() => navegar('/vistorias')} />}
       {liberar && <ModalLiberar rc={rc} pendDados={pendDados} aoFechar={() => setLiberar(false)} aoLiberar={() => { setLiberar(false); r.recarregar(); }} />}
       {ver && <Visualizador fotos={ver.fotos} inicio={ver.i} aoFechar={() => setVer(null)} />}
     </FalhaFotoCtx.Provider>

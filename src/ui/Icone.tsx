@@ -1,5 +1,6 @@
 // Ícones em linha (traço 2px, estilo Material Rounded simplificado).
 const caminhos: Record<string, string> = {
+  email: 'M4 6h16v12H4zM4 7l8 6 8-6',
   agenda: 'M7 3v3M17 3v3M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM8 13h3M8 16h6',
   vistoria: 'M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1zM8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2M9 13l2 2 4-4',
   contestacao: 'M4 5h16v11H9l-5 4zM12 8v3M12 13.5v.01',

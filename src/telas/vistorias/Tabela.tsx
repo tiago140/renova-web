@@ -7,6 +7,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useConta } from '../../conta';
 import { Icone } from '../../ui/Icone';
 import { MenuMais, type ItemMenu } from '../../ui/MenuMais';
+import { ModalApagarVistoria, useSouDono } from '../../ui/ApagarVistoria';
 import { copiar, useAviso } from '../../ui/comum';
 import { sb } from '../../dados/supabase';
 import { rotuloEtapa, type EtapaV, type LinhaV, type PainelV } from '../../dados/painelVistorias';
@@ -76,6 +77,8 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
   const navegar = useNavigate();
   const aviso = useAviso();
   const { master } = useConta();
+  const souDono = useSouDono();
+  const [apagar, setApagar] = useState(false);
   const destino = destinoLinha(l, imob);
   const laudoPronto = l.etapa === 'liberada' || l.etapa === 'contestacao';
   // Código do contrato (o da imobiliária, ex.: CA0028): fica embaixo do REVIST e vai no cartão do laudo. A própria
@@ -124,6 +127,7 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
   if (!imob && v && l.alerta !== 'prontas' && ['recebida', 'revisao', 'ajustes'].includes(l.etapa)) {
     menu.push({ rotulo: 'Liberar mesmo com pendências', ic: 'ok', ao: () => aoLiberar(l) });
   }
+  if (souDono && v) menu.push({ rotulo: 'Apagar vistoria de teste', ic: 'lixo', ao: () => setApagar(true) });
   menu.push({
     rotulo: 'Copiar código', ic: 'copiar',
     ao: async () => { const c = cli || cod; const ok = await copiar(c); aviso(ok ? `Código ${c} copiado.` : 'Não foi possível copiar.', !ok); },
@@ -173,7 +177,8 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
         {(l.ultima_interacao ?? l.mexida_em) && <div className="vtt-sub mini">Atualizada {haQuanto(l.ultima_interacao ?? l.mexida_em)}</div>}
       </td>
       <td className="vtt-c-and" data-rot="Andamento"><Andamento l={l} imob={imob} /></td>
-      <td className="vtt-c-acao"><div>{principal}<MenuMais itens={menu} /></div></td>
+      <td className="vtt-c-acao"><div>{principal}<MenuMais itens={menu} /></div>
+        {apagar && v && <ModalApagarVistoria vistoriaId={v} aoFechar={() => setApagar(false)} aoApagar={() => { setApagar(false); window.location.reload(); }} />}</td>
     </tr>
   );
 }

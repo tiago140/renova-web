@@ -6,6 +6,7 @@ import { sb } from '../dados/supabase';
 import { DEMO } from '../config';
 import { abrirLaudoContestacao, baixar, gerarLaudoContestacao, type PdfContestacao } from '../externo/laudoWebApi';
 import { dataHoraBr, mensagemErro } from '../util';
+import { EnviarLaudoContestacao } from './EnviarLaudoContestacao';
 import { Icone } from './Icone';
 import { Modal, useAviso, useCarregar } from './comum';
 
@@ -26,6 +27,7 @@ export function LaudoContestacao({ vistoriaId, gestor, podeGerar, pendentes = 0 
   const sit = useCarregar(() => situacao(vistoriaId), [vistoriaId]);
   const [ocupado, setOcupado] = useState('');
   const [ver, setVer] = useState<{ pdf: PdfContestacao; previa: boolean } | null>(null);
+  const [enviar, setEnviar] = useState(false);
   const salvo = sit.dados?.salvo ?? null;
   const previa = sit.dados?.previa ?? null;
 
@@ -72,6 +74,7 @@ export function LaudoContestacao({ vistoriaId, gestor, podeGerar, pendentes = 0 
         </div>
         <div className="linha" style={{ gap: 8, flexWrap: 'wrap' }}>
           {salvo && <button className="btn" disabled={!!ocupado} onClick={() => abrir(undefined, false)}><Icone nome="imprimir" />{ocupado === 'abrir' ? 'Abrindo…' : 'Abrir e imprimir'}</button>}
+          {salvo && gestor && <button className="btn" disabled={!!ocupado} onClick={() => setEnviar(true)} title="Manda o laudo salvo, com o PDF em anexo, pela suporte@"><Icone nome="email" />Enviar por e-mail</button>}
           {gestor && previa && <button className="btn" disabled={!!ocupado} onClick={() => abrir(previa.id, true)}><Icone nome="olho" />Ver a prévia</button>}
           {gestor && podeGerar && (
             <button className="btn btn-marinho" disabled={!!ocupado} aria-busy={ocupado === 'gerar'} onClick={gerar}
@@ -81,6 +84,7 @@ export function LaudoContestacao({ vistoriaId, gestor, podeGerar, pendentes = 0 
           )}
         </div>
       </div>
+      {enviar && salvo && <EnviarLaudoContestacao vistoriaId={vistoriaId} aoFechar={() => setEnviar(false)} />}
       {ver && (
         <Modal titulo={ver.previa ? 'Prévia do laudo de contestação' : 'Laudo de contestação'} largura={980} aoFechar={() => setVer(null)}
           rodape={(
