@@ -130,7 +130,7 @@ export const ROTULO_PAPEL: Record<string, string> = {
 };
 export const ROTULO_MOBILIA: Record<string, string> = { sem: 'Sem mobília', semi: 'Semimobiliado', mobiliado: 'Mobiliado' };
 export const ROTULO_CHAVES: Record<string, string> = {
-  imobiliaria: 'Na imobiliária', portaria: 'Na portaria', inquilino: 'Com o inquilino', cofre: 'No cofre', outro: 'Outro lugar',
+  imobiliaria: 'Na imobiliária', portaria: 'Na portaria', inquilino: 'Com o inquilino', cofre: 'No cofre', condominio: 'No condomínio', outro: 'Outro lugar',
 };
 
 export const soDigitos = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '');

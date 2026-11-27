@@ -2,7 +2,7 @@
 
 export type TipoAgenda = 'ENTRADA' | 'SAIDA' | 'REVISTORIA' | 'CONSTATACAO';
 export type Mobilia = 'sem' | 'semi' | 'mobiliado';
-export type ChavesLocal = 'imobiliaria' | 'portaria' | 'inquilino' | 'cofre' | 'outro';
+export type ChavesLocal = 'imobiliaria' | 'portaria' | 'inquilino' | 'cofre' | 'condominio' | 'outro';
 export type SituacaoRevisao = 'em_revisao' | 'liberada' | 'em_contestacao' | 'encerrada';
 export type TipoLink = 'fotos' | 'contestacao' | 'assinatura';
 export type Papel = 'inquilino' | 'locador' | 'imobiliaria' | 'outro';

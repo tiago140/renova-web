@@ -12,7 +12,7 @@ import { VistoriaDoApp } from './VistoriaDoApp';
 import { sb } from '../dados/supabase';
 import { useConta } from '../conta';
 import { Icone } from '../ui/Icone';
-import { EscolhaMobilia, EscolherImovel, FormImovel, ResumoImovel, faltasImovel, textoFaltas } from '../ui/Imovel';
+import { DadosImovelNaVistoria, EscolherImovel, FormImovel, ResumoImovel, faltasImovel, textoFaltas } from '../ui/Imovel';
 import { EditorPartes, assinaturaPartes, erroPartes, partesParaSalvar } from '../ui/Partes';
 import { EscolhaExtras, EscolhaGarantia } from '../ui/Garantia';
 import { EscolhaHorario, horarioParaSalvar, type ValorHorario } from '../ui/Horario';
@@ -22,6 +22,7 @@ import { FrustradaCartao } from '../ui/FrustradaCartao';
 import { VistoriaInicial, enviarPdfInicial, enviarZipInicial, erroInicial, origemParaSalvar, temVistoriaInicial, type ValorInicial } from '../ui/VistoriaInicial';
 import { HORARIOS, ROTULO_CHAVES, diaLongo, hojeIso, horaDe, mensagemErro, periodoDe, quandoTexto, rotuloTipo } from '../util';
 import { CaixaCoresPintura, salvarCores, useCoresDoAgendamento } from '../ui/CoresPintura';
+import { CamposContato, erroContato, juntarContato, separarContato } from '../ui/ContatoChaves';
 
 const TIPOS: TipoAgenda[] = ['ENTRADA', 'SAIDA', 'REVISTORIA', 'CONSTATACAO'];
 
@@ -90,7 +91,10 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
   const [planejados, setPlanejados] = useState<boolean | null>(a?.planejados ?? im0?.planejados ?? null);
   const [completando, setCompletando] = useState(false);
   const [chaves, setChaves] = useState<ChavesLocal | null>(a?.chaves_local ?? null);
-  const [chavesContato, setChavesContato] = useState(a?.chaves_contato ?? '');
+  const contato0 = separarContato(a?.chaves_contato);
+  const [contatoNome, setContatoNome] = useState(contato0.nome);
+  const [contatoTel, setContatoTel] = useState(contato0.tel);
+  const chavesContato = juntarContato(contatoNome, contatoTel);
   // Partes do contrato: as do agendamento; sem elas, as antigas da locação (inquilino/locador) já aparecem preenchidas.
   const partesIniciais = a?.partes ?? [];
   const [partes, setPartes] = useState<Parte[]>(() => {
@@ -166,6 +170,8 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
     const h = horarioParaSalvar(tipo, horario);
     if (h.erro) return setErro(h.erro);
     if (tipo === 'ENTRADA' && !garantia) return setErro('Na vistoria de entrada a garantia locatícia é obrigatória. Escolha uma opção (ou "Sem garantia").');
+    const ec = erroContato(contatoNome, contatoTel);
+    if (ec) return setErro(ec);
     const ep = erroPartes(partes, garantia);
     if (ep) return setErro(ep);
     // Saída e revistoria: a vistoria base é obrigatória (Tiago, 26/11/2026).
@@ -280,10 +286,10 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
               </select>
             </label>
             <label className="campo"><span>Código do contrato</span><input value={codCliente} onChange={(e) => setCodCliente(e.target.value.toUpperCase())} placeholder="Ex.: CA0028" maxLength={30} title="O código do contrato (ou do imóvel) na imobiliária. Aparece na lista de vistorias e no cartão do laudo, junto com o código da Renova." /></label>
-            <label className="campo"><span>Área (m²) *</span><input inputMode="decimal" value={m2 ?? ''} onChange={(e) => setM2(e.target.value ? Number(e.target.value.replace(',', '.')) || null : null)} /></label>
           </div>
           <EscolhaHorario tipo={tipo} dia={dia} regiao={regiao} valor={horario} aoMudar={setHorario} atual={a ? { dia: a.dia, inicio: a.inicio, grupo: a.grupo } : null} />
-          <EscolhaMobilia mobilia={mobilia} planejados={planejados} aoMudar={(m, p) => { setMobilia(m); setPlanejados(p); }} />
+          {imovel && <DadosImovelNaVistoria m2={m2} mobilia={mobilia} planejados={planejados}
+            aoMudar={(x) => { if ('m2' in x) setM2(x.m2 ?? null); if ('mobilia' in x) setMobilia(x.mobilia ?? null); if ('planejados' in x) setPlanejados(x.planejados ?? null); }} />}
         </section>
 
         {tipo === 'ENTRADA' && !origemExterna && (
@@ -306,7 +312,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
               ))}
             </div>
           </div>
-          <label className="campo"><span>Contato para pegar as chaves</span><input value={chavesContato} onChange={(e) => setChavesContato(e.target.value)} placeholder="Nome e telefone" /></label>
+          <CamposContato nome={contatoNome} tel={contatoTel} aoMudar={(n, t) => { setContatoNome(n); setContatoTel(t); }} />
         </section>
 
         <section className="card pilha">

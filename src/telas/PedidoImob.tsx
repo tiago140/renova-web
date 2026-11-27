@@ -13,13 +13,14 @@ import type { AgendamentoImob, ChavesLocal, ExtraAgenda, Garantia, Imovel, Mobil
 import { Topo } from '../ui/Layout';
 import { useVoltar } from '../ui/navegacao';
 import { Icone } from '../ui/Icone';
-import { EscolhaMobilia, EscolherImovel, FormImovel, ResumoImovel, faltasImovel, textoFaltas } from '../ui/Imovel';
+import { DadosImovelNaVistoria, EscolherImovel, FormImovel, ResumoImovel, faltasImovel, textoFaltas } from '../ui/Imovel';
 import { EscolhaExtras, EscolhaGarantia } from '../ui/Garantia';
 import { EditorPartes, erroPartes, partesParaSalvar } from '../ui/Partes';
 import { Carregando, Erro, useAviso, useCarregar } from '../ui/comum';
 import { CodigoRV } from '../ui/Ciclo';
 import { HORARIOS, ROTULO_CHAVES, diaLongo, hojeIso, horaDe, mensagemErro, periodoDe, quandoTexto, rotuloTipo, somarDias } from '../util';
 import { CaixaCoresPintura, salvarCores, useCoresDoAgendamento } from '../ui/CoresPintura';
+import { CamposContato, erroContato, juntarContato, separarContato } from '../ui/ContatoChaves';
 
 const TIPOS: TipoAgenda[] = ['ENTRADA', 'SAIDA', 'REVISTORIA', 'CONSTATACAO'];
 
@@ -93,7 +94,10 @@ function Pedido({ existente }: { existente: Existente | null }) {
   const [planejados, setPlanejados] = useState<boolean | null>(a?.planejados ?? im0?.planejados ?? null);
   const [completando, setCompletando] = useState(false);
   const [chaves, setChaves] = useState<ChavesLocal | null>(a ? a.chaves_local ?? null : 'imobiliaria');
-  const [chavesContato, setChavesContato] = useState(a?.chaves_contato ?? '');
+  const contato0 = separarContato(a?.chaves_contato);
+  const [contatoNome, setContatoNome] = useState(contato0.nome);
+  const [contatoTel, setContatoTel] = useState(contato0.tel);
+  const chavesContato = juntarContato(contatoNome, contatoTel);
   const [partes, setPartes] = useState<Parte[]>(a?.partes ?? []);
   const [garantia, setGarantia] = useState<Garantia | null>(a?.garantia ?? null);
   // Vistoria base (Tiago, 26/11/2026): saída exige o PDF da entrada (ou a nossa entrada); revistoria exige a nossa saída.
@@ -152,6 +156,8 @@ function Pedido({ existente }: { existente: Existente | null }) {
       if (h.erro) return setErro(mexeuQuando ? h.erro : `Com a mudança do tipo, escolha de novo o horário. ${h.erro}`);
     }
     if (tipo === 'ENTRADA' && !garantia) return setErro('Na vistoria de entrada a garantia locatícia é obrigatória. Escolha uma opção (ou "Sem garantia").');
+    const ec = erroContato(contatoNome, contatoTel);
+    if (ec) return setErro(ec);
     const ep = erroPartes(partes, garantia);
     if (ep) return setErro(ep);
     const ei = erroInicial(tipo, inicial, a?.entrada_pdf_path ?? null, origemAtualImob, false);
@@ -195,6 +201,8 @@ function Pedido({ existente }: { existente: Existente | null }) {
     const h = horarioParaSalvar(tipo, horario);
     if (h.erro) return setErro(h.erro);
     if (tipo === 'ENTRADA' && !garantia) return setErro('Na vistoria de entrada a garantia locatícia é obrigatória. Escolha uma opção (ou "Sem garantia").');
+    const ec = erroContato(contatoNome, contatoTel);
+    if (ec) return setErro(ec);
     const ep = erroPartes(partes, garantia);
     if (ep) return setErro(ep);
     const ei = erroInicial(tipo, inicial, null, null, false);
@@ -286,10 +294,10 @@ function Pedido({ existente }: { existente: Existente | null }) {
           </div>
           <div className="grade-form">
             <label className="campo"><span>{a ? 'Data' : 'Data desejada'}</span><input type="date" min={hojeIso()} value={dia} onChange={(e) => { setDia(e.target.value); setHorario((x) => ({ ...x, hora: null })); }} /></label>
-            <label className="campo"><span>Área (m²) *</span><input inputMode="decimal" value={m2 ?? ''} onChange={(e) => setM2(e.target.value ? Number(e.target.value.replace(',', '.')) || null : null)} /></label>
           </div>
           <EscolhaHorario tipo={tipo} dia={dia} regiao={conta.imob?.regiao ?? null} valor={horario} aoMudar={setHorario} atual={a ? { dia: a.dia, inicio: a.inicio, grupo: a.grupo } : null} />
-          <EscolhaMobilia mobilia={mobilia} planejados={planejados} aoMudar={(m, p) => { setMobilia(m); setPlanejados(p); }} />
+          {imovel && <DadosImovelNaVistoria m2={m2} mobilia={mobilia} planejados={planejados}
+            aoMudar={(x) => { if ('m2' in x) setM2(x.m2 ?? null); if ('mobilia' in x) setMobilia(x.mobilia ?? null); if ('planejados' in x) setPlanejados(x.planejados ?? null); }} />}
           <EscolhaExtras valor={extras} aoMudar={setExtras} />
         </section>
 
@@ -308,7 +316,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
               <button key={c} type="button" className="opcao" aria-pressed={chaves === c} onClick={() => setChaves(c)}><Icone nome="chave" tam={16} />{ROTULO_CHAVES[c]}</button>
             ))}
           </div>
-          <label className="campo"><span>Contato para pegar as chaves</span><input value={chavesContato} onChange={(e) => setChavesContato(e.target.value)} placeholder="Nome e telefone" /></label>
+          <CamposContato nome={contatoNome} tel={contatoTel} aoMudar={(n, t) => { setContatoNome(n); setContatoTel(t); }} />
           <EscolhaGarantia valor={garantia} aoMudar={setGarantia} obrigatoria={tipo === 'ENTRADA'} />
           <label className="campo">
             <span>Código do contrato <span className="suave" style={{ fontWeight: 500 }}>(opcional)</span></span>
