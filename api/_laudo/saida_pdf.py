@@ -120,7 +120,7 @@ CLASSIFICACOES = {
                  "(art. 23, III).",
     },
     "desgaste": {
-        "rotulo": "Desgaste natural", "cor": colors.HexColor("#5B6472"),
+        "rotulo": "Desgaste natural · não cobrável do locatário", "cor": colors.HexColor("#5B6472"),
         "artigos": ["Lei 8.245/91, art. 23, III"],
         "regra": "Deterioração decorrente do uso normal do imóvel. O art. 23, III, ressalva o desgaste natural "
                  "da obrigação de restituir: não cabe cobrança do locatário.",
@@ -133,10 +133,11 @@ CLASSIFICACOES = {
                  "autorização.",
     },
     "manutencao": {
-        "rotulo": "Estrutura · locador", "cor": colors.HexColor("#255EC9"),
-        "artigos": ["Lei 8.245/91, art. 22"],
-        "regra": "Problema de estrutura, infiltração, umidade ou da própria construção: cabe ao locador manter "
-                 "o imóvel em condições de uso (art. 22). Não é cobrado do locatário.",
+        "rotulo": "A cargo do locador · estrutura", "cor": colors.HexColor("#255EC9"),
+        "artigos": ["Lei 8.245/91, art. 22, I e IV"],
+        "regra": "Problema da construção ou da estrutura (infiltração, umidade, trinca estrutural, piso oco). Em "
+                 "princípio, cabe ao locador (art. 22, I e IV), salvo se ficar comprovado que foi causado pelo uso "
+                 "do locatário (art. 23, V).",
     },
     "faxina": {
         "rotulo": "Faxina", "cor": colors.HexColor("#7A4FC4"),
@@ -150,8 +151,8 @@ SEM_CLASSIFICACAO = {"rotulo": "A classificar", "cor": CINZA, "artigos": [],
                               "saída."}
 # selo do quadro na saída: desgaste e estrutura não são cobrança do locatário.
 SELO_SAIDA = {
-    "desgaste": ("Desgaste natural", CLASSIFICACOES["desgaste"]["cor"]),
-    "manutencao": ("A cargo do locador", CLASSIFICACOES["manutencao"]["cor"]),
+    "desgaste": ("Desgaste natural · não cobrável do locatário", CLASSIFICACOES["desgaste"]["cor"]),
+    "manutencao": ("A cargo do locador · estrutura", CLASSIFICACOES["manutencao"]["cor"]),
 }
 # O app e a Nova escrevem o reparo estrutural como "A cargo do locador: …"; o selo já diz isso.
 _PREFIXO_LOCADOR = re.compile(r"^\s*(reparo\s+)?a\s+cargo\s+do\s+locador\s*[:\-–]\s*", re.I)
@@ -233,6 +234,76 @@ def apontamentos(amb):
                       "situacao": "alterado", "classificacao": "faxina", "descricao": texto, "reparo": texto,
                       "fotos": list(amb.get("fotos_faxina") or []), "fotos_entrada": []})
     return lista
+
+
+# Lista de reparos no fim do laudo de saída, por responsável (Tiago, 26/11/2026). A indicação vem da classificação
+# do item; sem classificação, o reparo do apontamento é do locatário (o selo vermelho REPARO NECESSÁRIO).
+GRUPOS_REPAROS = [
+    ("locatario", "Reparos indicados ao locatário", "art. 23, III e V", "#B42318"),
+    ("locador", "Reparos indicados ao locador · estrutura", "art. 22, I e IV", "#255EC9"),
+    ("desgaste", "Desgaste natural · não cobrável do locatário", "art. 23, III", "#5B6472"),
+]
+NOTA_REPAROS = ("A indicação do responsável é técnica, feita pelo que foi constatado na vistoria. Ela não substitui a "
+                "análise da causa, que pode mudar a responsabilidade (por exemplo, dano agravado por falta de "
+                "comunicação ao locador, Lei 8.245/91, art. 23, IV).")
+
+
+def grupo_do_reparo(item):
+    c = _sem_acento(item.get("classificacao") or "")
+    return "locador" if c == "manutencao" else "desgaste" if c == "desgaste" else "locatario"
+
+
+def reparos_por_responsavel(ambientes):
+    """{"locatario"|"locador"|"desgaste": [{"numero", "ambiente", "item", "reparo"}]} dos apontamentos da saída."""
+    grupos = {g[0]: [] for g in GRUPOS_REPAROS}
+    for amb in ambientes:
+        for it in apontamentos(amb):
+            if it.get("faxina"):
+                rep = it.get("descricao") or FAXINA_PADRAO
+            else:
+                rep = it.get("reparo") or it.get("descricao") or "Fazer reparo"
+            g = grupo_do_reparo(it)
+            if g == "locador":
+                rep = reparo_sem_prefixo(rep) or "Avaliar e reparar"
+            grupos[g].append({"numero": "—" if it.get("faxina") else str(it.get("numero") or ""), "ambiente": amb.get("nome") or "",
+                              "item": "Faxina" if it.get("faxina") else (it.get("nome") or ""), "reparo": rep})
+    return grupos
+
+
+estilo_lrep_tit = ParagraphStyle("lrept", fontName=SANS_X, fontSize=_f(10.6), leading=_f(14), textColor=ESCURO)
+estilo_lrep = ParagraphStyle("lrep", fontName=SANS, fontSize=_f(10), leading=_f(13.6), textColor=TEXTO)
+estilo_lrep_loc = ParagraphStyle("lrepl", fontName=SANS_B, fontSize=_f(10), leading=_f(13.2), textColor=ESCURO)
+
+
+def bloco_reparos_por_responsavel(ambientes):
+    grupos = reparos_por_responsavel(ambientes)
+    if not any(grupos.values()):
+        return []
+    story = [CondPageBreak(60 * mm), TituloSecao("Reparos por responsável"), Spacer(1, 2 * mm)]
+    for chave, titulo, artigos, cor in GRUPOS_REPAROS:
+        ls = grupos[chave]
+        if not ls:
+            continue
+        c = colors.HexColor(cor)
+        cab = Paragraph(f'<font color="{cor}">{escape(titulo)}</font> '
+                        f'<font name="{SANS}" size="{_f(9)}" color="#5B6472">({artigos}) · {len(ls)}</font>',
+                        estilo_lrep_tit)
+        dados = [[Paragraph("Nº", estilo_cab), Paragraph("AMBIENTE · ITEM", estilo_cab), Paragraph("REPARO", estilo_cab)]]
+        for r in ls:
+            dados.append([Paragraph(f'<font name="{MONO_B}">{escape(r["numero"])}</font>', estilo_lrep),
+                          Paragraph(f'{escape(r["ambiente"])} · {escape(r["item"])}', estilo_lrep_loc),
+                          Paragraph(escape(r["reparo"]), estilo_lrep)])
+        t = Table(dados, colWidths=[14 * mm, 62 * mm, LARGURA_UTIL - 76 * mm], repeatRows=1)
+        t.setStyle(TableStyle([
+            ("LINEBELOW", (0, 0), (-1, -1), 0.5, LINHA),
+            ("LINEBEFORE", (0, 0), (0, -1), 1.6, c),
+            ("VALIGN", (0, 0), (-1, -1), "TOP"),
+            ("TOPPADDING", (0, 0), (-1, -1), 1.6 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.6 * mm),
+            ("LEFTPADDING", (0, 0), (-1, -1), 2.4 * mm), ("RIGHTPADDING", (0, 0), (-1, -1), 2.4 * mm),
+        ]))
+        story += [KeepTogether([cab, Spacer(1, 1.5 * mm), t]), Spacer(1, 4 * mm)]
+    story += [Paragraph(NOTA_REPAROS, estilo_texto), Spacer(1, 6 * mm)]
+    return story
 
 
 def contagem(vistoria):
@@ -355,7 +426,7 @@ class Selo(Flowable):
     def wrap(self, aw, ah):
         pe, pd = self._pad()
         fonte = SANS_X
-        lim = (aw * 0.55 if self.p else aw) - pe - pd - 0.5 * len(self.selo)
+        lim = (aw * 0.66 if self.p else aw) - pe - pd - 0.5 * len(self.selo)
         self.linhas = simpleSplit(self.selo, fonte, self.TAM, max(lim, 10 * mm)) or [""]
         esp = 0.5   # charSpace
         self.sw = max(pdfmetrics.stringWidth(x, fonte, self.TAM) + esp * len(x) for x in self.linhas) + pe + pd
@@ -598,7 +669,7 @@ def fecho(vistoria):
 
 
 def gerar_saida(vistoria: dict, saida, fotos_entrada=False, colunas=4, cache=None, processos=None,
-                fotos_no_pdf=None, personalizacao=None, somente_reparo=False):
+                fotos_no_pdf=None, personalizacao=None, somente_reparo=False, lado_a_lado=False):
     """PDF da vistoria de saída. Formato do dict no topo do módulo.
     fotos_entrada=True acrescenta, depois das fotos da saída de cada item, as fotos da entrada do mesmo item.
     `personalizacao` (ou vistoria["personalizacao"]): white-label da imobiliária (docs/WHITE_LABEL.md). Na saída e
@@ -606,13 +677,14 @@ def gerar_saida(vistoria: dict, saida, fotos_entrada=False, colunas=4, cache=Non
     mostrar_sugestao_reparos (que vale para a seção SUGESTÃO DE REPAROS da entrada/constatação)."""
     pers = personalizacao_do(vistoria, personalizacao)
     with usar_tema(pers):
-        estat = _gerar_saida(vistoria, saida, pers, fotos_entrada and not somente_reparo, colunas, cache, processos,
-                             fotos_no_pdf, somente_reparo)
+        estat = _gerar_saida(vistoria, saida, pers, (fotos_entrada or lado_a_lado) and not somente_reparo, colunas,
+                             cache, processos, fotos_no_pdf, somente_reparo, lado_a_lado and not somente_reparo)
     estat["personalizacao_versao"] = pers["versao"]
     return estat
 
 
-def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos, fotos_no_pdf, somente_reparo=False):
+def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos, fotos_no_pdf, somente_reparo=False,
+                 lado_a_lado=False):
     """somente_reparo=True: versão "só reparos" — cada item traz só a SAÍDA e o REPARO NECESSÁRIO, sem o texto nem
     as fotos da entrada."""
     v = dict(vistoria)
@@ -761,7 +833,17 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
             for vd in videos.get(id(it), []):
                 n_video += 1
                 cartoes.append(cartao_video(vd, n_video, chaves_f, v.get("link_externo"), tipo))
-            cartoes += anteriores
+            if lado_a_lado and anteriores:
+                # Entrada × saída (Tiago, 26/11/2026): pares na ordem das fotos, ENTRADA à esquerda e SAÍDA à direita;
+                # dois pares por linha. Lado sem foto: quadro tracejado (o par seguinte não "escorrega").
+                sai = cartoes
+                pares = []
+                for k in range(max(len(anteriores), len(sai))):
+                    pares += [anteriores[k] if k < len(anteriores) else ("vazio", f"Sem foto na {rot_ant.lower()}"),
+                              sai[k] if k < len(sai) else ("vazio", f"Sem foto na {tipo.lower()}")]
+                cartoes = pares
+            else:
+                cartoes += anteriores
             linhas = [LinhaDeFotos(cartoes[i:i + colunas], tipo, amb["nome"], colunas, prontas)
                       for i in range(0, len(cartoes), colunas)]
             quadro = _quadro_item(it, cor, rot_ant, tipo, mostrar_anterior=not somente_reparo)
@@ -797,6 +879,9 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
                 else "imóvel devolvido conforme a entrada.")
         linha_fim = LinhaSelo("CONFORME A ENTRADA", VERDE, frase)
     story += [linha_fim, Spacer(1, 7 * mm)]
+    # reparos por responsável (só saída; a imobiliária ou a opção de impressão podem tirar a lista)
+    if not revistoria and pers.get("mostrar_sugestao_reparos", True):
+        story += bloco_reparos_por_responsavel(ambientes)
 
     # medidores (entrada × saída): no fim (padrão) ou no começo, conforme a imobiliária
     seq_mini = seq

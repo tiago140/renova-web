@@ -132,6 +132,7 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
         {laudo.ambientes.map((a) => (saida ? <AmbienteSaida key={a.id ?? a.numero} a={a} laudo={laudo} abrir={abrir} /> : <AmbienteLaudo key={a.id ?? a.numero} a={a} laudo={laudo} abrir={abrir} />))}
         {saida && <QuadroFaxinas laudo={laudo} />}
         {saida && laudo.conclusao && <div style={{ marginTop: 12 }}><LinhaSelo s={laudo.conclusao} /></div>}
+        {saida && !!laudo.reparos_resp?.length && <ReparosPorResponsavel laudo={laudo} />}
         {!saida && laudo.mostrar_reparos !== false && <Reparos laudo={laudo} />}
 
         {laudo.medidores_posicao !== 'inicio' && blocoMedidores}
@@ -380,6 +381,29 @@ function QuadroFaxinas({ laudo }: { laudo: LaudoWebDados }) {
   );
 }
 
+/** Saída: lista de reparos por responsável no fim do laudo (Tiago, 26/11/2026). Sai com a opção "Lista de reparos". */
+function ReparosPorResponsavel({ laudo }: { laudo: LaudoWebDados }) {
+  return (
+    <section className="lw-sec-reparos lw-resp" style={{ marginTop: 22 }}>
+      <h2 className="lw-resp-h">Reparos por responsável</h2>
+      {laudo.reparos_resp!.map((g) => (
+        <div key={g.chave} className="lw-resp-grupo" style={{ ['--cor' as string]: g.cor }}>
+          <div className="lw-resp-tit"><b style={{ color: g.cor }}>{g.titulo}</b> <span>({g.artigos}) · {g.itens.length}</span></div>
+          <table className="lw-resp-tab">
+            <thead><tr><th>Nº</th><th>Ambiente · item</th><th>Reparo</th></tr></thead>
+            <tbody>
+              {g.itens.map((r, k) => (
+                <tr key={k}><td className="n">{r.numero}</td><td className="l">{r.ambiente} · {r.item}</td><td>{r.reparo}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+      {laudo.reparos_resp_nota && <p className="lw-resp-nota">{laudo.reparos_resp_nota}</p>}
+    </section>
+  );
+}
+
 /** "! REPARO NECESSÁRIO": círculo com "!" e o rótulo em caixa alta, na cor do selo (sem fundo). */
 function SeloAlerta({ selo, cor }: { selo: string; cor: string }) {
   return <span className="lw-alerta" style={{ color: cor }}><i style={{ background: cor }}>!</i>{selo}</span>;
@@ -396,7 +420,7 @@ function QuadroSaida({ i, a, laudo, abrir }: { i: ItemSaidaWeb; a: AmbienteWeb; 
         {i.atual !== null && <p className="atu"><span className="rot">{laudo.tipo_rotulo.toUpperCase()}:</span> {i.atual}</p>}
         <div className="rep"><SeloAlerta selo={i.selo} cor={i.selo_cor} /><b>{i.reparo}</b></div>
       </div>
-      {fotos.length > 0 && <GradeFotos fotos={fotos} ambiente={a.nome} tipo={laudo.tipo_rotulo} abrir={abrir} inicioAnteriores={i.fotos.length} />}
+      {fotos.length > 0 && <GradeFotos fotos={fotos} ambiente={a.nome} tipo={laudo.tipo_rotulo} abrir={abrir} inicioAnteriores={i.fotos.length} rotuloAnterior={ant} />}
     </div>
   );
 }
@@ -601,13 +625,30 @@ function legendaCurta(f: FotoWeb) {
 }
 
 /** `inicioAnteriores`: a partir desse índice as fotos são da vistoria anterior (somem na versão "só reparos"). */
-function GradeFotos({ fotos, ambiente, tipo, abrir, inicioAnteriores }: { fotos: FotoWeb[]; ambiente: string; tipo: string; abrir: AbrirFotos; inicioAnteriores?: number }) {
+function GradeFotos({ fotos, ambiente, tipo, abrir, inicioAnteriores, rotuloAnterior }: { fotos: FotoWeb[]; ambiente: string; tipo: string; abrir: AbrirFotos; inicioAnteriores?: number; rotuloAnterior?: string }) {
+  // Versão "Entrada × Saída, lado a lado" (Tiago, 26/11/2026): a mesma grade, reordenada só pelo CSS (order) em pares:
+  // a k-ésima foto da vistoria anterior à esquerda e a k-ésima desta vistoria à direita. Lado sem foto: quadro
+  // tracejado, que só aparece nessa versão. Nas outras versões a ordem é a de sempre.
+  const ini = inicioAnteriores ?? fotos.length;
+  const nAtu = ini, nAnt = fotos.length - ini;
+  const parear = nAnt > 0;
+  const ordem = (k: number) => (k < ini ? 2 * k + 1 : 2 * (k - ini));
+  const vazios: { ordem: number; texto: string }[] = [];
+  if (parear) {
+    for (let k = nAnt; k < nAtu; k++) vazios.push({ ordem: 2 * k, texto: `SEM FOTO NA ${(rotuloAnterior ?? 'Entrada').toUpperCase()}` });
+    for (let k = nAtu; k < nAnt; k++) vazios.push({ ordem: 2 * k + 1, texto: `SEM FOTO NA ${tipo.toUpperCase()}` });
+  }
   return (
-    <div className="lw-fotos">
+    <div className="lw-fotos" data-pares={parear ? '' : undefined}>
+      {vazios.map((v) => (
+        <figure key={`vazio-${v.ordem}`} className="lw-foto lw-foto-vazia" style={{ margin: 0, ['--par' as string]: v.ordem }} aria-hidden="true">
+          <div className="lw-img"><span className="lw-falta">{v.texto}</span></div>
+        </figure>
+      ))}
       {fotos.map((f, k) => {
         const rot = (f.rotulo || tipo).toUpperCase();
         return (
-          <figure key={`${f.id}-${k}`} className="lw-foto" style={{ margin: 0 }} data-anterior={inicioAnteriores !== undefined && k >= inicioAnteriores ? '' : undefined}>
+          <figure key={`${f.id}-${k}`} className="lw-foto" style={{ margin: 0, ...(parear ? { ['--par' as string]: ordem(k) } : {}) }} data-anterior={inicioAnteriores !== undefined && k >= inicioAnteriores ? '' : undefined}>
             <button type="button" onClick={() => abrir(fotos, k)} aria-label={`Abrir ${f.video ? 'vídeo' : 'foto'} ${f.seq ? `#${String(f.seq).padStart(4, '0')} ` : ''}${f.nome}`}>
               <div className={`lw-img${f.video ? ' lw-video' : ''}`}>
                 <MidiaDaFoto f={f} />
@@ -844,7 +885,9 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
   const pronto = pdfPronto?.url && Date.now() - prontoEm < 50 * 60_000 ? pdfPronto : null;
   // sugestão de reparos (seção da entrada/constatação): some da tela, da impressão e do PDF
   // só a equipe escolhe (no link público quem abre vê o laudo como foi liberado)
-  const temReparos = !alvo.token && !!laudo && laudo.layout !== 'saida' && laudo.mostrar_reparos !== false;
+  // Entrada/constatação: SUGESTÃO DE REPAROS; saída: REPAROS POR RESPONSÁVEL (Tiago, 26/11/2026). Mesma opção.
+  const temReparos = !alvo.token && !!laudo && laudo.mostrar_reparos !== false && (laudo.layout !== 'saida' || !!laudo.reparos_resp?.length);
+  const saidaL = laudo?.layout === 'saida';
   const [comRep, setComRep] = useState(true);
   useEffect(() => {
     document.body.classList.toggle('lw-sem-reparos', !comRep);
@@ -948,6 +991,7 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
           <option value="sem_fotos">Completo, sem fotos</option>
           {comReparos && <option value="reparo">Só reparos, com fotos</option>}
           {comReparos && <option value="reparo_sem_fotos">Só reparos, sem fotos</option>}
+          {comReparos && <option value="comparativo">{`${(laudo?.rotulo_anterior ?? 'Entrada')} × ${laudo?.tipo_rotulo ?? 'Saída'}, lado a lado`}</option>}
         </select>
         {/* As opções ficam num menu só (Tiago, 17/11/2026): a barra mostra a versão, as opções e os dois botões. */}
         <details className="lw-opc" ref={opcRef}>
@@ -975,7 +1019,7 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
                 <div className="lw-opc-tit">Conteúdo</div>
                 <label className="lw-opc-linha">
                   <input type="checkbox" checked={comRep} onChange={(e) => setComRep(e.target.checked)} disabled={gerando} />
-                  <span><b>Sugestão de reparos</b><small>Lista de reparos no fim do laudo</small></span>
+                  <span><b>{saidaL ? 'Reparos por responsável' : 'Sugestão de reparos'}</b><small>{saidaL ? 'Lista no fim: locatário, locador e desgaste natural' : 'Lista de reparos no fim do laudo'}</small></span>
                 </label>
               </>
             )}

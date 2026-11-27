@@ -143,6 +143,9 @@ export interface LaudoWebDados {
   texto_legal?: string;
   rotulo_anterior?: string;
   conclusao?: SeloWeb;
+  /** Saída: reparos por responsável (locatário, locador · estrutura, desgaste natural), no fim do laudo. */
+  reparos_resp?: { chave: string; titulo: string; artigos: string; cor: string; itens: { numero: string; ambiente: string; item: string; reparo: string }[] }[];
+  reparos_resp_nota?: string;
   consideracoes_finais_html?: string;
   /** Folha final de assinaturas (laudos gerados depois do conversor 5). */
   assinaturas?: AssinaturasWeb;

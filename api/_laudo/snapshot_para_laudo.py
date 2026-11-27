@@ -1628,6 +1628,12 @@ def _web_saida(web, laudo, L, dias, pers):
                 f"os {L._num(cont['itens'])} itens foram devolvidos conforme a entrada." if cont["itens"]
                 else "imóvel devolvido conforme a entrada.")
         web["conclusao"] = {"selo": "CONFORME A ENTRADA", "cor": "#2F9E44", "texto_html": frase}
+    # reparos por responsável (só saída; mesma lista do PDF: saida_pdf.reparos_por_responsavel)
+    if not revistoria and pers["mostrar_sugestao_reparos"]:
+        grupos = S.reparos_por_responsavel(ambientes)
+        web["reparos_resp"] = [{"chave": k, "titulo": t, "artigos": a, "cor": c, "itens": grupos[k]}
+                               for k, t, a, c in S.GRUPOS_REPAROS if grupos[k]]
+        web["reparos_resp_nota"] = S.NOTA_REPAROS
 
     # medidores (entrada × saída) e chaves
     if not med_inicio:

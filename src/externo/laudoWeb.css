@@ -46,6 +46,10 @@
 /* Versão "só reparos": cada item só com a situação atual e o REPARO NECESSÁRIO, sem o texto e as fotos da vistoria
    anterior (igual ao PDF dessa versão). */
 .lw-pagina:has(select[data-variante^="reparo"]) :is(.lw-quadro .ant, .lw-foto[data-anterior]) { display: none; }
+/* Versão "Entrada × Saída, lado a lado": pares na ordem das fotos (anterior à esquerda, atual à direita). */
+.lw-foto-vazia { display: none; }
+.lw-pagina:has(select[data-variante="comparativo"]) .lw-fotos[data-pares] > .lw-foto { order: var(--par, 0); }
+.lw-pagina:has(select[data-variante="comparativo"]) .lw-fotos[data-pares] > .lw-foto-vazia { display: block; }
 
 .lw {
   width: min(820px, 100%); margin: 20px auto 0; background: #fff; color: var(--texto); font-family: var(--sans);
@@ -461,3 +465,15 @@ body.lw-sem-assinaturas .lw-assinaturas { display: none; }
 body.lw-sem-reparos .lw-sec-reparos { display: none !important; }
 /* vídeo sem poster: quadro escuro com o ▶ (o vídeo só baixa ao abrir — egress, 30/10/2026) */
 .lw-video-vazio { position: absolute; inset: 0; background: #202227; }
+
+/* Saída: reparos por responsável */
+.lw-resp-h { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid #d4d7dc; }
+.lw-resp-grupo { margin: 0 0 14px; break-inside: avoid; }
+.lw-resp-tit { font-size: 14px; margin-bottom: 6px; }
+.lw-resp-tit span { color: #5b6472; font-size: 12px; }
+.lw-resp-tab { width: 100%; border-collapse: collapse; font-size: 13px; border-left: 2px solid var(--cor); }
+.lw-resp-tab th { text-align: left; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: #2e3036; font-weight: 600; }
+.lw-resp-tab th, .lw-resp-tab td { padding: 6px 9px; border-bottom: 1px solid #d4d7dc; vertical-align: top; }
+.lw-resp-tab td.n { font-family: ui-monospace, monospace; font-weight: 700; width: 3.5em; }
+.lw-resp-tab td.l { font-weight: 600; width: 36%; }
+.lw-resp-nota { font-style: italic; color: #2e3036; font-size: 12.5px; margin: 4px 0 0; }

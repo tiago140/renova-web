@@ -295,3 +295,7 @@
 }
 .cr-col-tit { min-width: 0; line-height: 1.25; }
 .cr-col > header i { flex: none; }
+
+/* Selecionar todas da coluna (Quadro) e Liberar selecionadas (barra) — Tiago, 26/11/2026 */
+.cr-col-sel { width: 15px; height: 15px; margin: 0; accent-color: var(--brand); cursor: pointer; flex: none; }
+.cr-selbar .btn-ok-claro { background: #2f9e44; border-color: #2f9e44; color: #fff; }

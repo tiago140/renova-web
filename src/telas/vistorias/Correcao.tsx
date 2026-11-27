@@ -172,6 +172,9 @@ export default function Correcao() {
     setSel(new Set());
   }
   const trocarSel = (id: string) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  // Marcar/desmarcar várias de uma vez (cabeçalho da coluna do Quadro, "Selecionar todas" da barra).
+  const marcarVarias = (ids: string[], marcar: boolean) => setSel((s) => { const n = new Set(s); ids.forEach((id) => (marcar ? n.add(id) : n.delete(id))); return n; });
+  const [liberarLote, setLiberarLote] = useState(false);
   // "Selecionar para a NOVA": as que estão na tela, abertas, que a NOVA ainda não revisou nem está revisando
   const paraNova = linhas.filter((l) => (l.etapa === 'pendente' || l.etapa === 'correcao') && !l.ia_em && !l.ia_progresso);
 
@@ -180,7 +183,7 @@ export default function Correcao() {
 
   const opcoes = opcoesFiltro(p);
   const ativos = filtrosAtivos(est, p, opcoes);
-  const props: PropsVisao = { p, linhas, presenca, agora, mudou, sel, trocarSel, aoHist: (id) => est.mudar({ hist: id }), aoLiberar: setLiberarL, aoMover: mover };
+  const props: PropsVisao = { p, linhas, presenca, agora, mudou, sel, trocarSel, marcarVarias, aoHist: (id) => est.mudar({ hist: id }), aoLiberar: setLiberarL, aoMover: mover };
 
   return (
     <div className="cr">
@@ -268,7 +271,9 @@ export default function Correcao() {
         <div className="cr-selbar" role="region" aria-label="Vistorias selecionadas">
           <b>{selLinhas.length} {selLinhas.length === 1 ? 'selecionada' : 'selecionadas'}</b>
           <span className="cresce" />
+          {selLinhas.length < linhas.length && <button className="btn btn-fantasma" onClick={() => marcarVarias(linhas.map((l) => l.vistoria_id), true)}>Selecionar todas ({linhas.length})</button>}
           <button className="btn btn-fantasma" onClick={() => setSel(new Set())}>Desmarcar</button>
+          {selLinhas.some((l) => l.etapa !== 'liberada') && <button className="btn btn-ok-claro" onClick={() => setLiberarLote(true)}><Icone nome="ok" tam={16} />Liberar selecionadas</button>}
           <button className="btn" onClick={() => abrirVarias(selLinhas.slice(0, 12))}><Icone nome="link" tam={16} />Abrir em abas</button>
           <button className="btn btn-primario" onClick={() => setPedirNova(true)}><Icone nome="ia" tam={16} />Corrigir com a NOVA</button>
         </div>
@@ -279,6 +284,7 @@ export default function Correcao() {
             aviso(res.modo === 'agora' ? `A NOVA começou a corrigir ${res.vistorias} ${res.vistorias === 1 ? 'vistoria' : 'vistorias'} agora.`
               : `${res.vistorias} ${res.vistorias === 1 ? 'vistoria foi' : 'vistorias foram'} para a fila da NOVA (até 1 h).`); }} />
       )}
+      {liberarLote && <ModalLiberarLote ls={selLinhas.filter((l) => l.etapa !== 'liberada')} aoFechar={(mudou) => { setLiberarLote(false); if (mudou) { setSel(new Set()); recarregar(); } }} />}
       {liberarL && <ModalLiberarCartao l={liberarL} aoFechar={() => setLiberarL(null)} aoLiberar={() => { setLiberarL(null); recarregar(); }} />}
       {est.hist && <Historico id={est.hist} p={p} presenca={presenca} agora={agora} aoFechar={() => est.mudar({ hist: null })} aoMudou={r.recarregar} />}
     </div>
@@ -384,7 +390,7 @@ function Fluxo({ p, linhas, agora, sel, aoEscolher }: { p: PainelC; linhas: Linh
 // ---------------------------------------------------------------------------
 interface PropsVisao {
   p: PainelC; linhas: LinhaC[]; presenca: Map<string, PresencaC[]>; agora: number; mudou: Record<string, number>;
-  sel: Set<string>; trocarSel: (id: string) => void; aoHist: (id: string) => void;
+  sel: Set<string>; trocarSel: (id: string) => void; marcarVarias: (ids: string[], marcar: boolean) => void; aoHist: (id: string) => void;
   aoLiberar: (l: LinhaC) => void; aoMover: (l: LinhaC, para: EtapaC) => void;
 }
 
@@ -397,12 +403,18 @@ function Quadro(props: PropsVisao & { etapa: EtapaC | null; lib: Liberadas }) {
     <div className="cr-quadro" style={{ ['--cols' as string]: colunas.length }}>
       {colunas.map((e) => {
         const ls = linhas.filter((l) => l.etapa === e);
+        const todasCol = ls.length > 0 && ls.every((l) => props.sel.has(l.vistoria_id));
+        const algumaCol = ls.some((l) => props.sel.has(l.vistoria_id));
         return (
           <section key={e} className={`cr-col e-${e}${sobre === e ? ' alvo' : ''}`} aria-label={ROTULO_ETAPA_C[e]}
             onDragOver={(ev) => { if (ev.dataTransfer.types.includes('text/rv-vistoria')) { ev.preventDefault(); setSobre(e); } }}
             onDragLeave={() => setSobre((x) => (x === e ? null : x))}
             onDrop={(ev) => { ev.preventDefault(); setSobre(null); const id = ev.dataTransfer.getData('text/rv-vistoria'); const l = linhas.find((x) => x.vistoria_id === id); if (l) aoMover(l, e); }}>
-            <header><i aria-hidden="true" /><span className="cr-col-tit">{ROTULO_ETAPA_C[e]}{e === 'liberada' && <span className="suave" style={{ fontWeight: 500 }}> · {PERIODO_LIB[lib]}</span>}</span><b>{ls.length}</b></header>
+            <header>{e !== 'liberada' && e !== 'chegando' && ls.length > 0 ? (
+              <input type="checkbox" className="cr-col-sel" checked={todasCol} ref={(el) => { if (el) el.indeterminate = algumaCol && !todasCol; }}
+                onChange={() => props.marcarVarias(ls.map((l) => l.vistoria_id), !todasCol)}
+                aria-label={`Selecionar todas de ${ROTULO_ETAPA_C[e]}`} title={`Selecionar todas de ${ROTULO_ETAPA_C[e]}`} />
+            ) : null}<i aria-hidden="true" /><span className="cr-col-tit">{ROTULO_ETAPA_C[e]}{e === 'liberada' && <span className="suave" style={{ fontWeight: 500 }}> · {PERIODO_LIB[lib]}</span>}</span><b>{ls.length}</b></header>
             <div className="cr-col-cartoes">
               {ls.map((l) => <Cartao key={l.vistoria_id} l={l} {...props} />)}
               {!ls.length && <p className="suave mini cr-col-vazia">Nenhuma</p>}
@@ -471,6 +483,93 @@ function Cartao({ l, p, presenca, agora, mudou, sel, trocarSel, aoHist, aoLibera
         <button className="btn btn-fantasma btn-p" onClick={() => aoHist(l.vistoria_id)} title="O que foi feito, antes e depois"><Icone nome="relogio" tam={14} />Histórico</button>
       </div>
     </article>
+  );
+}
+
+/** Liberar várias de uma vez (Tiago, 26/11/2026): as mesmas regras do Liberar de cada vistoria. Confere o que falta
+ *  em cada uma; libera só as que podem e mostra as que ficaram de fora e por quê. Uma por vez, na ordem da tela. */
+function ModalLiberarLote({ ls, aoFechar }: { ls: LinhaC[]; aoFechar: (mudou: boolean) => void }) {
+  const idDe = (l: LinhaC) => (DEMO && l.abrir_id ? l.abrir_id : l.vistoria_id);
+  const chave = ls.map((l) => l.vistoria_id).join(',');
+  const b = useCarregar(async () => {
+    const r = await Promise.all(ls.map(async (l) => {
+      try { const d = await dados.bloqueiosLiberacao(idDe(l)); return { l, pode: podeLiberar(d), bloqueios: d.bloqueios ?? [], master: !!d.master, erro: '' }; }
+      catch (e) { return { l, pode: false, bloqueios: [], master: false, erro: mensagemErro(e) }; }
+    }));
+    return r;
+  }, [chave]);
+  const aviso = useAviso();
+  const [feitas, setFeitas] = useState<Record<string, 'ok' | string>>({});
+  const [rodando, setRodando] = useState(false);
+  const prontas = (b.dados ?? []).filter((x) => x.pode);
+  const fora = (b.dados ?? []).filter((x) => !x.pode);
+  const nOk = Object.values(feitas).filter((v) => v === 'ok').length;
+  const acabou = !rodando && Object.keys(feitas).length > 0;
+  async function liberarTodas() {
+    setRodando(true);
+    let ok = 0;
+    for (const x of prontas) {
+      try {
+        await dados.liberar(idDe(x.l));
+        avisarAbas(x.l.vistoria_id);
+        ok++;
+        setFeitas((f) => ({ ...f, [x.l.vistoria_id]: 'ok' }));
+      } catch (e) {
+        setFeitas((f) => ({ ...f, [x.l.vistoria_id]: mensagemErro(e) }));
+      }
+    }
+    setRodando(false);
+    if (ok) aviso(`${ok} ${ok === 1 ? 'vistoria liberada' : 'vistorias liberadas'}. Laudos e links já podem ser usados.`);
+  }
+  return (
+    <Modal titulo={`Liberar ${ls.length} ${ls.length === 1 ? 'vistoria' : 'vistorias'}`} aoFechar={() => !rodando && aoFechar(nOk > 0)} largura={620}
+      rodape={acabou ? <button className="btn btn-primario" onClick={() => aoFechar(nOk > 0)}>Fechar</button> : <>
+        <button className="btn" disabled={rodando} onClick={() => aoFechar(false)}>Voltar</button>
+        <button className="btn btn-ok" disabled={!prontas.length || rodando || !b.dados} onClick={liberarTodas}>
+          <Icone nome="ok" />{rodando ? `Liberando… ${Object.keys(feitas).length}/${prontas.length}` : `Liberar ${prontas.length} ${prontas.length === 1 ? 'vistoria' : 'vistorias'}`}
+        </button>
+      </>}>
+      <p className="suave pequeno" style={{ margin: 0 }}>Depois de liberadas, as vistorias aparecem para as imobiliárias, os laudos podem ser impressos e os links podem ser gerados. Valem as mesmas regras do Liberar de cada vistoria.</p>
+      {b.erro ? <Erro erro={b.erro} tentar={b.recarregar} /> : !b.dados ? <Carregando texto={`Conferindo o que falta em ${ls.length} ${ls.length === 1 ? 'vistoria' : 'vistorias'}…`} /> : (
+        <>
+          {prontas.length > 0 && (
+            <div>
+              <div className="forte" style={{ marginBottom: 6 }}>Prontas para liberar ({prontas.length})</div>
+              <ul className="checklist">
+                {prontas.map((x) => {
+                  const f = feitas[x.l.vistoria_id];
+                  return (
+                    <li key={x.l.vistoria_id} className={f && f !== 'ok' ? 'bloqueia' : 'ok'}>
+                      <span className="marca-check"><Icone nome={f && f !== 'ok' ? 'fechar' : 'ok'} tam={16} /></span>
+                      <div>
+                        <div className="forte">{x.l.codigo_rv ?? 'Vistoria'} · {x.l.endereco}</div>
+                        <div className="suave pequeno">{nomeImob(x.l.imobiliaria)}{x.bloqueios.length > 0 ? ` · liberada com ${x.bloqueios.length} ${x.bloqueios.length === 1 ? 'pendência' : 'pendências'} (fica registrado)` : ''}{f === 'ok' ? ' · liberada' : f ? ` · ${f}` : ''}</div>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+          {fora.length > 0 && (
+            <div>
+              <div className="forte" style={{ marginBottom: 6 }}>Ficam de fora ({fora.length})</div>
+              <ul className="checklist">
+                {fora.map((x) => (
+                  <li key={x.l.vistoria_id} className="bloqueia">
+                    <span className="marca-check"><Icone nome="fechar" tam={16} /></span>
+                    <div>
+                      <div className="forte">{x.l.codigo_rv ?? 'Vistoria'} · {x.l.endereco}</div>
+                      <div className="suave pequeno">{x.erro || (x.bloqueios.length ? x.bloqueios.map((k) => k.mensagem).join(' · ') : 'Ainda não foi concluída e enviada pelo app.')}</div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+    </Modal>
   );
 }
 

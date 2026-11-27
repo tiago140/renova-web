@@ -377,6 +377,7 @@ VARIANTES = {   # versões extras do laudo (o PDF oficial continua o completo co
     "sem_fotos": {"somente_reparo": False, "fotos_no_pdf": False, "nome": "sem fotos"},           # todos os tipos
     "reparo": {"somente_reparo": True, "fotos_no_pdf": True, "nome": "só reparos"},               # saída/revistoria
     "reparo_sem_fotos": {"somente_reparo": True, "fotos_no_pdf": False, "nome": "só reparos sem fotos"},
+    "comparativo": {"somente_reparo": False, "fotos_no_pdf": True, "lado_a_lado": True, "nome": "entrada × saída"},
 }
 
 
@@ -388,7 +389,7 @@ def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinatur
     d = carregar(cli, alvo, jwt, "pdf", base_links)
     baixar_logo(cli, d)
     conv = converter(d)
-    if op["somente_reparo"] and conv["gerador"] != "saida":
+    if (op["somente_reparo"] or op.get("lado_a_lado")) and conv["gerador"] != "saida":
         raise Erro(400, "A versão só com os reparos existe para a vistoria de saída e a revistoria.")
     if not assinaturas:   # sem a folha final ASSINATURAS
         conv["laudo"].pop("assinaturas", None)
@@ -402,6 +403,8 @@ def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinatur
             kw["sugestao_reparos"] = False
         if conv["gerador"] == "saida":
             kw.update(somente_reparo=op["somente_reparo"], fotos_entrada=not op["somente_reparo"])
+            if op.get("lado_a_lado"):
+                kw["lado_a_lado"] = True
         estat = (gerar or conversor.gerar_pdf)(conv, str(arq), processos=0, **kw)
         dados = arq.read_bytes()
     ult = d.get("ultimo_pdf")
