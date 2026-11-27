@@ -39,14 +39,34 @@ export function Vazio({ texto, icone = 'info', children }: { texto: string; icon
  * `identidade` = as dependências que dizem QUAIS dados são (sem o relógio da atualização automática); se ela
  * mudou (outra vistoria, outra busca), um erro não mantém os dados antigos. Padrão: todas as dependências.
  */
-export function useCarregar<T>(fn: () => Promise<T>, deps: unknown[], identidade: unknown[] = deps) {
+export function useCarregar<T>(fn: () => Promise<T>, deps: unknown[], identidade: unknown[] = deps, opcoes?: { aoVivo?: number }) {
   const [estado, setEstado] = useState<{ dados?: T; erro?: unknown; carregando: boolean }>({ carregando: true });
   const [versao, setVersao] = useState(0);
   const idDados = useRef<unknown[] | null>(null);
+  const silencioso = useRef(false);
+  // "Ao vivo" (Tiago, 27/11/2026: "tudo precisa ficar on-line"): relê sozinho, sem piscar a tela, a cada N ms com a aba
+  // aberta e logo que a pessoa volta para a aba/janela.
+  const aoVivo = opcoes?.aoVivo ?? 0;
+  useEffect(() => {
+    if (!aoVivo) return;
+    let ultima = Date.now();
+    const reler = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - ultima < 3000) return;
+      ultima = Date.now();
+      silencioso.current = true;
+      setVersao((v) => v + 1);
+    };
+    const t = window.setInterval(reler, aoVivo);
+    document.addEventListener('visibilitychange', reler);
+    window.addEventListener('focus', reler);
+    return () => { window.clearInterval(t); document.removeEventListener('visibilitychange', reler); window.removeEventListener('focus', reler); };
+  }, [aoVivo]);
   useEffect(() => {
     let vivo = true;
     const id = identidade;
-    setEstado((e) => ({ dados: e.dados, carregando: true }));
+    const quieto = silencioso.current;
+    silencioso.current = false;
+    if (!quieto) setEstado((e) => ({ dados: e.dados, carregando: true }));
     fn().then(
       (dados) => {
         if (!vivo) return;

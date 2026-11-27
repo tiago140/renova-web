@@ -12,7 +12,7 @@ export default function Busca() {
   const conta = useConta();
   const [qs] = useSearchParams();
   const q = qs.get('q') ?? '';
-  const r = useCarregar(() => dados.buscar(q, conta.escopo), [q, conta.escopo.imobId]);
+  const r = useCarregar(() => dados.buscar(q, conta.escopo), [q, conta.escopo.imobId], [q, conta.escopo.imobId], { aoVivo: 30000 });
   return (
     <>
       <Topo titulo="Busca" sub={q ? `Resultados para “${q}”` : 'Digite o código (ex.: REVIST-2026-00042) ou parte do endereço'} />

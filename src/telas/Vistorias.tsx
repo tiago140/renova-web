@@ -50,7 +50,7 @@ function TodasVistorias() {
   const { de, ate, filtros, mudar } = est;
   const chave = JSON.stringify([de, ate, filtros, conta.escopo.imobId]);
   const { dados: p, erro, carregando, recarregar } = useCarregar(
-    () => carregarPainel(de, ate, filtros, conta.escopo, conta.imob?.nome ?? null), [chave]);
+    () => carregarPainel(de, ate, filtros, conta.escopo, conta.imob?.nome ?? null), [chave], [chave], { aoVivo: 30000 });
   const membros = useCarregar(() => (conta.gestor ? dados.membros() : Promise.resolve([])), [conta.gestor]);
   const imobs = useCarregar(() => (conta.gestor ? dados.imobiliarias() : Promise.resolve([])), [conta.gestor]);
   const [liberando, setLiberando] = useState<string | null>(null);

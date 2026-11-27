@@ -467,7 +467,7 @@ export const real: Dados = {
     const hoje = new Date();
     const dia = (n: number) => new Date(hoje.getTime() + n * 86400000).toISOString().slice(0, 10);
     const gestor = apenasGestor(escopo);
-    const filtroAgenda = [`codigo_rv.ilike.*${termo}*`, `imovel.ilike.*${termo}*`].join(',');
+    const filtroAgenda = [`codigo_rv.ilike.*${termo}*`, `imovel.ilike.*${termo}*`, `codigo_cliente.ilike.*${termo}*`, `bairro.ilike.*${termo}*`].join(',');
     const filtroResc = [`codigo_rv.ilike.*${termo}*`, `imovel.ilike.*${termo}*`, `inq_nome.ilike.*${termo}*`, ...(num != null ? [`numero.eq.${num}`] : [])].join(',');
     const [vs, ims, ag, rs] = await Promise.all([
       (gestor
@@ -476,8 +476,8 @@ export const real: Dados = {
       ).then((r) => lista(r as R<LinhaRvVistoria[]>, 'buscar vistorias').map(deRvVistoria)),
       real.buscarImoveis(t, escopo).catch(() => [] as Imovel[]),
       termo
-        ? (gestor ? sb().rpc('rv_agenda', { de: dia(-30), ate: dia(60) }) : sb().rpc('rv_imob_agenda', { p_imob_id: escopo!.imobId, de: dia(-30), ate: dia(60) }))
-          .or(filtroAgenda).order('dia', { ascending: false }).limit(20)
+        ? (gestor ? sb().rpc('rv_agenda', { de: dia(-400), ate: dia(120) }) : sb().rpc('rv_imob_agenda', { p_imob_id: escopo!.imobId, de: dia(-400), ate: dia(120) }))
+          .or(filtroAgenda).order('dia', { ascending: false }).limit(30)
           .then((r) => lista(r as R<Agendamento[]>, 'buscar na agenda'), () => [] as Agendamento[])
         : Promise.resolve([] as Agendamento[]),
       termo || num != null
@@ -489,8 +489,10 @@ export const real: Dados = {
       ...vs.map((v): ResultadoBusca => ({
         tipo: 'vistoria', codigo_rv: v.codigo_rv ?? null, titulo: v.endereco, detalhe: `Vistoria de ${rotuloTipo(v.tipo)} · ${v.vistoriador_nome}`, link: `/vistorias/${v.id}`,
       })),
-      ...ag.map((a): ResultadoBusca => ({
-        tipo: 'agendamento', codigo_rv: a.codigo_rv ?? null, titulo: a.imovel ?? '', detalhe: `${rotuloTipo(a.tipo)} · ${dataBr(a.dia)}${a.vist_nome ? ` · ${a.vist_nome}` : ''}`,
+      // A imobiliária só lê o laudo liberado; a vistoria já feita e ainda em correção aparece pelo agendamento, com a etapa.
+      ...ag.filter((a) => gestor || !a.codigo_rv || !vs.some((v) => v.codigo_rv === a.codigo_rv)).map((a): ResultadoBusca => ({
+        tipo: 'agendamento', codigo_rv: a.codigo_rv ?? null, titulo: a.imovel ?? '',
+        detalhe: `${rotuloTipo(a.tipo)} · ${dataBr(a.dia)}${a.vist_nome ? ` · ${a.vist_nome}` : ''}${!gestor && a.dia < dia(0) ? ' · vistoria feita, laudo em revisão pela Renova' : ''}`,
         link: gestor ? `/agenda/${encodeURIComponent(a.id)}` : `/agenda?d=${a.dia}`,
       })),
       ...ims.slice(0, 20).map((i): ResultadoBusca => ({ tipo: 'imovel', codigo_rv: null, titulo: enderecoLinha(i), detalhe: [i.bairro, i.cidade].filter(Boolean).join(' · '), link: `/imoveis/${i.id}` })),

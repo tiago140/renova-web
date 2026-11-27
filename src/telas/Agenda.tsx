@@ -46,7 +46,7 @@ export default function Agenda() {
 
   const de = modo === 'semana' ? inicioSemana(dia) : dia;
   const ate = modo === 'semana' ? somarDias(de, 6) : dia;
-  const { dados: lista, erro, carregando, recarregar } = useCarregar(() => dados.agenda(de, ate, conta.escopo), [de, ate, conta.escopo.imobId]);
+  const { dados: lista, erro, carregando, recarregar } = useCarregar(() => dados.agenda(de, ate, conta.escopo), [de, ate, conta.escopo.imobId], [de, ate, conta.escopo.imobId], { aoVivo: 30000 });
   const frus = useCarregar(() => dados.frustradas(de, ate).catch(() => [] as VisitaFrustrada[]), [de, ate, conta.escopo.imobId]);
   // Canceladas do período (laranja; Tiago 26/11/2026). Não contam na lotação nem nas atribuições.
   const canc = useCarregar(async () => {

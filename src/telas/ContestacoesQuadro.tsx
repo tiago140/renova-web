@@ -38,7 +38,7 @@ function textoPrazo(d: number | null): string {
 
 export default function ContestacoesQuadro() {
   const conta = useConta();
-  const r = useCarregar(() => dados.contestacoesQuadro(conta.escopo), [conta.escopo.imobId]);
+  const r = useCarregar(() => dados.contestacoesQuadro(conta.escopo), [conta.escopo.imobId], [conta.escopo.imobId], { aoVivo: 30000 });
   const [busca, setBusca] = useState('');
   const [imob, setImob] = useState('');
   const [papel, setPapel] = useState('');
