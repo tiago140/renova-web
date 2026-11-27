@@ -217,7 +217,14 @@ export function Tabela({ p, imob, visao, aoVisao, titulo, aoLiberar, liberando, 
   const [qtd, setQtd] = useState(50);
   const [legenda, setLegenda] = useState(false);
   useEffect(() => setQtd(50), [p]);
-  const ls = p.linhas.slice(0, qtd);
+  // Chave única por linha (uma linha repetida deixava linhas velhas na tela ao trocar o filtro) e dias em ordem: as
+  // canceladas vêm no fim da lista e, sem ordenar, o mesmo dia virava dois grupos com a mesma chave.
+  const vistas = new Set<string>();
+  const ls = p.linhas.filter((l) => (vistas.has(l.chave) ? false : (vistas.add(l.chave), true)))
+    .map((l, i) => ({ l, i, d: diaDe(l.agendada_para ?? l.data) }))
+    .sort((a, b) => (a.d === b.d ? a.i - b.i : a.d < b.d ? 1 : -1))
+    .map((x) => x.l)
+    .slice(0, qtd);
   const hoje = hojeIso(), ontem = somarDias(hoje, -1), amanha = somarDias(hoje, 1);
   const dias: { d: string; itens: LinhaV[] }[] = [];
   for (const l of ls) {
@@ -248,8 +255,8 @@ export function Tabela({ p, imob, visao, aoVisao, titulo, aoLiberar, liberando, 
                   <th className="vtt-c-quando">Quando</th><th className="vtt-c-and">Andamento</th><th className="vtt-c-acao"><span className="sr">Ação</span></th>
                 </tr>
               </thead>
-              {dias.map((g) => (
-                <tbody key={g.d}>
+              {dias.map((g, gi) => (
+                <tbody key={`${g.d}#${gi}`}>
                   <tr className="vtt-dia"><th colSpan={6} scope="colgroup">{nomeDia(g.d)}<span>{g.itens.length}</span></th></tr>
                   {g.itens.map((l) => <Linha key={l.chave} l={l} imob={imob} aoLiberar={aoLiberar} liberando={liberando === l.chave} />)}
                 </tbody>
