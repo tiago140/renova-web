@@ -56,7 +56,7 @@ export function AvisoCancelada({ a }: { a: Agendamento }) {
   const c = a.cancelada;
   return (
     <div className="aviso aviso-cancelada"><Icone nome="cancelar" />
-      <span><b>Vistoria cancelada</b> em {dataHoraBr(c.em)}{c.por_tipo === 'imobiliaria' ? ' pela imobiliária' : ' pela Renova'}{c.por ? ` (${c.por})` : ''}.{c.motivo ? <> Motivo: {c.motivo}</> : null}</span>
+      <span><b>Vistoria cancelada</b> em {dataHoraBr(c.em)}{c.por_tipo === 'imobiliaria' ? ' pela imobiliária' : c.por_tipo === 'vistoriador' ? ' pelo vistoriador, no app' : ' pela Renova'}{c.por ? ` (${c.por})` : ''}.{c.motivo ? <> Motivo: {c.motivo}</> : null}</span>
     </div>
   );
 }

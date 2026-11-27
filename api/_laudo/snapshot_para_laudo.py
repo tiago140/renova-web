@@ -614,8 +614,10 @@ def _medidor_basico(m, rotulo):
 
 def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_rv=None, *, fotos_servidor=None,
               entrada=None, links=None, nomes=None, agora=None, exigir_liberada=True, personalizacao=None,
-              agendamento=None, partes=None, vistoriadores=None, assinatura_renova=None):
-    """Snapshot + correções + revisão -> {"gerador", "tipo", "laudo"} (ver docstring do módulo)."""
+              agendamento=None, partes=None, vistoriadores=None, assinatura_renova=None, entrada_zip=None):
+    """Snapshot + correções + revisão -> {"gerador", "tipo", "laudo"} (ver docstring do módulo).
+    entrada_zip: índice das fotos da entrada vindas do ZIP da Guess (portal_agenda.entrada_fotos) — a saída montada pelo
+    PDF não tem vistoria de origem no sistema; as fotos entram em cada item pelo nome do ambiente e do item."""
     rev = revisao or {}
     if exigir_liberada and (rev.get("situacao") or "") not in LIBERADAS:
         raise NaoLiberada("O laudo só pode ser gerado depois que a vistoria for liberada.")
@@ -679,7 +681,7 @@ def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_r
     base["personalizacao"] = PL.mesclar(personalizacao, imob_nome=base["solicitante"])
 
     if tipo in ("saida", "revistoria"):
-        conv = {"gerador": "saida", "tipo": tipo, "laudo": _converter_saida(base, e, tipo, entrada)}
+        conv = {"gerador": "saida", "tipo": tipo, "laudo": _converter_saida(base, e, tipo, entrada, entrada_zip)}
     else:
         conv = {"gerador": "laudo", "tipo": tipo, "laudo": _converter_laudo(base, e)}
     lau = conv["laudo"]
@@ -992,7 +994,65 @@ def _resumo_origem(v):
     return j if isinstance(j, dict) else {}
 
 
-def _converter_saida(base, e, tipo, entrada):
+# ---------------------------------------------------------------- fotos da entrada pelo ZIP da Guess (26/11/2026)
+
+_PARADAS = {"E", "DE", "DA", "DO", "DAS", "DOS", "COM", "A", "O", "AS", "OS", "EM", "NA", "NO"}
+
+
+def _fichas(s):
+    """Palavras do nome sem acento e sem as de ligação ("Piso / Rodapés" e "PISO_RODAPES" dão o mesmo)."""
+    t = re.sub(r"[^A-Z0-9]+", " ", _sem_acento(s).upper())
+    return frozenset(w for w in t.split() if w not in _PARADAS)
+
+
+def _casar(nome, candidatos, chave_nome, numero=None, chave_num=None):
+    """O candidato de mesmo nome; senão o que contém (ou está contido no) nome; desempate pelo número."""
+    alvo = _fichas(nome)
+    if not alvo:
+        return None
+    iguais = [c for c in candidatos if _fichas(c.get(chave_nome)) == alvo]
+    parecidos = [c for c in candidatos if c not in iguais and _fichas(c.get(chave_nome))
+                 and (_fichas(c.get(chave_nome)) <= alvo or alvo <= _fichas(c.get(chave_nome)))]
+    for grupo in (iguais, parecidos):
+        if len(grupo) == 1:
+            return grupo[0]
+        if len(grupo) > 1:
+            if numero is not None and chave_num:
+                mesmo = [c for c in grupo if str(c.get(chave_num)) == str(numero)]
+                if mesmo:
+                    return mesmo[0]
+            return grupo[0]
+    return None
+
+
+def _fotos_zip_por_item(indice, ambientes_saida):
+    """{id do item da saída: [Foto]} casando ambiente e item pelo nome (o nº desempata). Ambiente/item sem par
+    fica sem foto da entrada — nunca uma foto em item errado."""
+    if not isinstance(indice, dict) or not indice.get("ambientes"):
+        return {}
+    zamb = [a for a in indice["ambientes"] if isinstance(a, dict)]
+    saida = {}
+    for pos, a in enumerate(ambientes_saida):
+        za = _casar(_txt(a["linha"].get("nome")) or a["nome"], zamb, "nome", pos + 1, "numero")
+        if not za:
+            continue
+        zitens = [i for i in za.get("itens") or [] if isinstance(i, dict)]
+        for it in a["itens"]:
+            zi = _casar(it["nome"], [z for z in zitens if len(_txt(z.get("numero")).split(".")) == len(it["numero"].split("."))]
+                        or zitens, "nome")
+            if zi is None:   # sem item de mesmo nome: fica sem foto da entrada (o nº sozinho não basta)
+                continue
+            fotos = []
+            for f in zi.get("fotos") or []:
+                c = _txt(f.get("caminho"))
+                if c:
+                    fotos.append(_novo_foto({"id": c, "capturada_em": f.get("data"), "storage_path": c}, it["numero"], it["nome"], {}))
+            if fotos:
+                saida[it["id"]] = fotos
+    return saida
+
+
+def _converter_saida(base, e, tipo, entrada, entrada_zip=None):
     laudo = dict(base)
     v = e["vistoria"]
     revistoria = tipo == "revistoria"
@@ -1004,6 +1064,8 @@ def _converter_saida(base, e, tipo, entrada):
             for it in a["itens"]:
                 itens_origem[it["id"]] = it
     resumo = _resumo_origem(v)
+    # sem vistoria de origem no sistema (saída montada pelo PDF): as fotos da entrada vêm do ZIP, quando houver
+    zip_por_item = _fotos_zip_por_item(entrada_zip, e["ambientes"]) if not itens_origem and not revistoria else {}
 
     ambientes = []
     for a in e["ambientes"]:
@@ -1021,7 +1083,8 @@ def _converter_saida(base, e, tipo, entrada):
                 "classificacao": _sem_acento(ln.get("classificacao")),
                 "fotos": it["fotos"],
                 "videos_lista": it.get("videos_lista", []),
-                "fotos_entrada": [_reetiquetar(f, it["numero"], it["nome"]) for f in orig["fotos"]] if orig else [],
+                "fotos_entrada": ([_reetiquetar(f, it["numero"], it["nome"]) for f in orig["fotos"]] if orig
+                                  else zip_por_item.get(it["id"], [])),
             })
         amb = {"numero": a["numero"], "nome": a["nome"], "id": a["id"], "itens": itens}
         if not revistoria and _bool(la.get("faxina")):

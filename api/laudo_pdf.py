@@ -211,6 +211,9 @@ def hash_de(d):
         extra["chaves"] = [chaves.get("com"), chaves.get("quantidade"), chaves.get("local"), chaves.get("motivo")]
     # assinaturas automáticas (Renova e vistoriadores): mudou a opção ou quem concluiu, o PDF é gerado de novo
     extra["ass_renova"] = [(d.get("revisao") or {}).get("assinaturas"), d.get("vistoriadores"), d.get("assinatura_renova")]
+    zp = d.get("entrada_zip")
+    if isinstance(zp, dict):   # fotos da entrada pelo ZIP da Guess: chegou/trocou o ZIP, o PDF é gerado de novo
+        extra["entrada_zip"] = [zp.get("pasta"), zp.get("total")]
     ordem = (d.get("revisao") or {}).get("ordem_ambientes")
     if ordem:   # ambientes reordenados no painel: o PDF é gerado de novo
         extra["ordem_ambientes"] = ordem
@@ -227,7 +230,7 @@ def converter(d):
                                fotos_servidor=d["fotos"], entrada=d["entrada"], links=d["links"], nomes=d["nomes"],
                                personalizacao=d.get("personalizacao"), agendamento=d.get("agendamento"),
                                partes=d.get("partes"), vistoriadores=d.get("vistoriadores"),
-                               assinatura_renova=d.get("assinatura_renova"),
+                               assinatura_renova=d.get("assinatura_renova"), entrada_zip=d.get("entrada_zip"),
                                exigir_liberada=not d.get("master"))
 
 

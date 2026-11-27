@@ -118,6 +118,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
   const [replicar, setReplicar] = useState<string | null>(a && (a.tipo ?? '').toUpperCase().startsWith('ENT') ? origemAtual : null);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
+  const [progressoZip, setProgressoZip] = useState('');
 
   const frus = useCarregar(() => (a ? dados.frustradas(a.dia, a.dia).catch(() => []) : Promise.resolve([])), [a?.id, a?.dia]);
   const frustrada = (frus.dados ?? []).find((f) => f.agenda_id === a?.id && f.situacao !== 'anulada');
@@ -187,13 +188,14 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
       // PDF da vistoria inicial: sobe agora (já com o id do agendamento) e a Nova lê no servidor.
       const leitura = [
         temVistoriaInicial(tipo) && inicial?.modo === 'pdf' && inicial.arquivo ? await enviarPdfInicial(r.id, tipo, inicial.arquivo) : '',
-        tipo === 'SAIDA' && inicial?.modo === 'pdf' && inicial.zip ? await enviarZipInicial(r.id, inicial.zip) : '',
+        tipo === 'SAIDA' && inicial?.modo === 'pdf' && inicial.zip ? await enviarZipInicial(r.id, inicial.zip, (f, t) => setProgressoZip(`Subindo as fotos da entrada ${f}/${t}…`)) : '',
       ].filter(Boolean).join(' ');
       setFeito({ ...r, codigo_rv: r.codigo_rv ?? a?.codigo_rv ?? null, dia, quando: quandoTexto({ inicio: h.periodo ? h.hora : `${dia}T${h.hora}` }), leitura });
     } catch (e) {
       setErro(mensagemErro(e));
     } finally {
       setSalvando(false);
+      setProgressoZip('');
     }
   }
 
@@ -322,7 +324,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
           : <div className="aviso" role="note"><Icone nome="alerta" />A vistoria já subiu do celular. Endereço, imobiliária, tipo e metragem alterados aqui vão para a vistoria e o laudo.</div>)}
         {erro && <div className="aviso aviso-erro" role="alert"><Icone nome="alerta" />{erro}</div>}
         <div className="linha">
-          <button className="btn btn-primario btn-g" onClick={salvar} disabled={salvando || travado}>{salvando ? 'Salvando…' : a ? 'Salvar alterações' : 'Criar agendamento'}</button>
+          <button className="btn btn-primario btn-g" onClick={salvar} disabled={salvando || travado}>{salvando ? (progressoZip || 'Salvando…') : a ? 'Salvar alterações' : 'Criar agendamento'}</button>
           <button className="btn btn-g" onClick={voltar.voltar}>Voltar</button>
           {a && !edicao.dados?.subiu && <><span className="cresce" /><BotaoCancelarVistoria agendaId={a.id} aoCancelar={() => navegar('/agenda')} /></>}
         </div>

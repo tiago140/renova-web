@@ -179,8 +179,8 @@ function FormRescisao({ r }: { r: Rescisao }) {
           setLeitura('A entrada não pôde ser lida agora; o vistoriador ainda pode abrir o PDF no app.');
         }
       }
-      const zipMsg = zip && conta.gestor ? await enviarZipInicial(res.id, zip) : '';
-      if (zipMsg) setLeitura((l) => [l, zipMsg].filter(Boolean).join(' '));
+      const zipMsg = zip && conta.gestor ? await enviarZipInicial(res.id, zip, (f, t) => setLeitura((l) => [String(l ?? '').replace(/\s*Subindo as fotos da entrada \d+\/\d+…$/, ''), `Subindo as fotos da entrada ${f}/${t}…`].filter(Boolean).join(' '))) : '';
+      if (zipMsg) setLeitura((l) => [String(l ?? '').replace(/\s*Subindo as fotos da entrada \d+\/\d+…$/, ''), zipMsg].filter(Boolean).join(' '));
       setFeito({ ...res, dia, quando: h.hora });
     } catch (e) {
       setErro(mensagemErro(e));

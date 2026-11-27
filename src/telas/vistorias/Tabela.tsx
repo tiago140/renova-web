@@ -137,7 +137,7 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
 
   return (
     <tr className={l.cancelada ? 'vt-cancelada' : destino ? 'clicavel' : ''} style={{ ['--tipo' as string]: corDoTipo(l.tipo) }}
-      title={l.cancelada ? `Cancelada${l.cancelada.por_tipo === 'imobiliaria' ? ' pela imobiliária' : ' pela Renova'}${l.cancelada.motivo ? `: ${l.cancelada.motivo}` : ''}` : undefined}
+      title={l.cancelada ? `Cancelada${l.cancelada.por_tipo === 'imobiliaria' ? ' pela imobiliária' : l.cancelada.por_tipo === 'vistoriador' ? ' pelo vistoriador' : ' pela Renova'}${l.cancelada.motivo ? `: ${l.cancelada.motivo}` : ''}` : undefined}
       onClick={(e) => { if (destino && !(e.target as HTMLElement).closest('a,button,[role=menu]')) navegar(destino); }}>
       <td className="vtt-c-vist" data-rot="Vistoria">
         {editCli !== null ? (

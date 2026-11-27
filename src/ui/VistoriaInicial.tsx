@@ -228,18 +228,23 @@ export async function enviarPdfInicial(agendaId: string, tipo: TipoAgenda, arqui
   }
 }
 
-/** ZIP com as fotos da entrada (só a Renova): guarda junto do agendamento. */
-export async function enviarZipInicial(agendaId: string, arquivo: File): Promise<string> {
+/** ZIP com as fotos da entrada (só a Renova, Tiago 26/11/2026): o navegador abre o ZIP e sobe só as fotos (o ZIP
+ *  inteiro pode passar do limite de upload), e o agendamento guarda o índice ambiente → item → fotos. O laudo da saída
+ *  põe essas fotos como ENTRADA em cada item (pelo nome do ambiente e do item). */
+export async function enviarZipInicial(agendaId: string, arquivo: File, aoAvancar?: (feitas: number, total: number) => void): Promise<string> {
   if (!/\.zip$/i.test(arquivo.name)) return 'As fotos da entrada precisam vir em .zip: não foram anexadas.';
   try {
-    const limpo = arquivo.name.normalize('NFD').replace(/[^\w.\-]+/g, '_').slice(-80);
-    const path = `agenda/${agendaId}/${Date.now()}-${limpo}`;
-    const up = await sb().storage.from('rescisoes').upload(path, arquivo, { contentType: 'application/zip' });
-    if (up.error) throw up.error;
-    const r = await sb().rpc('rv_agenda_entrada_zip', { p_agenda: agendaId, p_path: path });
+    const { subirFotosDoZip } = await import('../dados/zipEntrada');
+    const pasta = `agenda/${agendaId}/entrada-fotos/${Date.now()}`;
+    const indice = await subirFotosDoZip(arquivo, pasta, async (caminho, dados) => {
+      const up = await sb().storage.from('rescisoes').upload(caminho, new Blob([dados as BlobPart], { type: 'image/jpeg' }), { contentType: 'image/jpeg', upsert: true });
+      if (up.error) throw up.error;
+    }, aoAvancar);
+    const r = await sb().rpc('rv_agenda_entrada_fotos', { p_agenda: agendaId, p_indice: indice });
     if (r.error) throw new Error(r.error.message);
-    return 'Fotos da entrada (ZIP) anexadas.';
+    const nItens = indice.ambientes.reduce((n, a) => n + a.itens.length, 0);
+    return `Fotos da entrada anexadas: ${indice.total} fotos em ${indice.ambientes.length} ambientes e ${nItens} itens. Elas entram como ENTRADA nos itens do laudo da saída.`;
   } catch (e) {
-    return `Não foi possível anexar o ZIP das fotos: ${mensagemErro(e)}`;
+    return `Não foi possível anexar as fotos do ZIP: ${mensagemErro(e)}`;
   }
 }
