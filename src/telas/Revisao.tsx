@@ -1807,6 +1807,9 @@ function ModalLiberar({ rc, pendDados, aoFechar, aoLiberar }: { rc: RevisaoCompl
       {b.dados && pode && b.dados.master && lista.some((c) => c.bloqueia && !c.ok) && (
         <div className="aviso aviso-info"><Icone nome="info" /><span><b>Liberação com pendências.</b> Os pontos em vermelho não impedem: a vistoria é liberada assim mesmo e fica registrado quais pendências havia.</span></div>
       )}
+      {b.dados && pode && b.dados.bloqueios.some((x) => x.codigo === 'nao_concluida') && (
+        <div className="aviso aviso-erro"><Icone nome="alerta" /><span><b>A vistoria não foi concluída no app.</b> Você pode liberar assim mesmo: o laudo sai com o que já chegou ao servidor, e o que ainda estiver só no celular do vistoriador fica de fora. Fica registrado.</span></div>
+      )}
       {b.dados && !pode && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{b.dados.master ? 'Vistoria que ainda não foi concluída e enviada pelo app não pode ser liberada.' : 'Resolva os pontos em vermelho para liberar.'}</span></div>}
       {erro && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{erro}</span></div>}
     </Modal>

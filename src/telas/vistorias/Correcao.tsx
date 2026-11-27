@@ -619,6 +619,9 @@ function ModalLiberarCartao({ l, aoFechar, aoLiberar }: { l: LinhaC; aoFechar: (
       {b.dados && pode && b.dados.master && bloqueios.length > 0 && (
         <div className="aviso aviso-info" style={{ margin: 0 }}><Icone nome="info" /><span><b>Liberação com pendências.</b> Os pontos acima não impedem: a vistoria é liberada assim mesmo e fica registrado quais pendências havia.</span></div>
       )}
+      {b.dados && pode && b.dados.bloqueios.some((x) => x.codigo === 'nao_concluida') && (
+        <div className="aviso aviso-erro" style={{ margin: 0 }}><Icone nome="alerta" /><span><b>A vistoria não foi concluída no app.</b> Você pode liberar assim mesmo: o laudo sai com o que já chegou ao servidor, e o que ainda estiver só no celular do vistoriador fica de fora. Fica registrado.</span></div>
+      )}
       {b.dados && !pode && <div className="aviso aviso-erro" style={{ margin: 0 }}><Icone nome="alerta" /><span>{b.dados.master ? 'Vistoria que ainda não foi concluída e enviada pelo app não pode ser liberada.' : 'Resolva os pontos acima para liberar.'}</span></div>}
       {erro && <div className="aviso aviso-erro" style={{ margin: 0 }}><Icone nome="alerta" /><span>{erro}</span></div>}
     </Modal>
