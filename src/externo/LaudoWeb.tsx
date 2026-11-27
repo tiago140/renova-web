@@ -951,7 +951,7 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
     }
     // "Salvar como" do Windows (Chrome/Edge): pergunta a pasta antes de gerar; nos outros navegadores baixa como sempre.
     const usarPronto = !forcar && pronto && variante === 'completo' && comAss && (comRep || !temReparos);
-    const destino = await escolherOnde(nomeDoLink(usarPronto ? pronto?.url : null) || `Laudo ${laudo?.codigo ?? ''}`, TIPO_PDF);
+    const destino = await escolherOnde(nomeDoLink(usarPronto ? pronto?.url : null) || (laudo ? nomeDoArquivoLaudo(laudo) : '') || `Laudo ${laudo?.codigo ?? ''}`, TIPO_PDF);
     if (destino === 'cancelou') return;
     const entregar = async (url: string) => {
       if (destino) { await gravarEm(destino, url); aviso('PDF salvo na pasta escolhida.'); } else baixar(url);
