@@ -10,7 +10,7 @@ import { Carregando, Erro, useAviso, useCarregar } from '../ui/comum';
 import { dataBr, mensagemErro } from '../util';
 
 type Tracos = number[][][];
-interface AssRenova { tem: boolean; versao?: number; criada_em?: string; tracos?: Tracos; por?: string; termo_versao: string }
+interface AssRenova { tem: boolean; versao?: number; criada_em?: string; tracos?: Tracos; por?: string; termo_versao: string; nome?: string; cargo?: string }
 interface LinhaVist { email: string; nome: string; tem: boolean; versao: number | null; criada_em: string | null; laudos_assinados: number }
 
 async function rpc<T>(nome: string, params: Record<string, unknown> = {}): Promise<T> {
@@ -87,6 +87,24 @@ export default function AjustesAssinaturas() {
   const [aceito, setAceito] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const pontos = tracos.reduce((n, t) => n + t.length, 0);
+  // Quem assina pela Renova em todos os laudos (Tiago, 26/11/2026): nome e cargo, embaixo de "Renova Vistorias".
+  const [sigNome, setSigNome] = useState('');
+  const [sigCargo, setSigCargo] = useState('');
+  const [salvandoSig, setSalvandoSig] = useState(false);
+  useEffect(() => { if (renova.dados) { setSigNome(renova.dados.nome ?? ''); setSigCargo(renova.dados.cargo ?? ''); } }, [renova.dados]);
+  const sigMudou = !!renova.dados && (sigNome.trim() !== (renova.dados.nome ?? '') || sigCargo.trim() !== (renova.dados.cargo ?? ''));
+  async function salvarSignatario() {
+    setSalvandoSig(true);
+    try {
+      await rpc('rv_assinatura_renova_signatario_salvar', { p_nome: sigNome.trim(), p_cargo: sigCargo.trim() });
+      aviso(sigNome.trim() ? 'Pronto: o nome entra na assinatura da Renova em todos os laudos.' : 'Nome removido: a assinatura volta a mostrar só a empresa.');
+      renova.recarregar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setSalvandoSig(false);
+    }
+  }
 
   async function salvar() {
     if (!renova.dados) return;
@@ -122,6 +140,17 @@ export default function AjustesAssinaturas() {
               </div>
             )}
             {!renova.dados.tem && !refazer && <div className="aviso aviso-info pequeno"><Icone nome="info" />Ainda não há assinatura da empresa: o laudo sai com “Assinado digitalmente” e a data, sem o desenho.</div>}
+            <div className="pilha" style={{ gap: 6, marginTop: 4 }}>
+              <div className="forte pequeno">Quem assina pela Renova (sai em todos os laudos)</div>
+              <div className="linha" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                <label className="campo" style={{ flex: '1 1 220px' }}><span className="suave pequeno">Nome</span>
+                  <input className="entrada" value={sigNome} maxLength={80} disabled={!conta.master || salvandoSig} onChange={(e) => setSigNome(e.target.value)} placeholder="Seu nome completo" /></label>
+                <label className="campo" style={{ flex: '1 1 180px' }}><span className="suave pequeno">Cargo</span>
+                  <input className="entrada" value={sigCargo} maxLength={60} disabled={!conta.master || salvandoSig} onChange={(e) => setSigCargo(e.target.value)} placeholder="Ex.: Diretor" /></label>
+                {conta.master && <button className="btn btn-primario" disabled={!sigMudou || salvandoSig} onClick={salvarSignatario}>{salvandoSig ? 'Salvando…' : 'Salvar nome'}</button>}
+              </div>
+              <div className="suave pequeno">No laudo: <b>{sigNome.trim() || "Renova Vistorias"}</b> · {sigNome.trim() ? `${sigCargo.trim() || "Responsável"} · Renova Vistorias` : "Empresa responsável pelo laudo"} · Assinado digitalmente em …</div>
+            </div>
             {conta.master ? (
               refazer ? (
                 <div className="pilha" style={{ gap: 8 }}>
