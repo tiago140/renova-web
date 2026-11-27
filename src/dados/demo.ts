@@ -929,6 +929,10 @@ export const dadosDemo: Dados = {
     execucoes.set(vid, ex);
     if (vid === V1) achados.push({ id: uuid(), vistoria_id: vid, item_id: null, tipo: 'faltou_descrever', origem: 'regra', gravidade: 'baixa', descricao: 'O banheiro tem só 3 itens; confira se faltou o piso e o teto.', evidencia: null, foto_indice: null, situacao: 'aberto', justificativa: null, em: agora() });
   },
+  async iaDescreverItem(_vid, _itemId) {
+    await new Promise((ok) => setTimeout(ok, 600));
+    return { texto: 'Alvenaria com pintura em bom estado na cor branco gelo; duas tomadas de plástico em bom estado e um interruptor de plástico em bom estado; uma tomada com o espelho quebrado.', avisos: ['Funcionamento das tomadas não se vê na foto: confirme com o vistoriador.'], cor_locador: 'branco gelo' };
+  },
   async iaRevisarItem(vid, itemId, _forcar) {
     await espera(250 + Math.random() * 300);
     const ex = execucoes.get(vid) ?? [];

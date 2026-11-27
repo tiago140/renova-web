@@ -835,6 +835,11 @@ export const real: Dados = {
   async iaRevisarGeral(vistoriaId) {
     await painelIa({ acao: 'revisar_geral', vistoria_id: vistoriaId });
   },
+  async iaDescreverItem(vistoriaId, itemId) {
+    const j = (await painelIa({ acao: 'descrever_item', vistoria_id: vistoriaId, item_id: itemId })) as { texto?: string; avisos?: string[]; cor_locador?: string | null } | null;
+    if (!j?.texto) throw new ErroDados('A IA não conseguiu descrever este item agora.');
+    return { texto: j.texto, avisos: j.avisos ?? [], cor_locador: j.cor_locador ?? null };
+  },
   async iaRevisarItem(vistoriaId, itemId, forcar) {
     await painelIa({ acao: 'revisar_item', vistoria_id: vistoriaId, item_id: itemId, ...(forcar ? { forcar: true } : {}) });
   },

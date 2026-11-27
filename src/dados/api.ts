@@ -204,6 +204,8 @@ export interface Dados {
   iaRevisarGeral(vistoriaId: string): Promise<void>;
   /** forcar: refaz mesmo já revisado (ex.: "Revisar de novo" para a IA corrigir os textos no modo intervenção). */
   iaRevisarItem(vistoriaId: string, itemId: string, forcar?: boolean): Promise<void>;
+  /** Escreve o texto do item do zero pelas fotos (painel-ia descrever_item); não grava: quem revisa confere e salva. */
+  iaDescreverItem(vistoriaId: string, itemId: string): Promise<{ texto: string; avisos: string[]; cor_locador: string | null }>;
   /** Aceitar sugestão de fato → 'aceita' (vira o texto vigente); Rejeitar → 'rejeitada'; Desfazer correção → 'desfeita'. */
   decidirCorrecao(id: string, situacao: 'aceita' | 'rejeitada' | 'desfeita'): Promise<void>;
   /** Aceita de uma vez as correções da IA ainda para conferir (aplicadas sem decisão) da vistoria; devolve quantas. */

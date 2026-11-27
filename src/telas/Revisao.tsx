@@ -30,6 +30,7 @@ import { BotaoZipFotos } from '../ui/ZipFotos';
 import { ExcluidosDoLaudo, excluirDoLaudo, usePodeExcluirLaudo } from '../ui/ExcluirLaudo';
 import { ModalApagarVistoria, useSouDono } from '../ui/ApagarVistoria';
 import { DocumentoTexto } from './DocumentoTexto';
+import { ControleVistoriador } from '../ui/ControleVistoriador';
 
 type Aba = 'revisao' | 'texto' | 'links' | 'contestacoes';
 type Urls = Record<string, string>;
@@ -287,6 +288,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
             ) : undefined} />
           <div className="pilha" style={{ gap: 14, minWidth: 0 }}>
             <ExcluidosDoLaudo vistoriaId={id} versao={rc} aoMudar={r.recarregar} />
+            {conta.gestor && <ControleVistoriador vistoriaId={id} />}
             {conta.gestor && <EquipeDaVistoria vistoriaId={id} aoJuntar={r.recarregar} />}
             {conta.gestor && <CartaoIa rc={rc} progresso={ia.progresso} pendentes={pendentes} aoRodar={() => ia.rodar(pendentes)} aoPausar={ia.pausar}
               aoRevisarDeNovo={() => ia.rodar(itensDoLaudo(rc.laudo).map((i) => i.id), true)} recarregar={r.recarregar} />}
@@ -1601,6 +1603,22 @@ function ModalCorrigir({ rc, a, i, aoFechar, aoSalvar }: { rc: RevisaoCompleta; 
   const aviso = useAviso();
   const [texto, setTexto] = useState(i.texto);
   const [salvando, setSalvando] = useState(false);
+  const [descrevendo, setDescrevendo] = useState(false);
+  const [avisosIa, setAvisosIa] = useState<string[]>([]);
+  // "Descrever com IA" (Tiago, 27/11/2026): a NOVA escreve o item do zero pelas fotos; o texto vem para a caixa e só
+  // vale depois de "Salvar correção".
+  async function descrever() {
+    setDescrevendo(true);
+    try {
+      const r = await dados.iaDescreverItem(rc.resumo.id, i.id);
+      setTexto(r.texto);
+      setAvisosIa([...(r.cor_locador ? [`Usou a cor do locador: ${r.cor_locador}.`] : []), ...r.avisos]);
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setDescrevendo(false);
+    }
+  }
   // Laudo assinado e revisão fechada: o texto assinado não muda por baixo (o banco também recusa).
   // A equipe Renova corrige mesmo assim (Tiago, 23/11/2026; o banco registra em rv_master_acoes).
   const assinado = rc.assinaturas.length > 0 && rc.revisao.situacao !== 'em_revisao';
@@ -1632,6 +1650,17 @@ function ModalCorrigir({ rc, a, i, aoFechar, aoSalvar }: { rc: RevisaoCompleta; 
         <span>Texto do item no laudo</span>
         <textarea rows={7} value={texto} onChange={(e) => setTexto(e.target.value)} autoFocus={!travado} readOnly={travado} />
       </label>
+      {!travado && conta.gestor && (
+        <div className="linha" style={{ gap: 8, flexWrap: 'wrap' }}>
+          <button type="button" className="btn btn-p" disabled={descrevendo || salvando} onClick={descrever}>
+            <Icone nome="ia" tam={16} />{descrevendo ? 'Descrevendo pelas fotos…' : 'Descrever com IA (pelas fotos)'}
+          </button>
+          <span className="suave pequeno">Troca o texto da caixa pelo que a IA vê nas fotos. Confira antes de salvar.</span>
+        </div>
+      )}
+      {avisosIa.length > 0 && (
+        <div className="aviso aviso-info pequeno" role="status"><Icone nome="ia" /><span>{avisosIa.join(' ')}</span></div>
+      )}
       {i.textoOriginal && <div className="pequeno"><span className="suave">Texto que veio do app:</span><div className="texto-antigo" style={{ textDecoration: 'none' }}>{i.textoOriginal}</div></div>}
       <div className="suave pequeno">O texto do app não é apagado: a correção fica por cima e aparece no laudo.</div>
     </Modal>
