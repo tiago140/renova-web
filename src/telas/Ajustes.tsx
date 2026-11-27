@@ -8,6 +8,7 @@ import { mensagemErro, semAcento } from '../util';
 import type { AtribuicaoCfg, EquipeRegioes, ModoAtribuicao } from '../dados/tipos';
 import AjustesApiNova from './AjustesApiNova';
 import AjustesAssinaturas from './AjustesAssinaturas';
+import AjustesSeguranca from './Seguranca';
 import AjustesCustoIa from './AjustesCustoIa';
 import AjustesLicoesNova from './AjustesLicoesNova';
 import AjustesAutonomiaNova from './AjustesAutonomiaNova';
@@ -95,6 +96,7 @@ export default function Ajustes() {
       )}
       <div style={{ height: 16 }} />
       {/* âncora do menu "Relatórios › Custo da IA" (/ajustes?secao=custo-ia) */}
+      <div id="seguranca" style={{ scrollMarginTop: 12 }}><AjustesSeguranca /></div>
       <div id="assinaturas" style={{ scrollMarginTop: 12 }}><AjustesAssinaturas /></div>
       <div id="custo-ia" style={{ scrollMarginTop: 12 }}><AjustesCustoIa /></div>
       <div style={{ height: 16 }} />

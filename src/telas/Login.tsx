@@ -5,7 +5,7 @@ import { PORTAL } from '../config';
 import { mensagemErro } from '../util';
 
 /** Mesma caixa de entrada do portal Gestão Renova (logo + "Painel de Gestão" + título). */
-function Marca({ sub }: { sub: string }) {
+export function Marca({ sub }: { sub: string }) {
   return (
     <div className="gate-marca">
       <div className="gb"><img src={PORTAL.logoClaro} alt="" /><b>Painel de Gestão</b></div>

@@ -952,3 +952,7 @@ tr.vt-cancelada > td:first-child { box-shadow: inset 4px 0 0 var(--cancelada); }
 .base-arq.zip { border: 2px dashed var(--brand); }
 @media (max-width: 700px) { .base-arqs { grid-template-columns: 1fr; } }
 .rot-campo { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+
+/* Ajustes › Segurança: situação do código do celular */
+.chip { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: #eef1f5; color: #3b4452; }
+.chip-ok { background: #e6f4ea; color: #1e7a34; }

@@ -9,6 +9,7 @@ import { Layout } from './ui/Layout';
 import { Carregando, Erro } from './ui/comum';
 import { Navegacao, irDoPortal, voltarPasso } from './ui/navegacao';
 import { Login, NovaSenha, SemAcesso } from './telas/Login';
+import { CodigoMfa, precisaCodigo } from './telas/Seguranca';
 
 const Agenda = lazy(() => import('./telas/Agenda'));
 const Operacao = lazy(() => import('./telas/operacao/Operacao'));
@@ -39,6 +40,7 @@ type Estado =
   | { fase: 'iniciando' }
   | { fase: 'erro'; erro: unknown }
   | { fase: 'fora' }
+  | { fase: 'codigo' }
   | { fase: 'dentro'; perfil: Perfil };
 
 const CHAVE_IMOB = 'rv_imob_escolhida';
@@ -82,6 +84,8 @@ export default function Interno() {
       const d = await iniciarDados();
       const s = await d.sessao();
       if (!s) return setEstado({ fase: 'fora' });
+      // senha certa e conta com código do celular: pede os 6 números antes de entrar (Tiago, 27/11/2026)
+      if (await precisaCodigo()) return setEstado({ fase: 'codigo' });
       setEstado({ fase: 'dentro', perfil: await d.perfil() });
     } catch (erro) {
       setEstado({ fase: 'erro', erro });
@@ -140,6 +144,7 @@ export default function Interno() {
   if (estado.fase === 'iniciando') return <Carregando texto="Abrindo o painel…" />;
   if (estado.fase === 'erro') return <div style={{ padding: 16 }}><Erro erro={estado.erro} tentar={avaliar} /></div>;
   if (estado.fase === 'fora') return <Login aoEntrar={avaliar} />;
+  if (estado.fase === 'codigo') return <CodigoMfa aoOk={avaliar} aoSair={sair} />;
   if (!conta || conta.perfil.tipo === 'nenhum') return <SemAcesso email={estado.perfil.email} aoSair={sair} />;
 
   const gestor = conta.gestor;
