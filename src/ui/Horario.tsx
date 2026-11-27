@@ -70,13 +70,6 @@ export function EscolhaHorario({ tipo, dia, regiao, valor, aoMudar, atual }: {
               );
             })}
           </div>
-          {master ? (
-            <label className="campo" style={{ maxWidth: 260 }}>
-              <span>Outro horário <span className="suave mini">(liberado para você · sem limite de lotação)</span></span>
-              <input type="time" step={300} min="06:00" max="21:59" value={horaLivre}
-                onChange={(e) => aoMudar({ acompanhada: true, hora: e.target.value || null, periodo: null })} />
-            </label>
-          ) : null}
           {limiteHorario === 0 ? (
             <div className="aviso aviso-erro pequeno"><Icone nome="alerta" /><span><b>Não há vistoriador cadastrado nesta região</b> para vistoria acompanhada. Fale com o administrador da Renova.</span></div>
           ) : HORARIOS.every((h) => ocupacao(h).lotado) && !valor.hora ? (
@@ -104,6 +97,13 @@ export function EscolhaHorario({ tipo, dia, regiao, valor, aoMudar, atual }: {
           <span className="ajuda">Sem acompanhante: o vistoriador passa dentro do período, com as chaves.</span>
         </div>
       )}
+      {master ? (
+        <label className="campo" style={{ maxWidth: 300 }}>
+          <span>Qualquer horário <span className="suave mini">(liberado para você · sem limite de lotação)</span></span>
+          <input type="time" step={60} value={horaLivre}
+            onChange={(e) => aoMudar({ acompanhada: true, hora: e.target.value || null, periodo: null })} />
+        </label>
+      ) : null}
     </div>
   );
 }
