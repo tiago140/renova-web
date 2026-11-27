@@ -263,6 +263,13 @@ const correcoes: Correcao[] = [{
   texto_original: 'Revestimento cerâmico branco até o teto; uma peça trincada atrás do fogão.', texto_corrigido: 'Revestimento cerâmico branco até o teto; duas peças trincadas atrás do fogão.',
   por: 'ia', em: agora(), origem: 'ia', situacao: 'sugerida', tipo: 'fato',
   alteracoes: [{ de: 'uma peça trincada', para: 'duas peças trincadas', motivo: 'fotos', tipo: 'fato' }],
+}, {
+  // cor definida pelo locador no agendamento (paredes: branco gelo) aplicada pela Nova
+  id: 'c4', vistoria_id: V1, item_id: `${V1}-amb0-it1`, ambiente: 'Sala', item: 'Paredes',
+  texto_original: 'Alvenaria com pintura nova na cor branca; duas tomadas e um interruptor de plástico em bom estado e uma tomada de plástico danificada (espelho quebrado).',
+  texto_corrigido: 'Alvenaria com pintura nova na cor branco gelo; duas tomadas e um interruptor de plástico em bom estado e uma tomada de plástico danificada (espelho quebrado).',
+  por: 'ia', em: agora(), origem: 'ia', situacao: 'aplicada', tipo: 'escrita',
+  alteracoes: [{ de: 'na cor branca', para: 'na cor branco gelo', motivo: 'cor do locador', tipo: 'fato' }],
 }];
 const achados: AchadoIa[] = [
   { id: 'a1', vistoria_id: V4, item_id: `${V4}-amb0-it1`, tipo: 'mudanca_nao_descrita', origem: 'ia', gravidade: 'alta', descricao: 'A foto 2 da saída mostra um furo na parede ao lado da porta que não está no texto da saída.', evidencia: 'Foto 2: furo de ~1 cm acima do interruptor.', foto_indice: 1, situacao: 'aberto', justificativa: null, em: agora() },
