@@ -1,4 +1,6 @@
 // Escolha de horário: acompanhada → horários fixos com ocupação (rv_vagas); não acompanhada → período (Manhã/Tarde).
+import { useContext } from 'react';
+import { ContaCtx } from '../conta';
 import { dados } from '../dados';
 import type { Periodo, Vaga } from '../dados/tipos';
 import { Icone } from './Icone';
@@ -34,6 +36,9 @@ export function EscolhaHorario({ tipo, dia, regiao, valor, aoMudar, atual }: {
     return { v, ocup, lim, lotado: lim != null && ocup >= lim };
   };
   const limiteHorario = (vagas.dados ?? []).find((v) => v.tipo === 'horario')?.limite ?? null;
+  // ADM master agenda em qualquer horário (ex.: 13:30, 14:00, 15:00), fora da grade e sem o limite de lotação.
+  const master = useContext(ContaCtx)?.master === true;
+  const horaLivre = valor.hora && !HORARIOS.includes(valor.hora) ? valor.hora : '';
 
   return (
     <div className="pilha">
@@ -54,7 +59,7 @@ export function EscolhaHorario({ tipo, dia, regiao, valor, aoMudar, atual }: {
               const { v, ocup, lim, lotado } = ocupacao(h);
               const sel = valor.hora === h;
               return (
-                <button key={h} type="button" className={`horario${lotado ? ' lotado' : ''}`} aria-pressed={sel} disabled={lotado && !sel} onClick={() => aoMudar({ acompanhada: true, hora: h, periodo: null })}>
+                <button key={h} type="button" className={`horario${lotado ? ' lotado' : ''}`} aria-pressed={sel} disabled={lotado && !sel && !master} onClick={() => aoMudar({ acompanhada: true, hora: h, periodo: null })}>
                   <b>{h}</b>
                   <span>{vagas.carregando && !v ? '…' : lotado ? 'Lotado' : lim != null ? `${ocup}/${lim}` : `${ocup}`}</span>
                   <i className="barra-ocup"><i style={{ width: `${lim ? Math.min(100, (ocup / lim) * 100) : 0}%` }} /></i>
@@ -62,6 +67,13 @@ export function EscolhaHorario({ tipo, dia, regiao, valor, aoMudar, atual }: {
               );
             })}
           </div>
+          {master ? (
+            <label className="campo" style={{ maxWidth: 260 }}>
+              <span>Outro horário <span className="suave mini">(só ADM master · sem limite de lotação)</span></span>
+              <input type="time" step={300} min="06:00" max="21:59" value={horaLivre}
+                onChange={(e) => aoMudar({ acompanhada: true, hora: e.target.value || null, periodo: null })} />
+            </label>
+          ) : null}
           {limiteHorario === 0 ? (
             <div className="aviso aviso-erro pequeno"><Icone nome="alerta" /><span><b>Não há vistoriador cadastrado nesta região</b> para vistoria acompanhada. Fale com o administrador da Renova.</span></div>
           ) : HORARIOS.every((h) => ocupacao(h).lotado) && !valor.hora ? (
@@ -79,7 +91,7 @@ export function EscolhaHorario({ tipo, dia, regiao, valor, aoMudar, atual }: {
               const { ocup, lim, lotado } = ocupacao(p);
               const sel = valor.periodo === p;
               return (
-                <button key={p} type="button" className="opcao" aria-pressed={sel} disabled={lotado && !sel} onClick={() => aoMudar({ acompanhada: false, hora: null, periodo: p })}>
+                <button key={p} type="button" className="opcao" aria-pressed={sel} disabled={lotado && !sel && !master} onClick={() => aoMudar({ acompanhada: false, hora: null, periodo: p })}>
                   <Icone nome="relogio" tam={16} />{ROTULO_PERIODO[p]}
                   {lim != null && <span className="suave mini">{lotado ? ' · lotado' : ` · ${ocup}/${lim}`}</span>}
                 </button>
@@ -98,6 +110,7 @@ export function horarioParaSalvar(tipo: string, v: ValorHorario): { erro?: strin
   const acompanhada = sempreAcompanhada(tipo) || v.acompanhada;
   if (acompanhada) {
     if (!v.hora) return { erro: 'Escolha um dos horários.', hora: '', acompanhada, periodo: null };
+    if (!/^\d{2}:\d{2}$/.test(v.hora)) return { erro: 'Horário inválido.', hora: '', acompanhada, periodo: null };
     return { hora: v.hora, acompanhada, periodo: null };
   }
   if (!v.periodo) return { erro: 'Escolha manhã ou tarde.', hora: '', acompanhada, periodo: null };
