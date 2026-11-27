@@ -128,3 +128,45 @@ export async function subirFotosDoZip(
   if (erros.length > fotos.length / 10) throw new Error(`${erros.length} fotos não subiram (ex.: ${erros[0]}). Tente de novo.`);
   return indice;
 }
+
+// ------------------------------------------------------------- casar pelo nome (igual ao laudo e ao app)
+
+const PARADAS = new Set(['E', 'DE', 'DA', 'DO', 'DAS', 'DOS', 'COM', 'A', 'O', 'AS', 'OS', 'EM', 'NA', 'NO']);
+
+/** Palavras do nome sem acento e sem as de ligação ("Piso / Rodapés" e "PISO_RODAPES" dão o mesmo). */
+export function fichasDoNome(s: string): Set<string> {
+  return new Set(s.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, ' ')
+    .split(' ').filter((w) => w && !PARADAS.has(w)));
+}
+
+/** O candidato de mesmo nome; senão o que contém (ou está contido no) nome; desempate pelo número. */
+export function casarPeloNome<T>(nome: string, cands: T[], nomeDe: (c: T) => string, numero?: string, numeroDe?: (c: T) => string): T | null {
+  const alvo = fichasDoNome(nome);
+  if (!alvo.size) return null;
+  const contem = (a: Set<string>, b: Set<string>) => [...b].every((x) => a.has(x));
+  const iguais = cands.filter((c) => { const f = fichasDoNome(nomeDe(c)); return f.size === alvo.size && contem(f, alvo); });
+  const parecidos = cands.filter((c) => { if (iguais.includes(c)) return false; const f = fichasDoNome(nomeDe(c)); return f.size > 0 && (contem(alvo, f) || contem(f, alvo)); });
+  for (const g of [iguais, parecidos]) {
+    if (g.length === 1) return g[0];
+    if (g.length > 1) return (numero !== undefined && numeroDe ? g.find((c) => numeroDe(c) === numero) : undefined) ?? g[0];
+  }
+  return null;
+}
+
+/** Fotos da entrada do ZIP para cada item da saída (pelo nome do ambiente e do item). {id do item: [caminho]} */
+export function fotosZipPorItem(indice: IndiceZip | null | undefined,
+  ambientes: { nome: string; itens: { id: string; nome: string; numero: string; subitem?: boolean }[] }[]): Map<string, FotoZip[]> {
+  const r = new Map<string, FotoZip[]>();
+  if (!indice?.ambientes?.length) return r;
+  ambientes.forEach((a, pos) => {
+    const za = casarPeloNome(a.nome.replace(/\s+–\s+.*$/, ''), indice.ambientes, (x) => x.nome, String(pos + 1), (x) => String(x.numero));
+    if (!za) return;
+    for (const it of a.itens) {
+      const prof = it.numero.split('.').length;
+      const mesmo = za.itens.filter((z) => z.numero.split('.').length === prof);
+      const zi = casarPeloNome(it.nome, mesmo.length ? mesmo : za.itens, (x) => x.nome);
+      if (zi?.fotos.length) r.set(it.id, zi.fotos);
+    }
+  });
+  return r;
+}

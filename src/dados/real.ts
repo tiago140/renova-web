@@ -1,6 +1,7 @@
 // Implementação real (Supabase). Nomes e formatos das RPCs: painel/BACKEND.md
 // (backend/supabase/sql/painel_rv.sql). Leituras de detalhe vão direto às tabelas
 // (RLS: gestor lê tudo); escritas sensíveis passam pelas RPCs rv_*.
+import { fotosZipPorItem, type IndiceZip } from './zipEntrada';
 import type { PostgrestError } from '@supabase/supabase-js';
 import type { Agendado, Dados, Escopo, NovoLink, Sessao } from './api';
 import { montarLaudo, type FotoServidor } from './snapshot';
@@ -10,6 +11,7 @@ import type {
   AcessoImob, AchadoIa, Agendamento, AgendamentoForm, AgendamentoImob, Apontamento, Assinatura, AtribuicaoCfg, AtribuicaoInfo, Bloqueio, BloqueiosLiberacao, CandidatoVistoriador,
   ContestacaoQuadro, ContestacaoResumo, Correcao, EventoLinha, ExecucaoIa, ResultadoAtribuicao, IaPendentes, Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, SituacaoRevisao, Vaga, VistoriaResumo,
   EquipeRegioes, LimiteRegiao, ResultadoTroca, SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada, Garantia, ChavesDoLaudo, SugestaoContestacao, MedidoresDoLaudo,
+  FotoLaudo,
 } from './tipos';
 import { dataBr, enderecoLinha, linkDaRescisao, rotuloSituacao, rotuloTipo, soDigitos } from '../util';
 
@@ -663,9 +665,33 @@ export const real: Dados = {
     const linksLidos = gestor
       ? (lista(links as R<LinkExterno[]>, 'ler os links'))
       : (lista(links as R<Omit<LinkExterno, 'token' | 'vistoria_id' | 'criado_por'>[]>, 'ler os links')).map((l) => ({ ...l, token: '', vistoria_id: id, criado_por: null }));
+    const laudo = montarLaudo(id, linha.snapshot, { fotosServidor: ok(fotos, 'ler as fotos') as FotoServidor[], correcoes, vistoriador: resumo.vistoriador_nome, entrada });
+    // Saída montada pelo PDF (sem entrada no sistema): fotos da ENTRADA vindas do ZIP da Guess, pelo nome do ambiente e
+    // do item (igual ao laudo e ao app), para comparar lado a lado na revisão (Tiago, 27/11/2026).
+    if (!entrada && linha.tipo === 'saida' && linha.agenda_id && gestor) {
+      try {
+        const ag = await sb().from('portal_agenda').select('entrada_fotos').eq('id', linha.agenda_id).maybeSingle();
+        const idx = (ag.data as { entrada_fotos?: IndiceZip | null } | null)?.entrada_fotos;
+        if (idx?.ambientes?.length) {
+          const mapa = fotosZipPorItem(idx, laudo.ambientes.map((a) => ({ nome: a.nome, itens: a.itens.map((i) => ({ id: i.id, nome: i.nome, numero: i.numero, subitem: i.subitem })) })));
+          const caminhos = [...mapa.values()].flat().map((f) => f.caminho);
+          const urls = new Map<string, string>();
+          for (let k = 0; k < caminhos.length; k += 500) {
+            const u = await sb().storage.from('rescisoes').createSignedUrls(caminhos.slice(k, k + 500), 3600);
+            for (const x of u.data ?? []) if (x.path && x.signedUrl) urls.set(x.path, x.signedUrl);
+          }
+          for (const a of laudo.ambientes) for (const i of a.itens) {
+            const fz = mapa.get(i.id);
+            if (!fz?.length) continue;
+            const fotosEnt: FotoLaudo[] = fz.map((f) => ({ id: f.caminho, caminho: f.caminho, midia: 'foto', confirmada: true, url: urls.get(f.caminho), mini: urls.get(f.caminho), legenda: 'Entrada (ZIP)' }));
+            i.entrada = { texto: i.entrada?.texto ?? '', fotos: fotosEnt, numero: i.entrada?.numero };
+          }
+        }
+      } catch { /* sem as fotos do ZIP: a revisão abre igual */ }
+    }
     return {
       resumo,
-      laudo: montarLaudo(id, linha.snapshot, { fotosServidor: ok(fotos, 'ler as fotos') as FotoServidor[], correcoes, vistoriador: resumo.vistoriador_nome, entrada }),
+      laudo,
       revisao,
       correcoes,
       refazer: lista(ref as R<Refazer[]>, 'ler os pedidos para refazer'),

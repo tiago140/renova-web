@@ -489,7 +489,7 @@ function MidiasMaster({ i, vistoriaId, urls, ocupado, acao, telhado }: { telhado
       {verRemovidas && removidas.length > 0 && (
         <div className="removidas">
           {removidas.map((f) => {
-            const u = f.midia === 'video' ? urls[miniaturaNoServidor(f.caminho)] : (urls[miniaturaNoServidor(f.caminho)] ?? urls[f.caminho]);
+            const u = f.midia === 'video' ? urls[miniaturaNoServidor(f.caminho)] : (urls[miniaturaNoServidor(f.caminho)] ?? urls[f.caminho] ?? f.mini ?? f.url);
             return (
               <div key={f.id} className="removida">
                 {u ? <img src={u} alt="" loading="lazy" /> : <div className="foto falta">{f.midia === 'video' ? 'vídeo' : 'sem prévia'}</div>}
