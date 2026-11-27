@@ -1401,6 +1401,7 @@ function TrocaIa({ x, aoAjustar }: { x: AlteracaoIa; aoAjustar?: (novo: string) 
           {x.motivo === 'defeito na foto' && <span className="selo selo-laranja">conferir na foto</span>}
           {/* a NOVA trocou o que o texto dizia porque a foto desmente (ex.: "sem pintura" e a porta é branca) */}
           {x.motivo === 'corrigido pela foto' && <span className="selo selo-laranja">trocado pela foto</span>}
+          {x.motivo === 'cor do locador' && <span className="selo selo-azul">cor do locador</span>}
           {aoAjustar && <button className="btn btn-fantasma btn-p" onClick={() => setEditando(true)} title="Corrigir só esta troca da IA">Ajustar</button>}
         </>
       )}

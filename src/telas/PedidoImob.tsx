@@ -19,6 +19,7 @@ import { EditorPartes, erroPartes, partesParaSalvar } from '../ui/Partes';
 import { Carregando, Erro, useAviso, useCarregar } from '../ui/comum';
 import { CodigoRV } from '../ui/Ciclo';
 import { HORARIOS, ROTULO_CHAVES, diaLongo, hojeIso, horaDe, mensagemErro, periodoDe, quandoTexto, rotuloTipo, somarDias } from '../util';
+import { CaixaCoresPintura, salvarCores, useCoresDoAgendamento } from '../ui/CoresPintura';
 
 const TIPOS: TipoAgenda[] = ['ENTRADA', 'SAIDA', 'REVISTORIA', 'CONSTATACAO'];
 
@@ -102,6 +103,8 @@ function Pedido({ existente }: { existente: Existente | null }) {
   const [replicar, setReplicar] = useState<string | null>(a && a.tipo.toUpperCase().startsWith('ENT') ? origemAtualImob : null);
   const [extras, setExtras] = useState<ExtraAgenda[]>(a?.extras ?? []);
   const [obs, setObs] = useState(a ? a.obs_usuario ?? '' : '');
+  const [cores, setCores] = useCoresDoAgendamento(a?.id);
+  const comCores = !/^(SAI|REV)/.test(tipo);
   // Código do contrato (o da imobiliária, ex.: CA0028): o do agendamento ou, sem ele, o do cadastro do imóvel.
   const cod0 = a?.codigo_cliente ?? im0?.codigo_imobiliaria ?? '';
   const [codCliente, setCodCliente] = useState(cod0);
@@ -171,6 +174,8 @@ function Pedido({ existente }: { existente: Existente | null }) {
         if (m1) aviso(m1, true);
         if (m2b && /Não foi possível|não foi anexado/.test(m2b)) aviso(m2b, true);
       }
+      const avisoCores = comCores ? await salvarCores(a.id, cores) : '';
+      if (avisoCores) aviso(avisoCores, true);
       aviso('Agendamento atualizado. A Renova foi avisada da mudança.');
       navegar(`/agenda?d=${manter ? a.dia : dia}`);
     } catch (e) {
@@ -207,6 +212,8 @@ function Pedido({ existente }: { existente: Existente | null }) {
         leitura = [await ligarOrigem(r.id, inicial),
           inicial?.modo === 'pdf' && inicial.arquivo ? await enviarPdfInicial(r.id, tipo, inicial.arquivo) : ''].filter(Boolean).join(' ');
       }
+      const avisoCores = comCores ? await salvarCores(r.id, cores) : '';
+      if (avisoCores) aviso(avisoCores, true);
       aviso('Pedido enviado.');
       setFeito({ ...r, dia, quando: quandoTexto({ inicio: h.periodo ? h.hora : `${dia}T${h.hora}` }), leitura });
     } catch (e) {
@@ -310,6 +317,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
           </label>
           {proprio ? <label className="campo"><span>Observações</span><textarea value={obs} onChange={(e) => setObs(e.target.value)} /></label>
             : a?.obs ? <div><div className="suave pequeno">Observações (da Renova)</div><div>{a.obs}</div></div> : null}
+          {comCores && <CaixaCoresPintura cores={cores} aoMudar={setCores} obs={proprio ? obs : a?.obs ?? ''} />}
         </section>
 
         <section className="card pilha">

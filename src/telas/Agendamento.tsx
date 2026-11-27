@@ -21,6 +21,7 @@ import { Carregando, Erro, useAviso, useCarregar } from '../ui/comum';
 import { FrustradaCartao } from '../ui/FrustradaCartao';
 import { VistoriaInicial, enviarPdfInicial, enviarZipInicial, erroInicial, origemParaSalvar, temVistoriaInicial, type ValorInicial } from '../ui/VistoriaInicial';
 import { HORARIOS, ROTULO_CHAVES, diaLongo, hojeIso, horaDe, mensagemErro, periodoDe, quandoTexto, rotuloTipo } from '../util';
+import { CaixaCoresPintura, salvarCores, useCoresDoAgendamento } from '../ui/CoresPintura';
 
 const TIPOS: TipoAgenda[] = ['ENTRADA', 'SAIDA', 'REVISTORIA', 'CONSTATACAO'];
 
@@ -102,6 +103,8 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
   const [garantia, setGarantia] = useState<Garantia | null>(a?.garantia ?? existente?.locacao?.garantia ?? null);
   const [extras, setExtras] = useState<ExtraAgenda[]>(a?.extras ?? []);
   const [obs, setObs] = useState(a?.obs ?? '');
+  const [cores, setCores] = useCoresDoAgendamento(a?.id);
+  const comCores = !/^(SAI|REV)/.test(tipo);
   // Código interno do cliente (ex.: CA0028): o do agendamento ou, sem ele, o do cadastro do imóvel.
   const codCliente0 = a?.codigo_cliente ?? im0?.codigo_imobiliaria ?? '';
   const [codCliente, setCodCliente] = useState(codCliente0);
@@ -184,6 +187,8 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
         // só manda as partes quando mudaram (agendamento novo: quando há alguma)
         ...(assinaturaPartes(partes) !== assinaturaPartes(partesIniciais) ? { partes: partesParaSalvar(partes) } : {}),
       });
+      const avisoCores = comCores ? await salvarCores(r.id, cores) : '';
+      if (avisoCores) aviso(avisoCores, true);
       aviso(a ? 'Agendamento salvo.' : 'Agendamento criado.');
       // PDF da vistoria inicial: sobe agora (já com o id do agendamento) e a Nova lê no servidor.
       const leitura = [
@@ -317,6 +322,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
           <EscolhaGarantia valor={garantia} aoMudar={setGarantia} obrigatoria={tipo === 'ENTRADA'} />
           <EscolhaExtras valor={extras} aoMudar={setExtras} />
           <label className="campo"><span>Observações para o vistoriador</span><textarea value={obs} onChange={(e) => setObs(e.target.value)} /></label>
+          {comCores && <CaixaCoresPintura cores={cores} aoMudar={setCores} obs={obs} />}
         </section>
 
         {edicao.dados?.subiu && (travado
