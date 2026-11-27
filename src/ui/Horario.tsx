@@ -1,5 +1,7 @@
 // Escolha de horário: acompanhada → horários fixos com ocupação (rv_vagas); não acompanhada → período (Manhã/Tarde).
-import { useContext } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { DEMO } from '../config';
+import { sb } from '../dados/supabase';
 import { ContaCtx } from '../conta';
 import { dados } from '../dados';
 import type { Periodo, Vaga } from '../dados/tipos';
@@ -36,8 +38,9 @@ export function EscolhaHorario({ tipo, dia, regiao, valor, aoMudar, atual }: {
     return { v, ocup, lim, lotado: lim != null && ocup >= lim };
   };
   const limiteHorario = (vagas.dados ?? []).find((v) => v.tipo === 'horario')?.limite ?? null;
-  // ADM master agenda em qualquer horário (ex.: 13:30, 14:00, 15:00), fora da grade e sem o limite de lotação.
-  const master = useContext(ContaCtx)?.master === true;
+  // Horário livre (ex.: 13:30, 14:00, 15:00), fora da grade e sem o limite de lotação: só quem está na lista
+  // rv_ajustes 'agenda_horario_livre' (Tiago, Luiz e Junno — 27/11/2026). O banco confere de novo ao salvar.
+  const master = usePodeHorarioLivre(useContext(ContaCtx)?.master === true);
   const horaLivre = valor.hora && !HORARIOS.includes(valor.hora) ? valor.hora : '';
 
   return (
@@ -69,7 +72,7 @@ export function EscolhaHorario({ tipo, dia, regiao, valor, aoMudar, atual }: {
           </div>
           {master ? (
             <label className="campo" style={{ maxWidth: 260 }}>
-              <span>Outro horário <span className="suave mini">(só ADM master · sem limite de lotação)</span></span>
+              <span>Outro horário <span className="suave mini">(liberado para você · sem limite de lotação)</span></span>
               <input type="time" step={300} min="06:00" max="21:59" value={horaLivre}
                 onChange={(e) => aoMudar({ acompanhada: true, hora: e.target.value || null, periodo: null })} />
             </label>
@@ -115,4 +118,18 @@ export function horarioParaSalvar(tipo: string, v: ValorHorario): { erro?: strin
   }
   if (!v.periodo) return { erro: 'Escolha manhã ou tarde.', hora: '', acompanhada, periodo: null };
   return { hora: HORA_PERIODO[v.periodo], acompanhada, periodo: v.periodo };
+}
+
+let podeLivre: Promise<boolean> | null = null;
+/** rv_pode_agenda_livre(): pode agendar fora da grade? (demonstração: o perfil master). */
+function usePodeHorarioLivre(masterDemo: boolean): boolean {
+  const [pode, setPode] = useState(false);
+  useEffect(() => {
+    if (DEMO) { setPode(masterDemo); return; }
+    let vivo = true;
+    podeLivre ??= Promise.resolve(sb().rpc('rv_pode_agenda_livre')).then(({ data }) => data === true, () => false);
+    podeLivre.then((v) => { if (vivo) setPode(v); });
+    return () => { vivo = false; };
+  }, [masterDemo]);
+  return pode;
 }
