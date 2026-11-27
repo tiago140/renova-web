@@ -508,7 +508,13 @@ nav.side .sel-imob option { color: #000; }
 }
 
 /* ---------- abas ---------- */
-.abas { display: flex; gap: 4px; border-bottom: 2px solid var(--borda); margin-bottom: 16px; overflow-x: auto; }
+.abas { display: flex; gap: 4px; border-bottom: 2px solid var(--borda); margin-bottom: 16px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.abas::-webkit-scrollbar { display: none; }
+/* revisão: etapas e abas fixas no topo enquanto o conteúdo rola; o índice dos ambientes fica logo abaixo delas */
+.app .revisao .indice { top: 172px; }
+.app:not(.embutido) .revisao .indice { top: calc(var(--barra-h) + 172px); }
+.rev-fixo { position: sticky; top: 0; z-index: 8; background: var(--fundo, #f5f6f8); padding-top: 4px; box-shadow: 0 6px 8px -8px rgba(11, 22, 80, 0.25); }
+.app:not(.embutido) .rev-fixo { top: var(--barra-h); }
 .abas button {
   border: 0; background: none; padding: 10px 14px; margin-bottom: -2px; border-bottom: 3px solid transparent; cursor: pointer;
   font-family: var(--titulo); font-weight: 600; font-size: 0.92rem; color: var(--suave); white-space: nowrap;
@@ -686,7 +692,8 @@ nav.side .sel-imob option { color: #000; }
 .codigo-rv.grande { font-size: 1.05rem; padding: 4px 10px; vertical-align: 2px; }
 .codigo-mini { font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace; font-size: 0.68rem; font-weight: 700; color: var(--marinho); background: var(--lavanda); border-radius: 6px; padding: 1px 5px; white-space: nowrap; }
 .codigo-ext { font-family: ui-monospace, Menlo, monospace; font-size: 0.78rem; font-weight: 700; color: #fff; background: rgba(255, 255, 255, 0.14); border-radius: 6px; padding: 2px 8px; }
-.ciclo { list-style: none; margin: 0; padding: 0; display: flex; gap: 0; overflow-x: auto; }
+.ciclo { list-style: none; margin: 0; padding: 0; display: flex; gap: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.ciclo::-webkit-scrollbar { display: none; }
 .ciclo li { flex: 1 1 0; min-width: 92px; display: flex; flex-direction: column; align-items: center; text-align: center; position: relative; font-size: 0.78rem; color: var(--suave); padding-top: 2px; }
 .ciclo li::before { content: ''; position: absolute; top: 12px; left: -50%; width: 100%; height: 3px; background: var(--borda); z-index: 0; }
 .ciclo li:first-child::before { display: none; }

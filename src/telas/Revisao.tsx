@@ -218,18 +218,22 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
         </div>
       )}
 
-      {!solo && <div className="card card-p" style={{ marginBottom: 14 }}>
+      {/* Etapas + abas fixas no topo; só o conteúdo de baixo rola (Tiago, 27/11/2026) */}
+      {!solo && <div className="rev-fixo">
+      <div className="card card-p" style={{ marginBottom: 14 }}>
         <Ciclo
           etapa={revisao.situacao === 'em_revisao' ? 'em_revisao' : 'liberada'}
           liberadaIa={revisao.revisor_email === 'IA'}
         />
-      </div>}
+      </div>
 
-      {!solo && <div className="abas" role="tablist">
+      <div className="abas" role="tablist" style={{ marginBottom: 0 }}>
         {abas.map(([k, t]) => (
           <button key={k} role="tab" aria-selected={aba === k} onClick={() => trocarAba(k)}>{t}</button>
         ))}
+      </div>
       </div>}
+      {!solo && <div style={{ height: 16 }} />}
 
       {aba === 'links' ? (
         <>
