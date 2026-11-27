@@ -425,8 +425,8 @@ function QuadroSaida({ i, a, laudo, abrir }: { i: ItemSaidaWeb; a: AmbienteWeb; 
   );
 }
 
-/** Nome do laudo em arquivo, igual ao do PDF baixado (snapshot_para_laudo.nome_do_arquivo, pedido do Tiago em
- *  30/10/2026): "<Imobiliária> - <endereço completo> - Laudo <código>". Vira o título da página, que o "Salvar como PDF"
+/** Nome do laudo em arquivo, igual ao do PDF baixado (snapshot_para_laudo.nome_do_arquivo, Tiago 26/11/2026):
+ *  "<Imobiliária>_<endereço completo>_<código>". Vira o título da página, que o "Salvar como PDF"
  *  da impressão sugere como nome. */
 export function nomeDoArquivoLaudo(l: LaudoWebDados): string {
   const semAcento = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
@@ -442,7 +442,7 @@ export function nomeDoArquivoLaudo(l: LaudoWebDados): string {
       .replace(/(?<=\s)(De|Da|Do|Das|Dos|E|Em|Na|No|Nas|Nos|A|O)(?=\s)/g, (x) => x.toLowerCase());
   }
   const limpa = (t: string) => t.replace(/[\\/:*?"<>|\r\n\t]+/g, ' ').replace(/\s+/g, ' ').replace(/^[\s.-]+|[\s.-]+$/g, '');
-  return [limpa(l.cabecalho?.imobiliaria || ''), limpa(end), limpa(`Laudo ${l.codigo || ''}`)].filter(Boolean).join(' - ');
+  return [limpa(l.cabecalho?.imobiliaria || ''), limpa(end), limpa(l.codigo || '')].filter(Boolean).join('_');
 }
 
 /** Todas as fotos e vídeos do laudo, por ambiente (galeria "Fotos e vídeos"). Os medidores entram no fim, como mais

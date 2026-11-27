@@ -1233,18 +1233,19 @@ def endereco_para_nome(endereco):
 
 
 def nome_do_arquivo(laudo, sufixo=""):
-    """Nome do PDF baixado (pedido do Tiago, 30/10/2026): "<Imobiliária> - <endereço completo> - Laudo <código>.pdf".
+    """Nome do PDF baixado, em toda vistoria (Tiago, 26/11/2026): "<Imobiliária>_<endereço completo>_<código>.pdf"
+    (antes, 30/10/2026: "<Imobiliária> - <endereço> - Laudo <código>.pdf").
     Sem caracteres proibidos em nome de arquivo; endereço cortado se passar de ~180 caracteres."""
     # o mesmo nome do cartão do laudo: o de exibição da imobiliária (personalização) ou o cadastrado
     imob = PL.nome_imobiliaria(html.unescape(_txt((laudo.get("personalizacao") or {}).get("nome_exibicao")) or _txt(laudo.get("solicitante"))))
     end = endereco_para_nome(laudo.get("imovel"))
-    fim = f"Laudo {html.unescape(_txt(laudo.get('codigo')))}{sufixo}".strip()
+    fim = f"{html.unescape(_txt(laudo.get('codigo')))}{sufixo}".strip()
     limpa = lambda t: re.sub(r"\s+", " ", re.sub(r'[\\/:*?"<>|\r\n\t]+', " ", t)).strip(" .-")  # noqa: E731
     imob, end, fim = limpa(imob), limpa(end), limpa(fim)
     sobra = 180 - len(imob) - len(fim) - 6
     if len(end) > sobra:
         end = end[:max(sobra, 20)].rsplit(" ", 1)[0].rstrip(" ,-")
-    return " - ".join(x for x in (imob, end, fim) if x) + ".pdf"
+    return "_".join(x for x in (imob, end, fim) if x) + ".pdf"
 
 
 def para_pdf(conv):
