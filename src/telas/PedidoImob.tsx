@@ -1,6 +1,8 @@
 // Imobiliária pede uma vistoria (a única coisa que ela cria no painel) e, enquanto a Renova não define o vistoriador,
 // edita o próprio agendamento (/agenda/:id — Tiago, 25/11/2026).
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { ReplicarEntrada } from '../ui/ReplicarEntrada';
+import { VistoriaInicial, enviarPdfInicial, erroInicial, ligarOrigem, temVistoriaInicial, type ValorInicial } from '../ui/VistoriaInicial';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import type { Agendado } from '../dados';
 import { EscolhaHorario, horarioParaSalvar, type ValorHorario } from '../ui/Horario';
@@ -84,7 +86,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
   /** Edição: só manda data e horário novos se a imobiliária mexeu neles (senão o banco mantém exatamente como está). */
   const [mexeuQuando, setMexeuQuando] = useState(false);
   const setHorario: typeof setHorarioEstado = (v) => { setMexeuQuando(true); setHorarioEstado(v); };
-  const [feito, setFeito] = useState<(Agendado & { dia: string; quando: string }) | null>(null);
+  const [feito, setFeito] = useState<(Agendado & { dia: string; quando: string; leitura?: string }) | null>(null);
   const [m2, setM2] = useState<number | null>(a?.m2 ?? im0?.m2 ?? null);
   const [mobilia, setMobilia] = useState<Mobilia | null>(a?.mobilia ?? im0?.mobilia ?? (a?.mobiliado ? 'mobiliado' : null));
   const [planejados, setPlanejados] = useState<boolean | null>(a?.planejados ?? im0?.planejados ?? null);
@@ -93,6 +95,11 @@ function Pedido({ existente }: { existente: Existente | null }) {
   const [chavesContato, setChavesContato] = useState(a?.chaves_contato ?? '');
   const [partes, setPartes] = useState<Parte[]>(a?.partes ?? []);
   const [garantia, setGarantia] = useState<Garantia | null>(a?.garantia ?? null);
+  // Vistoria base (Tiago, 26/11/2026): saída exige o PDF da entrada (ou a nossa entrada); revistoria exige a nossa saída.
+  const [inicial, setInicialBruto] = useState<ValorInicial | null>(null);
+  const setInicial = useCallback((v: ValorInicial) => setInicialBruto(v), []);
+  const origemAtualImob = a?.origem_id && /^[0-9a-f-]{36}$/i.test(a.origem_id) ? a.origem_id : null;
+  const [replicar, setReplicar] = useState<string | null>(a && a.tipo.toUpperCase().startsWith('ENT') ? origemAtualImob : null);
   const [extras, setExtras] = useState<ExtraAgenda[]>(a?.extras ?? []);
   const [obs, setObs] = useState(a ? a.obs_usuario ?? '' : '');
   // Código do contrato (o da imobiliária, ex.: CA0028): o do agendamento ou, sem ele, o do cadastro do imóvel.
@@ -144,6 +151,8 @@ function Pedido({ existente }: { existente: Existente | null }) {
     if (tipo === 'ENTRADA' && !garantia) return setErro('Na vistoria de entrada a garantia locatícia é obrigatória. Escolha uma opção (ou "Sem garantia").');
     const ep = erroPartes(partes, garantia);
     if (ep) return setErro(ep);
+    const ei = erroInicial(tipo, inicial, a?.entrada_pdf_path ?? null, origemAtualImob, false);
+    if (ei) return setErro(ei);
     setEnviando(true);
     try {
       await dados.imobEditarAgendamento({
@@ -152,6 +161,16 @@ function Pedido({ existente }: { existente: Existente | null }) {
         m2, mobilia, planejados, chaves_local: chaves, chaves_contato: chavesContato, garantia, obs, partes: partesParaSalvar(partes),
         codigo_cliente: codCliente, codigo_mudou: codCliente.trim().toUpperCase() !== cod0.trim().toUpperCase(), extras,
       });
+      if (tipo === 'ENTRADA' && replicar && replicar !== origemAtualImob) {
+        const m0 = await ligarOrigem(a.id, { modo: 'sistema', id: replicar });
+        if (m0) aviso(m0, true);
+      }
+      if (temVistoriaInicial(tipo)) {
+        const m1 = inicial?.modo === 'sistema' && inicial.id !== origemAtualImob ? await ligarOrigem(a.id, inicial) : '';
+        const m2b = inicial?.modo === 'pdf' && inicial.arquivo ? await enviarPdfInicial(a.id, tipo, inicial.arquivo) : '';
+        if (m1) aviso(m1, true);
+        if (m2b && /Não foi possível|não foi anexado/.test(m2b)) aviso(m2b, true);
+      }
       aviso('Agendamento atualizado. A Renova foi avisada da mudança.');
       navegar(`/agenda?d=${manter ? a.dia : dia}`);
     } catch (e) {
@@ -173,6 +192,8 @@ function Pedido({ existente }: { existente: Existente | null }) {
     if (tipo === 'ENTRADA' && !garantia) return setErro('Na vistoria de entrada a garantia locatícia é obrigatória. Escolha uma opção (ou "Sem garantia").');
     const ep = erroPartes(partes, garantia);
     if (ep) return setErro(ep);
+    const ei = erroInicial(tipo, inicial, null, null, false);
+    if (ei) return setErro(ei);
     setEnviando(true);
     try {
       const r = await dados.imobAgendar({
@@ -180,8 +201,14 @@ function Pedido({ existente }: { existente: Existente | null }) {
         m2, mobilia, planejados, chaves_local: chaves, chaves_contato: chavesContato, garantia, obs, partes: partesParaSalvar(partes),
         codigo_cliente: codCliente, extras,
       });
+      let leitura = '';
+      if (tipo === 'ENTRADA' && replicar) leitura = await ligarOrigem(r.id, { modo: 'sistema', id: replicar });
+      if (temVistoriaInicial(tipo)) {
+        leitura = [await ligarOrigem(r.id, inicial),
+          inicial?.modo === 'pdf' && inicial.arquivo ? await enviarPdfInicial(r.id, tipo, inicial.arquivo) : ''].filter(Boolean).join(' ');
+      }
       aviso('Pedido enviado.');
-      setFeito({ ...r, dia, quando: quandoTexto({ inicio: h.periodo ? h.hora : `${dia}T${h.hora}` }) });
+      setFeito({ ...r, dia, quando: quandoTexto({ inicio: h.periodo ? h.hora : `${dia}T${h.hora}` }), leitura });
     } catch (e) {
       setErro(mensagemErro(e));
     } finally {
@@ -189,7 +216,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
     }
   }
 
-  if (feito) return <Confirmacao f={feito} endereco={imovel?.logradouro} texto="A Renova vai definir o vistoriador." />;
+  if (feito) return <Confirmacao f={feito} endereco={imovel?.logradouro} texto={`A Renova vai definir o vistoriador.${feito.leitura ? ` ${feito.leitura}` : ''}`} />;
 
   return (
     <>
@@ -258,6 +285,14 @@ function Pedido({ existente }: { existente: Existente | null }) {
           <EscolhaMobilia mobilia={mobilia} planejados={planejados} aoMudar={(m, p) => { setMobilia(m); setPlanejados(p); }} />
           <EscolhaExtras valor={extras} aoMudar={setExtras} />
         </section>
+
+        {tipo === 'ENTRADA' && (
+          <ReplicarEntrada imovelId={imovel?.id || null} codigoContrato={codCliente} valor={replicar} aoMudar={(id) => setReplicar(id)} gestor={false} />
+        )}
+        {temVistoriaInicial(tipo) && (
+          <VistoriaInicial key={`${tipo}-${imovel?.id ?? ''}`} tipo={tipo} imovelId={imovel?.id || null} codigoContrato={codCliente} origemAtual={origemAtualImob}
+            pdfAtual={a?.entrada_pdf_path ?? null} valor={inicial} aoMudar={setInicial} gestor={false} />
+        )}
 
         <section className="card pilha">
           <h2>3. Chaves e contrato</h2>

@@ -27,6 +27,7 @@ import { papelForaDaGarantia, pessoaRepetida, rotuloPapel } from '../ui/Partes';
 import { BotaoMedidores } from '../ui/Medidores';
 import { BotaoChaves } from '../ui/Chaves';
 import { BotaoZipFotos } from '../ui/ZipFotos';
+import { ExcluidosDoLaudo, excluirDoLaudo, usePodeExcluirLaudo } from '../ui/ExcluirLaudo';
 import { ModalApagarVistoria, useSouDono } from '../ui/ApagarVistoria';
 import { DocumentoTexto } from './DocumentoTexto';
 
@@ -285,6 +286,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
               </span>
             ) : undefined} />
           <div className="pilha" style={{ gap: 14, minWidth: 0 }}>
+            <ExcluidosDoLaudo vistoriaId={id} versao={rc} aoMudar={r.recarregar} />
             {conta.gestor && <EquipeDaVistoria vistoriaId={id} aoJuntar={r.recarregar} />}
             {conta.gestor && <CartaoIa rc={rc} progresso={ia.progresso} pendentes={pendentes} aoRodar={() => ia.rodar(pendentes)} aoPausar={ia.pausar}
               aoRevisarDeNovo={() => ia.rodar(itensDoLaudo(rc.laudo).map((i) => i.id), true)} recarregar={r.recarregar} />}
@@ -940,6 +942,17 @@ function Ambiente({ a, rc, urls, saida, recarregar, abrir }: { a: AmbienteLaudo;
   const [refazer, setRefazer] = useState(false);
   const [editar, setEditar] = useState(false);
   const aviso = useAviso();
+  const podeExcluir = usePodeExcluirLaudo();
+  async function excluirDoApp() {
+    if (!confirm(`Excluir o ambiente "${a.nome}" inteiro do laudo, com os ${a.itens.length} itens e as fotos dele?\n\nSai do laudo, do PDF e dos links. Fica guardado e dá para restaurar em "Excluídos do laudo".`)) return;
+    try {
+      const r = await excluirDoLaudo(rc.resumo.id, 'ambiente', a.id);
+      aviso(`Ambiente excluído do laudo (${r.itens} itens, ${r.fotos} fotos).`);
+      recarregar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    }
+  }
   async function excluir() {
     if (!confirm(`Excluir o ambiente "${a.nome}", incluído pelo painel? Ele sai do laudo com os itens e as fotos incluídas nele.`)) return;
     try {
@@ -969,10 +982,12 @@ function Ambiente({ a, rc, urls, saida, recarregar, abrir }: { a: AmbienteLaudo;
         )}
         {conta.gestor && !a.painel && <button className="btn btn-p so-desk" onClick={() => setEditar(true)} title="Incluir itens neste ambiente pelo painel (ou mudar os que foram incluídos)">+ Item</button>}
         {conta.gestor && !a.painel && <button className="btn btn-p so-desk" onClick={() => setRefazer(true)}><Icone nome="refazer" tam={16} />Refazer ambiente</button>}
+        {podeExcluir && !a.painel && <button className="btn btn-p btn-perigo" onClick={() => void excluirDoApp()} title="Excluir este ambiente inteiro do laudo (dá para restaurar)"><Icone nome="lixo" tam={15} /></button>}
         {/* celular: o índice lateral e o botão acima somem — ficam neste menu */}
         <MenuMais className="so-cel" rotulo={`Ações do ambiente ${a.nome}`} itens={[
           ...(conta.gestor && !a.painel ? [{ rotulo: 'Incluir item', ic: 'lapis' as const, ao: () => setEditar(true) }] : []),
           ...(conta.gestor ? [{ rotulo: 'Refazer ambiente', ic: 'refazer' as const, ao: () => setRefazer(true) }] : []),
+          ...(podeExcluir && !a.painel ? [{ rotulo: 'Excluir ambiente do laudo', ic: 'lixo' as const, ao: () => void excluirDoApp() }] : []),
           ...(rc.laudo.ambientes.length > 1 ? [{ rotulo: 'Ir para o ambiente', titulo: true }] : []),
           ...rc.laudo.ambientes.filter((x) => x.id !== a.id).map((x) => ({
             rotulo: `${x.numero}. ${x.nome}`, ao: () => document.getElementById(`amb-${x.id}`)?.scrollIntoView({ behavior: 'smooth' }),
@@ -1186,8 +1201,15 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
   const [verDif, setVerDif] = useState(false);
   const [verAvisos, setVerAvisos] = useState(false);
   const [ocupado, setOcupado] = useState(false);
-  // Fotos: no item que veio do app, só o ADM master mexe; no item incluído pelo painel, toda a equipe Renova.
-  const podeMidia = conta.master || (conta.gestor && !!i.painel);
+  // Fotos: no item que veio do app, incluir é do ADM master e tirar do laudo só tiago@ e contato@ (Tiago 26/11/2026);
+  // no item incluído pelo painel, toda a equipe Renova.
+  const podeExcluir = usePodeExcluirLaudo();
+  const podeMidia = conta.master || podeExcluir || (conta.gestor && !!i.painel);
+  const podeTirar = podeExcluir || (conta.gestor && !!i.painel);
+  async function excluirItem() {
+    if (!confirm(`Excluir o item "${i.nome}" do laudo${i.fotos.length ? `, com ${i.fotos.length} fotos` : ''}?\n\nSai do laudo, do PDF e dos links. Fica guardado e dá para restaurar em "Excluídos do laudo".`)) return;
+    await acao(async () => { await excluirDoLaudo(rc.resumo.id, 'item', i.id); }, 'Item excluído do laudo.');
+  }
   const achados = conta.gestor ? rc.achados.filter((x) => x.item_id === i.id) : [];
   const destaque = new Set(achados.filter((x) => x.situacao === 'aberto' && x.foto_indice != null).map((x) => x.foto_indice!));
   const refs = rc.refazer.filter((x) => x.item_id === i.id && x.situacao === 'pendente');
@@ -1241,6 +1263,7 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
           : <span className="selo"><Icone nome="ia" tam={12} />Corrigido pela IA</span>)}
         {conta.gestor && i.correcaoManual && <span className="selo">Corrigido pelo revisor</span>}
         {conta.gestor && !execOk && rc.revisao.situacao === 'em_revisao' && <span className="selo">IA ainda não revisou</span>}
+        {podeExcluir && !i.painel && <button className="btn btn-p btn-fantasma" style={{ marginLeft: 'auto' }} disabled={ocupado} onClick={() => void excluirItem()} title="Excluir este item do laudo (dá para restaurar)" aria-label={`Excluir o item ${i.nome}`}><Icone nome="lixo" tam={15} /></button>}
       </div>
 
       {i.entrada ? (
@@ -1253,14 +1276,14 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
           <div className="lado-saida">
             <div className="rotulo-lado">{rotuloTipo(rc.resumo.tipo)}</div>
             {texto}
-            <Fotos fotos={i.fotos} urls={urls} destaque={destaque} rotulo={rotulo} abrir={abrir} remover={podeMidia ? removerMidia : undefined} />
+            <Fotos fotos={i.fotos} urls={urls} destaque={destaque} rotulo={rotulo} abrir={abrir} remover={podeTirar ? removerMidia : undefined} />
             {podeMidia && <MidiasMaster i={i} vistoriaId={rc.resumo.id} urls={urls} ocupado={ocupado} acao={acao} telhado={a.tipo === 'telhado'} />}
           </div>
         </div>
       ) : (
         <>
           {texto}
-          <Fotos fotos={i.fotos} urls={urls} destaque={destaque} rotulo={rotulo} abrir={abrir} remover={podeMidia ? removerMidia : undefined} />
+          <Fotos fotos={i.fotos} urls={urls} destaque={destaque} rotulo={rotulo} abrir={abrir} remover={podeTirar ? removerMidia : undefined} />
           {podeMidia && <MidiasMaster i={i} vistoriaId={rc.resumo.id} urls={urls} ocupado={ocupado} acao={acao} telhado={a.tipo === 'telhado'} />}
         </>
       )}

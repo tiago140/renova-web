@@ -1,10 +1,10 @@
-// "Incluir vistoria inicial" no agendamento (Tiago 08/11/2026): saída ← entrada (ou constatação); revistoria ← saída.
-//   - Vistoria do sistema: rv_origem_sugerida acha pelo imóvel do cadastro, pelo código do cliente ou pela rua e número;
-//     vai em portal_agenda.origem_id e o app monta sozinho, com as fotos.
-//   - PDF (outra empresa, ex.: Guess): sobe para rescisoes/agenda/<agenda_id>/ depois de salvar; a função
-//     entrada-agenda lê com a IA e o app recebe pronto ("Montar pelo PDF" ou "Abrir o PDF").
-//   - Nenhuma: o app procura pelo endereço, como antes, e o vistoriador escolhe.
-import { useEffect } from 'react';
+// Vistoria base do agendamento (Tiago 08/11 e 26/11/2026). Travada: saída e revistoria não saem sem base.
+//   Saída ← entrada: a nossa entrada (mesmo imóvel, ou código do contrato + endereço completo com complemento) entra
+//     sozinha; senão o laudo de entrada em PDF é obrigatório. A Renova também anexa o ZIP com as fotos (pode ser depois).
+//   Revistoria ← a NOSSA saída, pelo mesmo critério. A imobiliária não agenda sem ela; a Renova liga à mão pelo código
+//     REVIST ou, em último caso, anexa o PDF.
+//   Só rua e número (sem complemento) aparece como "possível, confira", e só para a Renova.
+import { useEffect, useState } from 'react';
 import { sb } from '../dados/supabase';
 import type { TipoAgenda } from '../dados/tipos';
 import { Icone } from './Icone';
@@ -18,109 +18,176 @@ export interface OrigemSugerida {
   data: string | null;
   vistoriador: string | null;
   codigo_rv: string | null;
-  por: 'imovel' | 'codigo' | 'endereco';
+  codigo_cliente?: string | null;
+  liberada?: boolean;
+  confianca: 'certa' | 'confira';
+  por: 'imovel' | 'codigo_endereco' | 'endereco' | 'codigo_rv';
 }
 
 export type ValorInicial =
-  | { modo: 'sistema'; id: string }
-  | { modo: 'pdf'; arquivo: File | null } // null = mantém o PDF que já está no agendamento
-  | { modo: 'nenhuma' };
+  | { modo: 'sistema'; id: string; info?: OrigemSugerida }
+  | { modo: 'pdf'; arquivo: File | null; zip?: File | null }; // arquivo null = mantém o PDF que já está no agendamento
 
-/** Só saída e revistoria têm vistoria inicial. */
+/** Só saída e revistoria têm vistoria base. */
 export const temVistoriaInicial = (t: TipoAgenda) => t === 'SAIDA' || t === 'REVISTORIA';
 
 const ROTULO_TIPO: Record<string, string> = { entrada: 'Entrada', constatacao: 'Constatação', saida: 'Saída' };
 const ROTULO_POR: Record<OrigemSugerida['por'], string> = {
   imovel: 'mesmo imóvel do cadastro',
-  codigo: 'mesmo código do cliente',
-  endereco: 'mesma rua e número',
+  codigo_endereco: 'código do contrato + endereço completo',
+  endereco: 'só rua e número: confira o complemento',
+  codigo_rv: 'código REVIST',
 };
 
 const dataBr = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '');
-const nomeDoPdf = (path: string) => path.split('/').pop()?.replace(/^\d+-/, '') ?? 'vistoria.pdf';
+const nomeDoArq = (path: string) => path.split('/').pop()?.replace(/^\d+-/, '') ?? 'arquivo';
 
-export function VistoriaInicial({ tipo, imovelId, origemAtual, pdfAtual, valor, aoMudar }: {
+/** Mensagem do que falta para poder salvar (null = pode). */
+export function erroInicial(tipo: TipoAgenda, v: ValorInicial | null, pdfAtual: string | null, origemAtual: string | null, gestor: boolean): string | null {
+  if (!temVistoriaInicial(tipo)) return null;
+  const rev = tipo === 'REVISTORIA';
+  if (v?.modo === 'sistema') return null;
+  if (!v && origemAtual) return null;
+  if (rev && !gestor) return 'Não encontramos a nossa vistoria de saída deste imóvel (mesmo código do contrato e endereço completo). Fale com a Renova para agendar a revistoria.';
+  if (v?.modo === 'pdf' && (v.arquivo || pdfAtual)) return null;
+  if (!v && pdfAtual) return null;
+  return rev ? 'Escolha a vistoria de saída que serve de base (ou anexe o PDF).' : 'Anexe o laudo da vistoria de entrada (PDF). Sem ele a saída não pode ser agendada.';
+}
+
+export function VistoriaInicial({ tipo, imovelId, codigoContrato, origemAtual, pdfAtual, zipAtual, valor, aoMudar, gestor }: {
   tipo: TipoAgenda;
   imovelId: string | null;
+  codigoContrato?: string | null;
   origemAtual: string | null;
   pdfAtual: string | null;
+  zipAtual?: string | null;
   valor: ValorInicial | null;
   aoMudar: (v: ValorInicial) => void;
+  gestor: boolean;
 }) {
   const rev = tipo === 'REVISTORIA';
   const nome = rev ? 'saída' : 'entrada';
-  const sug = useCarregar(async () => {
-    if (!imovelId) return null;
-    const r = await sb().rpc('rv_origem_sugerida', { p_imovel_id: imovelId, p_tipo: tipo });
-    return r.error ? null : ((r.data as OrigemSugerida | null) ?? null);
-  }, [imovelId, tipo]);
-  const achada = sug.dados ?? null;
-  const indicada = origemAtual && (!achada || achada.id !== origemAtual) ? origemAtual : null;
+  const cands = useCarregar(async () => {
+    if (!imovelId) return [] as OrigemSugerida[];
+    const r = await sb().rpc('rv_origens_candidatas', { p_imovel_id: imovelId, p_tipo: tipo, p_codigo: codigoContrato || null });
+    return r.error ? [] : ((r.data as OrigemSugerida[] | null) ?? []);
+  }, [imovelId, tipo, codigoContrato]);
+  const lista = cands.dados ?? [];
+  const certas = lista.filter((c) => c.confianca === 'certa');
+  const confira = lista.filter((c) => c.confianca === 'confira');
+  const [codigo, setCodigo] = useState('');
+  const [buscando, setBuscando] = useState(false);
+  const [erroCod, setErroCod] = useState('');
 
-  // Escolha inicial: a que já está no agendamento; senão a do sistema; senão nenhuma.
+  // Escolha inicial: a que já está no agendamento; senão a nossa (certa); senão PDF (saída) — revistoria fica sem base.
   useEffect(() => {
-    if (valor || sug.carregando) return;
-    if (origemAtual) aoMudar({ modo: 'sistema', id: origemAtual });
+    if (valor || cands.carregando) return;
+    if (origemAtual) aoMudar({ modo: 'sistema', id: origemAtual, info: lista.find((c) => c.id === origemAtual) });
     else if (pdfAtual) aoMudar({ modo: 'pdf', arquivo: null });
-    else if (achada) aoMudar({ modo: 'sistema', id: achada.id });
-    else aoMudar({ modo: 'nenhuma' });
-  }, [valor, sug.carregando, origemAtual, pdfAtual, achada, aoMudar]);
+    else if (certas[0]) aoMudar({ modo: 'sistema', id: certas[0].id, info: certas[0] });
+    else if (!rev) aoMudar({ modo: 'pdf', arquivo: null });
+  }, [valor, cands.carregando, origemAtual, pdfAtual, certas, lista, rev, aoMudar]);
 
   const modo = valor?.modo ?? null;
-  const idSistema = achada?.id ?? indicada;
   const arquivo = valor?.modo === 'pdf' ? valor.arquivo : null;
+  const zip = valor?.modo === 'pdf' ? valor.zip ?? null : null;
+  const escolhida = valor?.modo === 'sistema' ? valor.id : null;
+  const podePdf = !rev || gestor;
+
+  async function buscarCodigo() {
+    const c = codigo.trim();
+    if (!c) return;
+    setBuscando(true); setErroCod('');
+    try {
+      const r = await sb().rpc('rv_origem_por_codigo', { p_codigo: c, p_tipo: tipo });
+      if (r.error) throw new Error(r.error.message);
+      const o = r.data as OrigemSugerida | null;
+      if (!o) setErroCod(`Não achei ${rev ? 'saída' : 'entrada'} com o código ${c}.`);
+      else aoMudar({ modo: 'sistema', id: o.id, info: o });
+    } catch (e) {
+      setErroCod(mensagemErro(e));
+    } finally {
+      setBuscando(false);
+    }
+  }
+
+  const Cartao = ({ c }: { c: OrigemSugerida }) => (
+    <label className={`base-opcao${escolhida === c.id ? ' on' : ''}${c.confianca === 'confira' ? ' confira' : ''}`}>
+      <input type="radio" name={`base-${tipo}`} checked={escolhida === c.id} onChange={() => aoMudar({ modo: 'sistema', id: c.id, info: c })} />
+      <span style={{ minWidth: 0 }}>
+        <b>{ROTULO_TIPO[c.tipo] ?? c.tipo}{c.data ? ` de ${dataBr(c.data)}` : ''}</b>{c.codigo_rv ? ` · ${c.codigo_rv}` : ''}{c.liberada ? ' · laudo liberado' : ''}
+        <br /><span className="pequeno suave">{c.endereco}{c.codigo_cliente ? ` · contrato ${c.codigo_cliente}` : ''} · {ROTULO_POR[c.por] ?? 'endereço'}</span>
+      </span>
+    </label>
+  );
 
   return (
     <section className="card pilha">
       <div>
-        <h2>Vistoria inicial <span className="suave" style={{ fontWeight: 500 }}>({rev ? 'a saída' : 'a entrada'})</span></h2>
+        <h2>Vistoria {rev ? 'de saída' : 'de entrada'} <span className="suave" style={{ fontWeight: 500 }}>(base · obrigatória)</span></h2>
         <p className="suave pequeno" style={{ margin: '4px 0 0' }}>
           {rev
-            ? 'A revistoria nasce só com os itens apontados na saída, para aprovar ou reprovar cada reparo. No app o vistoriador ainda pode incluir outros itens.'
-            : 'A saída nasce com todos os ambientes e itens da entrada, com o texto e as fotos para comparar.'}
+            ? 'A revistoria nasce da nossa vistoria de saída, com as fotos e os itens apontados, para conferir cada reparo.'
+            : 'O app do vistoriador abre a saída já montada com os ambientes, itens, textos e fotos da entrada.'}
         </p>
       </div>
-      <div className="opcoes">
-        <button type="button" className="opcao" aria-pressed={modo === 'sistema'} disabled={!idSistema} onClick={() => idSistema && aoMudar({ modo: 'sistema', id: idSistema })}>
-          <Icone nome="vistoria" tam={16} />Do sistema
-        </button>
-        <button type="button" className="opcao" aria-pressed={modo === 'pdf'} onClick={() => aoMudar({ modo: 'pdf', arquivo })}>
-          <Icone nome="baixo" tam={16} />Anexar PDF
-        </button>
-        <button type="button" className="opcao" aria-pressed={modo === 'nenhuma'} onClick={() => aoMudar({ modo: 'nenhuma' })}>
-          Nenhuma
-        </button>
-      </div>
 
-      {sug.carregando && <p className="suave pequeno" style={{ margin: 0 }}>Procurando a {nome} deste imóvel no sistema…</p>}
-      {modo === 'sistema' && achada && (
-        <div className="aviso aviso-ok" role="status">
-          <Icone nome="ok" />
-          <span>
-            <b>{ROTULO_TIPO[achada.tipo] ?? achada.tipo}{achada.data ? ` de ${dataBr(achada.data)}` : ''}</b>
-            {achada.codigo_rv ? ` · ${achada.codigo_rv}` : ''}{achada.vistoriador ? ` · ${achada.vistoriador}` : ''}
-            <br /><span className="pequeno">{achada.endereco} · achada pelo {ROTULO_POR[achada.por] ?? 'endereço'}. O app monta sozinho, com as fotos.</span>
-          </span>
+      {cands.carregando && <p className="suave pequeno" style={{ margin: 0 }}>Procurando a {nome} deste imóvel no sistema (código do contrato + endereço completo)…</p>}
+
+      {!cands.carregando && (certas.length > 0 || (gestor && confira.length > 0) || (escolhida && !lista.some((c) => c.id === escolhida))) && (
+        <div className="pilha" style={{ gap: 6 }}>
+          <div className="rot-campo">{certas.length > 1 ? `Encontramos ${certas.length} ${rev ? 'saídas' : 'entradas'} deste imóvel: escolha` : `${rev ? 'Nossa saída' : 'Nossa entrada'} deste imóvel`}</div>
+          {certas.map((c) => <Cartao key={c.id} c={c} />)}
+          {gestor && confira.length > 0 && <div className="rot-campo" style={{ marginTop: 4 }}>Possíveis (mesma rua e número): confira o complemento</div>}
+          {gestor && confira.map((c) => <Cartao key={c.id} c={c} />)}
+          {valor?.modo === 'sistema' && valor.info && !lista.some((c) => c.id === valor.id) && <Cartao c={valor.info} />}
+          {valor?.modo === 'sistema' && !valor.info && !lista.some((c) => c.id === valor.id) && (
+            <div className="aviso aviso-ok"><Icone nome="ok" />Vistoria base já ligada a este agendamento.</div>
+          )}
         </div>
       )}
-      {modo === 'sistema' && !achada && indicada && (
-        <div className="aviso aviso-ok" role="status"><Icone nome="ok" />Vistoria do sistema já indicada neste agendamento. O app monta sozinho, com as fotos.</div>
+
+      {!cands.carregando && certas.length === 0 && (
+        rev && !gestor
+          ? <div className="aviso aviso-erro" role="alert"><Icone nome="alerta" /><span>Não encontramos a nossa vistoria de saída deste imóvel (mesmo código do contrato e endereço completo, com bloco e apartamento). <b>Fale com a Renova</b> para agendar a revistoria.</span></div>
+          : <div className="aviso aviso-info" role="status"><Icone nome="info" />Não encontramos {rev ? 'a nossa saída' : 'a nossa entrada'} deste imóvel pelo código do contrato e endereço completo.{rev ? ' Ligue pelo código REVIST ou, em último caso, anexe o PDF.' : ' Anexe o laudo de entrada em PDF.'}</div>
       )}
-      {!sug.carregando && !idSistema && modo !== 'pdf' && (
-        <div className="aviso aviso-info" role="status"><Icone nome="info" />Não achei a {nome} deste imóvel no sistema. Se foi feita por outra empresa, anexe o PDF.</div>
+
+      {gestor && (
+        <div className="linha" style={{ gap: 8 }}>
+          <input className="entrada" style={{ flex: 1, minWidth: 0, maxWidth: 260 }} placeholder={`Ligar pelo código (REVIST-…)`} value={codigo}
+            onChange={(e) => setCodigo(e.target.value.toUpperCase())} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void buscarCodigo(); } }} />
+          <button type="button" className="btn btn-p" disabled={!codigo.trim() || buscando} onClick={() => void buscarCodigo()}>{buscando ? 'Procurando…' : 'Ligar'}</button>
+          {erroCod && <span className="pequeno" style={{ color: 'var(--bad)' }}>{erroCod}</span>}
+        </div>
       )}
-      {modo === 'pdf' && (
+
+      {podePdf && (
         <div className="pilha" style={{ gap: 8 }}>
-          <label className="campo">
-            <span>Laudo da {nome} em PDF</span>
-            <input type="file" accept="application/pdf,.pdf" onChange={(e) => aoMudar({ modo: 'pdf', arquivo: e.target.files?.[0] ?? null })} />
-          </label>
-          {!arquivo && pdfAtual && <p className="suave pequeno" style={{ margin: 0 }}>Já anexado: <b>{nomeDoPdf(pdfAtual)}</b>. Escolha outro arquivo só para trocar.</p>}
-          <p className="suave pequeno" style={{ margin: 0 }}>Ao salvar, a Nova lê o PDF (até 1 minuto) e o vistoriador recebe no app para <b>montar a {rev ? 'revistoria' : 'saída'} pelo PDF</b> ou <b>abrir o PDF</b>.</p>
+          {(certas.length > 0 || escolhida) && (
+            <button type="button" className="opcao" style={{ alignSelf: 'flex-start' }} aria-pressed={modo === 'pdf'} onClick={() => aoMudar({ modo: 'pdf', arquivo, zip })}>
+              <Icone nome="baixo" tam={16} />{rev ? 'Usar o PDF de uma saída de outra empresa' : 'Usar o PDF da entrada (outra empresa)'}
+            </button>
+          )}
+          {modo === 'pdf' && (
+            <div className={gestor && !rev ? 'base-arqs' : 'pilha'} style={{ gap: 12 }}>
+              <div className="base-arq">
+                <div className="rot-campo">1. Laudo da {nome} (PDF) *</div>
+                <input type="file" accept="application/pdf,.pdf" onChange={(e) => aoMudar({ modo: 'pdf', arquivo: e.target.files?.[0] ?? null, zip })} />
+                {!arquivo && pdfAtual && <p className="suave pequeno" style={{ margin: 0 }}>Já anexado: <b>{nomeDoArq(pdfAtual)}</b>. Escolha outro só para trocar.</p>}
+                <p className="suave pequeno" style={{ margin: 0 }}>Ao salvar, a Nova lê o PDF e o app recebe a {rev ? 'revistoria' : 'saída'} montada.</p>
+              </div>
+              {gestor && !rev && (
+                <div className="base-arq zip">
+                  <div className="rot-campo">2. Fotos da entrada (ZIP) · opcional, só a Renova</div>
+                  <input type="file" accept=".zip,application/zip,application/x-zip-compressed" onChange={(e) => aoMudar({ modo: 'pdf', arquivo, zip: e.target.files?.[0] ?? null })} />
+                  {!zip && zipAtual && <p className="suave pequeno" style={{ margin: 0 }}>Já anexado: <b>{nomeDoArq(zipAtual)}</b>.</p>}
+                  {!zip && !zipAtual && <p className="suave pequeno" style={{ margin: 0 }}>Pode anexar depois. Até lá a vistoria fica com o selo "Sem fotos da entrada".</p>}
+                </div>
+              )}
+            </div>
+          )}
         </div>
-      )}
-      {modo === 'nenhuma' && (
-        <p className="suave pequeno" style={{ margin: 0 }}>O app procura a {nome} pelo endereço e o vistoriador escolhe na hora (do celular, do servidor ou lendo um PDF).</p>
       )}
     </section>
   );
@@ -131,6 +198,13 @@ export function origemParaSalvar(v: ValorInicial | null, atual: string | null): 
   if (!v) return undefined;
   const nova = v.modo === 'sistema' ? v.id : null;
   return (nova ?? null) === (atual ?? null) ? undefined : nova;
+}
+
+/** Imobiliária: o pedido já foi criado; liga a base escolhida (o banco confere que é deste imóvel). */
+export async function ligarOrigem(agendaId: string, v: ValorInicial | null): Promise<string> {
+  if (v?.modo !== 'sistema') return '';
+  const r = await sb().rpc('rv_agenda_definir_origem', { p_agenda: agendaId, p_origem: v.id });
+  return r.error ? `A vistoria base não foi ligada: ${r.error.message}` : '';
 }
 
 /** Depois de salvar: sobe o PDF escolhido e pede a leitura. Devolve a frase para a confirmação. */
@@ -151,5 +225,21 @@ export async function enviarPdfInicial(agendaId: string, tipo: TipoAgenda, arqui
       + (d.aviso_endereco ? ` Atenção: ${d.aviso_endereco}` : '') + (d.aviso_tipo ? ` Atenção: ${d.aviso_tipo}` : '');
   } catch (e) {
     return `Não foi possível anexar o PDF da ${nome}: ${mensagemErro(e)}`;
+  }
+}
+
+/** ZIP com as fotos da entrada (só a Renova): guarda junto do agendamento. */
+export async function enviarZipInicial(agendaId: string, arquivo: File): Promise<string> {
+  if (!/\.zip$/i.test(arquivo.name)) return 'As fotos da entrada precisam vir em .zip: não foram anexadas.';
+  try {
+    const limpo = arquivo.name.normalize('NFD').replace(/[^\w.\-]+/g, '_').slice(-80);
+    const path = `agenda/${agendaId}/${Date.now()}-${limpo}`;
+    const up = await sb().storage.from('rescisoes').upload(path, arquivo, { contentType: 'application/zip' });
+    if (up.error) throw up.error;
+    const r = await sb().rpc('rv_agenda_entrada_zip', { p_agenda: agendaId, p_path: path });
+    if (r.error) throw new Error(r.error.message);
+    return 'Fotos da entrada (ZIP) anexadas.';
+  } catch (e) {
+    return `Não foi possível anexar o ZIP das fotos: ${mensagemErro(e)}`;
   }
 }

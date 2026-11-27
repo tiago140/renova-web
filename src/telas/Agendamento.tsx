@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { BotaoCancelarVistoria } from '../ui/CancelarVistoria';
+import { ReplicarEntrada } from '../ui/ReplicarEntrada';
 import type { Agendado } from '../dados';
 import { dados } from '../dados';
 import type { Agendamento as Ag, ChavesLocal, ExtraAgenda, Garantia, Imovel, Mobilia, Parte, TipoAgenda, VistoriaResumo } from '../dados/tipos';
@@ -17,7 +19,7 @@ import { EscolhaHorario, horarioParaSalvar, type ValorHorario } from '../ui/Hora
 import { Ciclo, CodigoRV, etapaDe } from '../ui/Ciclo';
 import { Carregando, Erro, useAviso, useCarregar } from '../ui/comum';
 import { FrustradaCartao } from '../ui/FrustradaCartao';
-import { VistoriaInicial, enviarPdfInicial, origemParaSalvar, temVistoriaInicial, type ValorInicial } from '../ui/VistoriaInicial';
+import { VistoriaInicial, enviarPdfInicial, enviarZipInicial, erroInicial, origemParaSalvar, temVistoriaInicial, type ValorInicial } from '../ui/VistoriaInicial';
 import { HORARIOS, ROTULO_CHAVES, diaLongo, hojeIso, horaDe, mensagemErro, periodoDe, quandoTexto, rotuloTipo } from '../util';
 
 const TIPOS: TipoAgenda[] = ['ENTRADA', 'SAIDA', 'REVISTORIA', 'CONSTATACAO'];
@@ -112,6 +114,8 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
   const origemAtual = origemExterna ? null : a?.origem_id ?? null;
   const [inicial, setInicialBruto] = useState<ValorInicial | null>(null);
   const setInicial = useCallback((v: ValorInicial) => setInicialBruto(v), []);
+  // Replicação entrada → entrada (Tiago, 26/11/2026): origem_id numa entrada.
+  const [replicar, setReplicar] = useState<string | null>(a && (a.tipo ?? '').toUpperCase().startsWith('ENT') ? origemAtual : null);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
 
@@ -160,6 +164,9 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
     if (tipo === 'ENTRADA' && !garantia) return setErro('Na vistoria de entrada a garantia locatícia é obrigatória. Escolha uma opção (ou "Sem garantia").');
     const ep = erroPartes(partes, garantia);
     if (ep) return setErro(ep);
+    // Saída e revistoria: a vistoria base é obrigatória (Tiago, 26/11/2026).
+    const ei = origemExterna ? null : erroInicial(tipo, inicial, a?.entrada_pdf_path ?? null, origemAtual, true);
+    if (ei) return setErro(ei);
     if (salvando) return;
     setSalvando(true);
     const im = imovel;
@@ -172,13 +179,16 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
         // extras (telhado, drone): só manda quando mudaram (ou no agendamento novo, quando há algum)
         ...((a ? (a.extras ?? []).join() !== extras.join() : extras.length > 0) ? { extras } : {}),
         ...(temVistoriaInicial(tipo) && !origemExterna ? { origem_id: origemParaSalvar(inicial, origemAtual) } : {}),
+        ...(tipo === 'ENTRADA' && !origemExterna && (replicar ?? null) !== (origemAtual ?? null) ? { origem_id: replicar } : {}),
         // só manda as partes quando mudaram (agendamento novo: quando há alguma)
         ...(assinaturaPartes(partes) !== assinaturaPartes(partesIniciais) ? { partes: partesParaSalvar(partes) } : {}),
       });
       aviso(a ? 'Agendamento salvo.' : 'Agendamento criado.');
       // PDF da vistoria inicial: sobe agora (já com o id do agendamento) e a Nova lê no servidor.
-      const leitura = temVistoriaInicial(tipo) && inicial?.modo === 'pdf' && inicial.arquivo
-        ? await enviarPdfInicial(r.id, tipo, inicial.arquivo) : '';
+      const leitura = [
+        temVistoriaInicial(tipo) && inicial?.modo === 'pdf' && inicial.arquivo ? await enviarPdfInicial(r.id, tipo, inicial.arquivo) : '',
+        tipo === 'SAIDA' && inicial?.modo === 'pdf' && inicial.zip ? await enviarZipInicial(r.id, inicial.zip) : '',
+      ].filter(Boolean).join(' ');
       setFeito({ ...r, codigo_rv: r.codigo_rv ?? a?.codigo_rv ?? null, dia, quando: quandoTexto({ inicio: h.periodo ? h.hora : `${dia}T${h.hora}` }), leitura });
     } catch (e) {
       setErro(mensagemErro(e));
@@ -269,9 +279,12 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
           <EscolhaMobilia mobilia={mobilia} planejados={planejados} aoMudar={(m, p) => { setMobilia(m); setPlanejados(p); }} />
         </section>
 
+        {tipo === 'ENTRADA' && !origemExterna && (
+          <ReplicarEntrada imovelId={imovel?.id ?? null} codigoContrato={codCliente} valor={replicar} aoMudar={(id) => setReplicar(id)} gestor />
+        )}
         {temVistoriaInicial(tipo) && (
-          <VistoriaInicial key={`${tipo}-${imovel?.id ?? ''}`} tipo={tipo} imovelId={imovel?.id ?? null} origemAtual={origemAtual}
-            pdfAtual={a?.entrada_pdf_path ?? null} valor={inicial} aoMudar={setInicial} />
+          <VistoriaInicial key={`${tipo}-${imovel?.id ?? ''}`} tipo={tipo} imovelId={imovel?.id ?? null} codigoContrato={codCliente} origemAtual={origemAtual}
+            pdfAtual={a?.entrada_pdf_path ?? null} zipAtual={a?.entrada_zip_path ?? null} valor={inicial} aoMudar={setInicial} gestor />
         )}
 
         {a && <EquipeDoAgendamento agendaId={a.id} vistEmail={a.vist_email ?? ''} />}
@@ -310,7 +323,8 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
         {erro && <div className="aviso aviso-erro" role="alert"><Icone nome="alerta" />{erro}</div>}
         <div className="linha">
           <button className="btn btn-primario btn-g" onClick={salvar} disabled={salvando || travado}>{salvando ? 'Salvando…' : a ? 'Salvar alterações' : 'Criar agendamento'}</button>
-          <button className="btn btn-g" onClick={voltar.voltar}>Cancelar</button>
+          <button className="btn btn-g" onClick={voltar.voltar}>Voltar</button>
+          {a && !edicao.dados?.subiu && <><span className="cresce" /><BotaoCancelarVistoria agendaId={a.id} aoCancelar={() => navegar('/agenda')} /></>}
         </div>
       </div>
     </>

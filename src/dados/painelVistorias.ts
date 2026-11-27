@@ -43,6 +43,8 @@ export const TIPOS_V = ['ENTRADA', 'CONSTATACAO', 'SAIDA', 'REVISTORIA'] as cons
 
 export interface LinhaV {
   origem: 'vistoria' | 'agenda';
+  /** Vistoria cancelada (rv_agendas_canceladas): só aparece na lista, em laranja; fora das contas. */
+  cancelada?: { motivo: string | null; por_tipo: string; em: string } | null;
   /** id da vistoria do app ou do agendamento */
   chave: string;
   vistoria_id: string | null;
@@ -319,7 +321,12 @@ export async function carregarPainel(de: string, ate: string, f: FiltrosV, escop
     return montarPainel(ls, de, ate, filtros);
   }
   if (!escopo.imobId) {
-    return ok(await sb().rpc('rv_vistorias_painel', { p_de: de, p_ate: ate, p_filtros: { ...filtros, limite: 300 } }) as R<PainelV>, 'ler as vistorias');
+    const [p, c] = await Promise.all([
+      sb().rpc('rv_vistorias_painel', { p_de: de, p_ate: ate, p_filtros: { ...filtros, limite: 300 } }) as unknown as Promise<R<PainelV>>,
+      sb().rpc('rv_canceladas_periodo', { p_de: de, p_ate: ate, p_imob_id: null }),
+    ]);
+    const painel = ok(p, 'ler as vistorias');
+    return { ...painel, linhas: [...painel.linhas, ...linhasCanceladas(c.error ? [] : (c.data as Cancelada[] | null) ?? [], filtros)] };
   }
   // imobiliária: a agenda dela vai até 92 dias por chamada
   let de2 = de, aviso: string | undefined;
@@ -336,7 +343,9 @@ export async function carregarPainel(de: string, ate: string, f: FiltrosV, escop
   const frs = new Set(((fr.error ? [] : fr.data) as { agenda_id: string; situacao?: string }[] | null ?? [])
     .filter((x) => x.situacao !== 'anulada').map((x) => x.agenda_id));
   const ls = linhasImob(ok(ag as R<AgendaImob[]>, 'ler a agenda') ?? [], ok(vs as R<VistImob[]>, 'ler os laudos') ?? [], imobNome, frs);
-  return { ...montarPainel(ls, de2, ate, filtros), aviso };
+  const cs = await sb().rpc('rv_canceladas_periodo', { p_de: de2, p_ate: ate, p_imob_id: escopo.imobId });
+  const painel = montarPainel(ls, de2, ate, filtros);
+  return { ...painel, linhas: [...painel.linhas, ...linhasCanceladas(cs.error ? [] : (cs.data as Cancelada[] | null) ?? [], filtros, imobNome)], aviso };
 }
 
 /** Demonstração da visão da imobiliária: as etapas internas viram as 4 dela. */
@@ -356,4 +365,24 @@ export async function liberarLinha(l: LinhaV, liberar: (id: string) => Promise<v
   }
   if (!l.vistoria_id) throw new Error('Sem vistoria do app para liberar.');
   await liberar(l.vistoria_id);
+}
+
+/** Canceladas (rv_canceladas_periodo) viram linhas só de consulta, em laranja. Respeitam os filtros simples da tela. */
+interface Cancelada { id: string; dia: string; inicio: string | null; tipo: string; imovel: string | null; bairro: string | null; cidade: string | null;
+  imob_id: string | null; empresa: string | null; codigo_rv: string | null; codigo_cliente: string | null; vist_nome: string | null;
+  motivo: string | null; por_tipo: string; em: string }
+function linhasCanceladas(cs: Cancelada[], f: FiltrosV, imobNome: string | null = null): LinhaV[] {
+  const fx = f as Record<string, unknown>;
+  return cs
+    .filter((c) => (!fx.imob || fx.imob === c.imob_id) && (!fx.tipo || String(fx.tipo).toUpperCase() === tipoChave(c.tipo)) && !fx.vistoriador && !fx.etapa && !fx.alerta && !fx.regiao
+      && (!fx.cidade || cidadeChave(c.cidade) === fx.cidade)
+      && (!fx.busca || [c.codigo_rv, c.codigo_cliente, c.imovel, c.empresa].join(' ').toLowerCase().includes(String(fx.busca).toLowerCase())))
+    .map((c) => ({
+      origem: 'agenda', chave: `cancelada:${c.id}`, vistoria_id: null, agenda_id: null, codigo_rv: c.codigo_rv, tipo: tipoChave(c.tipo),
+      endereco: c.imovel || c.bairro, cidade: cidadeChave(c.cidade), regiao: null, imob_id: c.imob_id, imobiliaria: c.empresa ?? imobNome,
+      vistoriador: c.vist_nome, vistoriador_email: null, data: horaDoInicio(c.dia, c.inicio), etapa: 'agendada', desde: c.em, mexida_em: null,
+      situacao: null, total_fotos: 0, fotos_confirmadas: 0, ia_em: null, revisor_email: null, liberada_em: null, achados_abertos: 0,
+      refazer_pendentes: 0, contestacoes_abertas: 0, atrasada: false, sem_registro: false, alerta: null, lat: null, lng: null,
+      codigo_imovel: c.codigo_cliente, cancelada: { motivo: c.motivo, por_tipo: c.por_tipo, em: c.em },
+    } as LinhaV));
 }

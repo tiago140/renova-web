@@ -118,6 +118,7 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
     principal = <Link className="btn btn-p" to={`/agenda/${l.agenda_id}`}>Abrir</Link>;
   }
 
+  if (l.cancelada) principal = <span className="ag-chip-cancelada" title={l.cancelada.motivo ?? undefined}><Icone nome="cancelar" tam={12} />Cancelada</span>;
   const menu: ItemMenu[] = [];
   if (l.etapa === 'frustrada' && l.agenda_id) menu.push({ rotulo: 'Laudo da vistoria frustrada', ic: 'imprimir', para: `/vistorias/frustrada/${encodeURIComponent(l.agenda_id)}` });
   if (!imob && v) menu.push({ rotulo: 'Abrir revisão', ic: 'olho', para: `/vistorias/${v}` });
@@ -135,7 +136,8 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
   if (l.agenda_id) menu.push({ rotulo: cli ? 'Trocar código do contrato' : 'Pôr código do contrato', ic: 'lapis', ao: () => setEditCli(cli) });
 
   return (
-    <tr className={destino ? 'clicavel' : ''} style={{ ['--tipo' as string]: corDoTipo(l.tipo) }}
+    <tr className={l.cancelada ? 'vt-cancelada' : destino ? 'clicavel' : ''} style={{ ['--tipo' as string]: corDoTipo(l.tipo) }}
+      title={l.cancelada ? `Cancelada${l.cancelada.por_tipo === 'imobiliaria' ? ' pela imobiliária' : ' pela Renova'}${l.cancelada.motivo ? `: ${l.cancelada.motivo}` : ''}` : undefined}
       onClick={(e) => { if (destino && !(e.target as HTMLElement).closest('a,button,[role=menu]')) navegar(destino); }}>
       <td className="vtt-c-vist" data-rot="Vistoria">
         {editCli !== null ? (

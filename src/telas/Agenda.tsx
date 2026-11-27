@@ -11,6 +11,8 @@ import { Icone } from '../ui/Icone';
 import { Carregando, Erro, FalhaAtualizar, Modal, Vazio, useAviso, useCarregar, useCelular } from '../ui/comum';
 import { Ciclo, CodigoRV, etapaDe } from '../ui/Ciclo';
 import { ChipFrustrada, FrustradaCartao } from '../ui/FrustradaCartao';
+import { AvisoCancelada, BotaoCancelarVistoria } from '../ui/CancelarVistoria';
+import { DEMO } from '../config';
 import { rotuloGarantia } from '../ui/Garantia';
 import {
   HORARIOS, LIMITE_HORARIO, ROTULO_CHAVES, ROTULO_MOBILIA, corTipo, dataLocal, diaCurto, diaLongo, faixaDe, hojeIso, inicioSemana, mensagemErro,
@@ -46,6 +48,15 @@ export default function Agenda() {
   const ate = modo === 'semana' ? somarDias(de, 6) : dia;
   const { dados: lista, erro, carregando, recarregar } = useCarregar(() => dados.agenda(de, ate, conta.escopo), [de, ate, conta.escopo.imobId]);
   const frus = useCarregar(() => dados.frustradas(de, ate).catch(() => [] as VisitaFrustrada[]), [de, ate, conta.escopo.imobId]);
+  // Canceladas do período (laranja; Tiago 26/11/2026). Não contam na lotação nem nas atribuições.
+  const canc = useCarregar(async () => {
+    if (DEMO) return [] as Agendamento[];
+    const r = await sb().rpc('rv_canceladas_periodo', { p_de: de, p_ate: ate, p_imob_id: conta.escopo.imobId ?? null });
+    if (r.error) return [] as Agendamento[];
+    return ((r.data ?? []) as Record<string, unknown>[]).map((c) => ({
+      ...(c as unknown as Agendamento), dia: String(c.dia), cancelada: { motivo: (c.motivo as string) ?? null, por: (c.por as string) ?? null, por_tipo: String(c.por_tipo), em: String(c.em) },
+    }));
+  }, [de, ate, conta.escopo.imobId]);
   const mapaFrustradas = useMemo(() => new Map((frus.dados ?? []).filter((f) => f.situacao !== 'anulada').map((f) => [f.agenda_id, f])), [frus.dados]);
   const membros = useCarregar(() => (conta.gestor ? dados.membros() : Promise.resolve([])), [conta.gestor]);
   const imobs = useCarregar(() => (conta.gestor ? dados.imobiliarias() : Promise.resolve([])), [conta.gestor]);
@@ -79,6 +90,8 @@ export default function Agenda() {
       (!fTipo || (a.tipo ?? '').toUpperCase() === fTipo)),
     [lista, fVist, fImob, fTipo, fRegiao],
   );
+  const comCanceladas = useMemo(() => [...filtrados, ...(canc.dados ?? []).filter((a) =>
+    !fVist && (!fImob || a.empresa === fImob) && (!fTipo || (a.tipo ?? '').toUpperCase() === fTipo))], [filtrados, canc.dados, fVist, fImob, fTipo]);
   // Ocupação por dia + horário + região (só acompanhadas; todas as imobiliárias da lista).
   const ocupacao = useMemo(() => {
     const m = new Map<string, Map<string, number>>();
@@ -146,7 +159,7 @@ export default function Agenda() {
 
   return (
     <LimitesCtx.Provider value={mapaLimites}>
-    <FrustradasCtx.Provider value={mapaFrustradas}>
+    <FrustradasCtx.Provider value={mapaFrustradas}><AbrirCanceladaCtx.Provider value={setAberto}>
     <>
       <Topo titulo="Agenda" sub={conta.gestor ? 'Vistorias por horário, com a ocupação de cada região' : `Vistorias da ${conta.imob?.nome ?? 'imobiliária'}`}>
         <Link className="btn btn-primario" to="/agenda/novo"><Icone nome="mais_" />{conta.gestor ? 'Novo agendamento' : 'Pedir vistoria'}</Link>
@@ -223,7 +236,7 @@ export default function Agenda() {
         <PorVistoriador dia={dia} itens={filtrados} membros={(membros.dados ?? []).filter((m) => !fRegiao || !m.regiao || m.regiao === fRegiao)}
           abrir={abrir} recusadas={recusadas} aoSoltar={soltar} />
       ) : celular ? (
-        <ListaCelular dias={dias} itens={filtrados} ocupacao={ocupacao} abrir={abrir} recusadas={recusadas} />
+        <ListaCelular dias={dias} itens={comCanceladas} ocupacao={ocupacao} abrir={abrir} recusadas={recusadas} />
       ) : (
         <div style={{ overflowX: 'auto' }}>
           <div className="agenda-grade" style={{ gridTemplateColumns: `110px repeat(${dias.length}, minmax(${modo === 'dia' ? 320 : 135}px, 1fr))`, minWidth: 110 + dias.length * 135 }}>
@@ -235,16 +248,16 @@ export default function Agenda() {
               </button>
             ))}
             {faixas.map((f) => (
-              <Faixa key={f} f={f} dias={dias} itens={filtrados} ocupacao={ocupacao} hoje={hoje} abrir={abrir} largo={modo === 'dia'} recusadas={recusadas} />
+              <Faixa key={f} f={f} dias={dias} itens={comCanceladas} ocupacao={ocupacao} hoje={hoje} abrir={abrir} largo={modo === 'dia'} recusadas={recusadas} />
             ))}
           </div>
         </div>
       )}
 
-      {aberto && <Detalhe a={aberto} aoFechar={() => setAberto(null)} />}
+      {aberto && <Detalhe a={aberto} aoFechar={() => setAberto(null)} recarregarAgenda={() => { recarregar(); canc.recarregar(); }} />}
       {atribuir && <Atribuir itens={semVist} membros={membros.dados ?? []} infos={infoPorId} aoFechar={() => setAtribuir(false)} aoMudar={(msg) => { aviso(msg ?? 'Vistoriador atribuído. Já aparece no app.'); recarregar(); infos.recarregar(); }} />}
     </>
-    </FrustradasCtx.Provider>
+    </AbrirCanceladaCtx.Provider></FrustradasCtx.Provider>
     </LimitesCtx.Provider>
   );
 }
@@ -302,14 +315,20 @@ function Faixa({ f, dias, itens, ocupacao, hoje, abrir, largo, recusadas }: { f:
 }
 
 const FrustradasCtx = createContext<Map<string, VisitaFrustrada>>(new Map());
+const AbrirCanceladaCtx = createContext<(a: Agendamento) => void>(() => {});
 
 /** Selos do cartão (Tiago, 25/11/2026): mobília, planejados e os extras do agendamento (telhado, drone). */
 function SelosAgenda({ a }: { a: Agendamento }) {
+  const gestor = useConta().gestor;
   const mob = a.mobilia ?? (a.mobiliado === true ? 'mobiliado' : a.mobiliado === false ? 'sem' : null);
   const selos: [string, string, string][] = [];
   if (mob) selos.push([mob === 'mobiliado' ? 'Mobiliado' : mob === 'semi' ? 'Semi' : 'Sem mob.', ROTULO_MOBILIA[mob] ?? mob, `mob-${mob}`]);
   if (a.planejados) selos.push(['Planejados', 'Tem móveis planejados', 'plan']);
   for (const e of a.extras ?? []) selos.push([e === 'telhado' ? 'Telhado' : 'Drone', `Tem ${ROTULO_EXTRA[e].toLowerCase()}`, 'extra']);
+  // Base da saída/revistoria (Tiago, 26/11/2026): avisa o que falta para o app montar a vistoria.
+  const tp = (a.tipo ?? '').toUpperCase();
+  if (!a.cancelada && (tp.startsWith('SAI') || tp.startsWith('REV')) && !a.origem_id && !a.entrada_pdf_path) selos.push([tp.startsWith('REV') ? 'Sem saída base' : 'Sem laudo de entrada', 'Falta a vistoria base: abra o agendamento e anexe o PDF ou ligue a nossa vistoria', 'falta']);
+  else if (!a.cancelada && gestor && tp.startsWith('SAI') && !a.origem_id && a.entrada_pdf_path && !a.entrada_zip_path) selos.push(['Sem fotos da entrada', 'Falta o ZIP com as fotos da entrada (só a Renova anexa)', 'falta-leve']);
   if (!selos.length) return null;
   return <div className="ag-selos">{selos.map(([t, dica, c]) => <span key={t} className={`ag-selo ${c}`} title={dica}>{t}</span>)}</div>;
 }
@@ -317,11 +336,13 @@ function SelosAgenda({ a }: { a: Agendamento }) {
 function Cartao({ a, abrir, completo, recusadaPor }: { a: Agendamento; abrir?: (a: Agendamento) => void; completo?: boolean; recusadaPor?: string }) {
   const conta = useConta();
   const frustrada = useContext(FrustradasCtx).get(a.id);
+  const abrirCancelada = useContext(AbrirCanceladaCtx);
   const corpo = (
     <>
       <div className="linha-entre" style={{ gap: 4 }}><b>{rotuloTipo(a.tipo)}</b>{a.codigo_rv && <span className="codigo-mini">{a.codigo_rv}</span>}</div>
       {recusadaPor && conta.gestor && <ChipRecusada nome={recusadaPor} />}
       {frustrada && <ChipFrustrada f={frustrada} />}
+      {a.cancelada && <span className="ag-chip-cancelada" title={a.cancelada.motivo ?? undefined}><Icone nome="cancelar" tam={12} />Cancelada</span>}
       {/* Bairro primeiro (cabe na coluna estreita) e a rua em até duas linhas; o endereço inteiro no balão. */}
       {a.bairro && !completo && <div className="ag-bairro cortar" title={[a.imovel, a.bairro, a.cidade].filter(Boolean).join(' · ')}>{a.bairro}</div>}
       <div className="duas-linhas" title={[a.imovel, a.bairro, a.cidade].filter(Boolean).join(' · ')}>{a.imovel}</div>
@@ -335,11 +356,11 @@ function Cartao({ a, abrir, completo, recusadaPor }: { a: Agendamento; abrir?: (
       <SelosAgenda a={a} />
     </>
   );
-  const cls = `ag-card t-${(a.tipo ?? '').toUpperCase()}${frustrada ? ' frustrada' : ''}`;
-  const arrastar = conta.gestor && !frustrada
+  const cls = `ag-card t-${(a.tipo ?? '').toUpperCase()}${frustrada ? ' frustrada' : ''}${a.cancelada ? ' cancelada' : ''}`;
+  const arrastar = conta.gestor && !frustrada && !a.cancelada
     ? { draggable: true, onDragStart: (e: React.DragEvent) => { e.dataTransfer.setData('text/rv-agenda', a.id); e.dataTransfer.effectAllowed = 'move'; } }
     : {};
-  if (abrir) return <a href="#" className={cls} onClick={(e) => { e.preventDefault(); abrir(a); }}>{corpo}</a>;
+  if (abrir || a.cancelada) return <a href="#" className={cls} onClick={(e) => { e.preventDefault(); (a.cancelada ? abrirCancelada : abrir!)(a); }}>{corpo}</a>;
   return <Link className={cls} to={`/agenda/${encodeURIComponent(a.id)}`} {...arrastar}>{corpo}</Link>;
 }
 
@@ -552,13 +573,15 @@ function Atribuir({ itens, membros, infos, aoFechar, aoMudar }: { itens: Agendam
 }
 
 /** Detalhe só leitura (imobiliária). */
-function Detalhe({ a, aoFechar }: { a: Agendamento; aoFechar: () => void }) {
+function Detalhe({ a, aoFechar, recarregarAgenda }: { a: Agendamento; aoFechar: () => void; recarregarAgenda: () => void }) {
   const conta = useConta();
   // Vistoria liberada ligada a este agendamento (a imobiliária só vê as liberadas).
   const vist = useCarregar(() => dados.vistoriaDoAgendamento(a, conta.escopo).catch(() => null), [a.id, conta.escopo.imobId]);
   const atrib = useCarregar(() => dados.atribuicaoInfo([a.id]).then((l) => l[0] ?? null).catch(() => null), [a.id]);
   const frustrada = useContext(FrustradasCtx).get(a.id);
-  const podeEditar = a.origem_painel === 'rv' && !a.vist_email && !frustrada && !vist.carregando && !vist.dados && a.dia >= hojeIso();
+  const podeEditar = !a.cancelada && a.origem_painel === 'rv' && !a.vist_email && !frustrada && !vist.carregando && !vist.dados && a.dia >= hojeIso();
+  // Cancelar: enquanto o vistoriador não aceitou nem começou (o banco confere de novo).
+  const podeCancelar = !a.cancelada && !frustrada && !vist.carregando && !vist.dados && atrib.dados?.aceite !== 'aceita' && a.dia >= hojeIso();
   const linhas: [string, string | null | undefined][] = [
     ['Quando', `${diaLongo(a.dia)} · ${quandoTexto(a)}`],
     ['Tipo', rotuloTipo(a.tipo)],
@@ -575,8 +598,9 @@ function Detalhe({ a, aoFechar }: { a: Agendamento; aoFechar: () => void }) {
     <Modal titulo="Agendamento" aoFechar={aoFechar}>
       {a.codigo_rv && <div><div className="suave pequeno">Código</div><CodigoRV c={a.codigo_rv} grande /></div>}
       <Ciclo etapa={etapaDe({ situacao: vist.dados?.situacao, vist: a.vist_email, temVistoria: !!vist.dados })} liberadaIa={!!vist.dados?.liberada_pela_ia} />
+      <AvisoCancelada a={a} />
       {frustrada && <FrustradaCartao f={frustrada} />}
-      {!vist.dados && !frustrada && <AndamentoPedido a={a} info={atrib.dados} />}
+      {!vist.dados && !frustrada && !a.cancelada && <AndamentoPedido a={a} info={atrib.dados} />}
       {linhas.filter(([, v]) => v).map(([k, v]) => (
         <div key={k}>
           <div className="suave pequeno">{k}</div>
@@ -586,9 +610,10 @@ function Detalhe({ a, aoFechar }: { a: Agendamento; aoFechar: () => void }) {
       {vist.dados && <Link className="btn btn-p" to={`/vistorias/${vist.dados.id}`} onClick={aoFechar}><Icone nome="vistoria" tam={16} />Abrir a vistoria</Link>}
       {/* Sem vistoriador definido, a própria imobiliária edita (Tiago, 25/11/2026). */}
       {podeEditar && <Link className="btn btn-primario" to={`/agenda/${encodeURIComponent(a.id)}`} onClick={aoFechar}><Icone nome="lapis" tam={16} />Editar agendamento</Link>}
-      <div className="aviso aviso-info pequeno"><Icone nome="info" />{podeEditar
-        ? 'Você pode editar enquanto a Renova não define o vistoriador. Para cancelar, fale com a Renova.'
-        : 'Para mudar data ou cancelar, fale com a Renova.'}</div>
+      {podeCancelar && <BotaoCancelarVistoria agendaId={a.id} aoCancelar={() => { aoFechar(); recarregarAgenda(); }} />}
+      {!a.cancelada && <div className="aviso aviso-info pequeno"><Icone nome="info" />{podeEditar
+        ? 'Você pode editar enquanto a Renova não define o vistoriador.'
+        : podeCancelar ? 'Para mudar a data, fale com a Renova.' : 'O vistoriador já está com esta vistoria: para mudar data ou cancelar, fale com a Renova (só ele cancela, pelo app).'}</div>}
     </Modal>
   );
 }

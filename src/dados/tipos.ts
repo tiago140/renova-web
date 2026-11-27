@@ -177,6 +177,8 @@ export const ROTULO_EXTRA: Record<ExtraAgenda, string> = { telhado: 'Vistoria de
 
 export interface Agendamento {
   id: string;
+  /** Cancelada (rv_agendas_canceladas, Tiago 26/11/2026): fica na agenda em laranja, só para consulta. */
+  cancelada?: { motivo: string | null; por: string | null; por_tipo: string; em: string };
   dia: string; // AAAA-MM-DD
   inicio: string | null; // "AAAA-MM-DDTHH:MM" (formato do painel atual)
   tipo: string;
@@ -212,6 +214,8 @@ export interface Agendamento {
   extras?: ExtraAgenda[] | null;
   /** PDF da vistoria inicial (bucket rescisoes). */
   entrada_pdf_path?: string | null;
+  /** ZIP com as fotos da entrada (só a Renova anexa; Tiago 26/11/2026). */
+  entrada_zip_path?: string | null;
 }
 
 /** O que o formulário de agendamento manda salvar. */

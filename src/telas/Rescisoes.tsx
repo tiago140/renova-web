@@ -1,5 +1,6 @@
 // Rescisões vindas do portal: agendar a vistoria de saída a partir delas.
 import { useEffect, useMemo, useState } from 'react';
+import { enviarZipInicial } from '../ui/VistoriaInicial';
 import { sb } from '../dados/supabase';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useConta } from '../conta';
@@ -155,8 +156,11 @@ function FormRescisao({ r }: { r: Rescisao }) {
   const [salvando, setSalvando] = useState(false);
   const [feito, setFeito] = useState<(Agendado & { dia: string; quando: string }) | null>(null);
 
+  const [zip, setZip] = useState<File | null>(null);
   async function salvar() {
     setErro('');
+    // Tiago 26/11/2026: saída sem a entrada não agenda (o mesmo bloco obrigatório da Agenda).
+    if (extras && !extras.entrada) return setErro('Anexe o laudo da vistoria de entrada (PDF). Sem ele a saída não pode ser agendada.');
     const h = horarioParaSalvar('SAIDA', horario);
     if (h.erro) return setErro(h.erro);
     setSalvando(true);
@@ -175,6 +179,8 @@ function FormRescisao({ r }: { r: Rescisao }) {
           setLeitura('A entrada não pôde ser lida agora; o vistoriador ainda pode abrir o PDF no app.');
         }
       }
+      const zipMsg = zip && conta.gestor ? await enviarZipInicial(res.id, zip) : '';
+      if (zipMsg) setLeitura((l) => [l, zipMsg].filter(Boolean).join(' '));
       setFeito({ ...res, dia, quando: h.hora });
     } catch (e) {
       setErro(mensagemErro(e));
@@ -208,12 +214,12 @@ function FormRescisao({ r }: { r: Rescisao }) {
           <p className="ajuda" style={{ marginTop: 8 }}>Imóvel, m², mobília e todas as partes vão juntos para o agendamento e o laudo.</p>
         </section>
         <section className="card pilha">
-          <h2>Vistoria de entrada</h2>
+          <h2>Vistoria de entrada <span className="suave" style={{ fontWeight: 500 }}>(base · obrigatória)</span></h2>
           {extras?.entrada ? (
             <div className="aviso aviso-ok"><Icone nome="ok" />Anexada: <b>{extras.entrada.nome}</b>. Ao agendar, a Nova lê o PDF e o vistoriador recebe no app para <b>montar a saída pelo PDF</b> ou <b>abrir o PDF</b>.</div>
           ) : (
             <div className="aviso aviso-info" role="status">
-              <Icone nome="alerta" /><div className="cresce"><b>Incluir vistoria de entrada.</b> Sem ela o vistoriador começa a saída sem a entrada para comparar.
+              <Icone nome="alerta" /><div className="cresce"><b>Anexe o laudo da vistoria de entrada (PDF).</b> Sem ele a saída não pode ser agendada.
                 <div style={{ marginTop: 8 }}>
                   <label className="btn btn-p">
                     <Icone nome="mais" /> {enviandoEntrada ? 'Anexando…' : 'Anexar o PDF da entrada'}
@@ -222,6 +228,13 @@ function FormRescisao({ r }: { r: Rescisao }) {
                 </div>
               </div>
             </div>
+          )}
+          {conta.gestor && (
+            <label className="campo">
+              <span>Fotos da entrada (ZIP) · opcional, só a Renova</span>
+              <input type="file" accept=".zip,application/zip,application/x-zip-compressed" onChange={(e) => setZip(e.target.files?.[0] ?? null)} />
+              <span className="ajuda">Pode anexar depois, no agendamento. Até lá a vistoria fica com o selo "Sem fotos da entrada".</span>
+            </label>
           )}
         </section>
         <section className="card pilha">
@@ -253,7 +266,7 @@ function FormRescisao({ r }: { r: Rescisao }) {
         {erro && <div className="aviso aviso-erro" role="alert"><Icone nome="alerta" />{erro}</div>}
         <div className="linha">
           <button className="btn btn-primario btn-g" disabled={salvando} onClick={salvar}>{salvando ? (leitura || 'Agendando…') : 'Agendar saída'}</button>
-          <Link className="btn btn-g" to="/rescisoes">Cancelar</Link>
+          <Link className="btn btn-g" to="/rescisoes">Voltar</Link>
         </div>
       </div>
     </>

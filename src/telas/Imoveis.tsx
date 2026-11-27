@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useConta } from '../conta';
 import { dados } from '../dados';
+import { sb } from '../dados/supabase';
+import { DEMO } from '../config';
 import { Topo } from '../ui/Layout';
 import { Icone } from '../ui/Icone';
 import { FormImovel, ResumoImovel } from '../ui/Imovel';
 import { Carregando, Erro, FalhaAtualizar, Modal, Vazio, useCarregar } from '../ui/comum';
-import { ROTULO_MOBILIA, enderecoLinha, formatarCep } from '../util';
+import { ROTULO_MOBILIA, enderecoLinha, formatarCep, rotuloTipo } from '../util';
 import type { Imovel } from '../dados/tipos';
 
 export default function Imoveis() {
@@ -45,6 +47,17 @@ export default function Imoveis() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lista, filtro, conta.gestor, imobs.dados]);
   const opcoesImob = [...(imobs.dados ?? [])].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  // Última vistoria de cada imóvel e "Agendar" já preenchido (pedido do ADM, Tiago 26/11/2026: como na Guess).
+  const idsLista = (lista ?? []).map((i) => i.id).join(',');
+  const ultimas = useCarregar(async () => {
+    if (DEMO || !idsLista) return {} as Record<string, { tipo: string; data: string; codigo_rv: string | null; liberada: boolean }>;
+    const r = await sb().rpc('rv_imoveis_ultima_vistoria', { p_ids: idsLista.split(',') });
+    return r.error ? {} : (r.data as Record<string, { tipo: string; data: string; codigo_rv: string | null; liberada: boolean }>);
+  }, [idsLista]);
+  const ultima = (i: Imovel) => ultimas.dados?.[i.id];
+  const textoUltima = (i: Imovel) => { const u = ultima(i); return u ? `${rotuloTipo(u.tipo.toUpperCase())} em ${u.data.split('-').reverse().join('/')}${u.codigo_rv ? ` · ${u.codigo_rv}` : ''}` : '—'; };
+  const sugerido = (i: Imovel) => { const t = (ultima(i)?.tipo ?? '').toLowerCase(); return t.startsWith('entr') ? 'SAIDA' : t.startsWith('said') ? 'REVISTORIA' : 'ENTRADA'; };
+  const agendar = (i: Imovel) => navegar(`/agenda/novo?imovel=${encodeURIComponent(i.id)}&tipo=${sugerido(i)}`);
 
   return (
     <>
@@ -60,7 +73,7 @@ export default function Imoveis() {
         )}
         <div className="busca cresce" style={{ maxWidth: 520, minWidth: 240 }}>
           <Icone nome="busca" />
-          <input className="entrada" placeholder={filtro ? `Buscar em ${nomeImob(filtro) || 'imobiliária'}` : 'Buscar por endereço, CEP, bairro ou código'} value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <input className="entrada" placeholder={filtro ? `Buscar em ${nomeImob(filtro) || 'imobiliária'} (código do contrato, endereço…)` : 'Buscar por código do contrato, endereço, CEP ou bairro'} value={busca} onChange={(e) => setBusca(e.target.value)} />
         </div>
       </div>
       <FalhaAtualizar erro={erro} dados={lista} tentar={recarregar} />
@@ -78,14 +91,16 @@ export default function Imoveis() {
               )}
               <div className="card card-tabela tabela-desk">
                 <table className="tabela" style={{ tableLayout: 'fixed' }}>
-                  <thead><tr><th style={{ width: '34%' }}>Endereço</th><th style={{ width: '26%' }}>Bairro / cidade</th><th style={{ width: '18%' }}>Tipo</th><th>Mobília</th></tr></thead>
+                  <thead><tr><th style={{ width: '30%' }}>Endereço</th><th style={{ width: '11%' }}>Contrato</th><th style={{ width: '17%' }}>Bairro / cidade</th><th style={{ width: '12%' }}>Tipo</th><th style={{ width: '17%' }}>Última vistoria</th><th style={{ width: 120 }}></th></tr></thead>
                   <tbody>
                     {g.itens.map((i) => (
                       <tr key={i.id} className="clicavel" onClick={() => navegar(`/imoveis/${i.id}`)}>
                         <td><Link to={`/imoveis/${i.id}`} className="forte" style={{ color: 'var(--texto)' }}>{enderecoLinha(i)}</Link>{i.cep && <div className="suave mini">CEP {formatarCep(i.cep)}</div>}</td>
+                        <td className="forte">{i.codigo_imobiliaria || <span className="suave">—</span>}</td>
                         <td>{[i.bairro, i.cidade].filter(Boolean).join(' · ')}</td>
-                        <td style={{ textTransform: 'capitalize' }}>{i.tipo ?? '—'}{i.m2 ? ` · ${i.m2} m²` : ''}</td>
-                        <td>{i.mobilia ? ROTULO_MOBILIA[i.mobilia] : '—'}{i.planejados ? ' + planejados' : ''}</td>
+                        <td style={{ textTransform: 'capitalize' }}>{i.tipo ?? '—'}{i.m2 ? ` · ${i.m2} m²` : ''}<div className="suave mini" style={{ textTransform: 'none' }}>{i.mobilia ? ROTULO_MOBILIA[i.mobilia] : ''}{i.planejados ? ' + planejados' : ''}</div></td>
+                        <td>{textoUltima(i)}</td>
+                        <td onClick={(e) => e.stopPropagation()}><button className="btn btn-p btn-primario" onClick={() => agendar(i)} title={`Agendar vistoria para este imóvel (sugestão: ${rotuloTipo(sugerido(i))})`}><Icone nome="agenda" tam={14} />Agendar</button></td>
                       </tr>
                     ))}
                   </tbody>
@@ -93,7 +108,8 @@ export default function Imoveis() {
               </div>
               <div className="lista-cards">
                 {g.itens.map((i) => (
-                  <Link key={i.id} to={`/imoveis/${i.id}`} className="item-lista"><div className="cresce"><ResumoImovel i={i} /></div><Icone nome="avancar" /></Link>
+                  <div key={i.id} className="item-lista"><Link to={`/imoveis/${i.id}`} className="cresce" style={{ color: 'inherit', textDecoration: 'none', minWidth: 0 }}><ResumoImovel i={i} /><div className="suave mini">Última vistoria: {textoUltima(i)}</div></Link>
+                    <button className="btn btn-p btn-primario" onClick={() => agendar(i)}><Icone nome="agenda" tam={14} />Agendar</button></div>
                 ))}
               </div>
             </section>

@@ -139,7 +139,9 @@ function Mapa({ f }: { f: Laudo }) {
   useEffect(() => {
     if (!el.current || f.lat == null || f.lng == null) return;
     const m = L.map(el.current, { zoomControl: false, attributionControl: true, scrollWheelZoom: false, dragging: true });
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
+    // O painel é servido com Referrer-Policy no-referrer e o OpenStreetMap recusa blocos sem Referer (mapa em branco no
+    // portal): cada bloco manda só a origem. Igual ao mapa da Operação.
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { referrerPolicy: 'strict-origin-when-cross-origin', maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(m);
     const reg = L.latLng(f.lat, f.lng);
     const pts = [reg];
     if (f.imovel_lat != null && f.imovel_lng != null) {
@@ -151,7 +153,9 @@ function Mapa({ f }: { f: Laudo }) {
     L.circleMarker(reg, { radius: 9, color: '#fff', weight: 3, fillColor: COR, fillOpacity: 1 }).bindTooltip('Registro da frustrada').addTo(m);
     if (pts.length > 1 && pts[0]!.distanceTo(pts[1]!) > 15) m.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 18 });
     else m.setView(reg, 17);
-    return () => { m.remove(); };
+    const ro = new ResizeObserver(() => m.invalidateSize());
+    ro.observe(el.current);
+    return () => { ro.disconnect(); m.remove(); };
   }, [f]);
   return <div ref={el} className="fl-mapa-el" role="img" aria-label="Mapa com o ponto do registro e o endereço do imóvel" />;
 }
