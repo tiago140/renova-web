@@ -306,3 +306,12 @@
 .vtt-and.t-frustrada { --cor: var(--etapa-frustrada); }
 .vtt-and.t-frustrada .vtt-and-rot { color: var(--etapa-frustrada); font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
 .btn.btn-frus { background: var(--etapa-frustrada); border-color: var(--etapa-frustrada); color: #fff; }
+
+/* Tipo da vistoria bem visível na lista (Tiago, 28/11/2026): cor cheia, caixa alta e um sinal por tipo */
+.selo.vtt-tipo { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 700;
+  letter-spacing: .07em; text-transform: uppercase; color: #fff; margin-top: 4px; }
+.selo.vtt-tipo::before { font-weight: 700; font-size: 13px; line-height: 1; }
+.selo.vtt-tipo.selo-tipo-entrada { background: var(--tipo-entrada); color: #fff; } .selo.vtt-tipo.selo-tipo-entrada::before { content: "→"; }
+.selo.vtt-tipo.selo-tipo-saida { background: var(--tipo-saida); color: #fff; } .selo.vtt-tipo.selo-tipo-saida::before { content: "←"; }
+.selo.vtt-tipo.selo-tipo-revistoria { background: var(--tipo-revistoria-texto); color: #fff; } .selo.vtt-tipo.selo-tipo-revistoria::before { content: "↻"; }
+.selo.vtt-tipo.selo-tipo-constatacao { background: var(--tipo-constatacao); color: #fff; } .selo.vtt-tipo.selo-tipo-constatacao::before { content: "✓"; }

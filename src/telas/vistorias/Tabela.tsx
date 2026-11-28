@@ -154,7 +154,8 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
           </div>
         )}
         {l.codigo_rv && cli && editCli === null && <div className="vtt-cli">Contrato {cli}</div>}
-        <span className={`selo ${corTipo(l.tipo)}`}>{laudoPronto && <Icone nome="cadeado" tam={11} />}{rotuloTipo(l.tipo)}</span>
+        {/* tipo bem visível (Tiago, 28/11/2026): cor cheia, caixa alta e uma seta por tipo */}
+        <span className={`selo vtt-tipo ${corTipo(l.tipo)}`}>{laudoPronto && <Icone nome="cadeado" tam={11} />}{rotuloTipo(l.tipo)}</span>
       </td>
       <td className="vtt-c-imovel" data-rot="Imóvel">
         <div className="vtt-end" title={l.endereco ?? ''}>{l.endereco || 'Sem endereço'}</div>
