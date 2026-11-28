@@ -151,21 +151,37 @@ function lerIdentidade(chave: string): Identidade | null {
   }
 }
 
-/** AJUDA do link de contestação (Tiago, 28/11/2026): vídeo curto e guia rápido de como contestar, sem sair do link. */
+/** AJUDA do link de contestação (Tiago, 28/11/2026): vídeo narrado e guia rápido de como contestar, sem sair do link.
+ *  O link reconhece o aparelho: no celular toca o vídeo em pé; no computador, o vídeo deitado (paisagem), numa janela larga. */
+function useTelaLarga(minimo = 900) {
+  const ler = () => typeof window !== 'undefined' && window.innerWidth >= minimo && window.innerWidth > window.innerHeight;
+  const [larga, setLarga] = useState(ler);
+  useEffect(() => {
+    const f = () => setLarga(ler());
+    window.addEventListener('resize', f);
+    window.addEventListener('orientationchange', f);
+    return () => { window.removeEventListener('resize', f); window.removeEventListener('orientationchange', f); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return larga;
+}
+
 function AjudaContestacao() {
   const [aberto, setAberto] = useState(false);
+  const larga = useTelaLarga();
   const base = `${import.meta.env.BASE_URL}ajuda/`;
+  const video = larga ? 'como-contestar-computador' : 'como-contestar-celular';
   return (
     <>
       <button type="button" className="ext-ajuda" onClick={() => setAberto(true)}>
         <Icone nome="info" tam={18} /><span><b>AJUDA</b> · Clique aqui: vídeo e guia de como contestar</span>
       </button>
       {aberto && (
-        <Modal titulo="Como contestar a vistoria" aoFechar={() => setAberto(false)} largura={460}>
+        <Modal titulo="Como contestar a vistoria" aoFechar={() => setAberto(false)} largura={larga ? 980 : 460}>
           <div className="pilha-p">
-            <video src={`${base}como-contestar.mp4`} poster={`${base}como-contestar-capa.jpg`} controls playsInline preload="metadata"
-              style={{ width: '100%', maxHeight: '62vh', borderRadius: 10, background: '#1b2e4f' }} />
-            <span className="suave pequeno">Vídeo de 1 minuto, sem som: o passo a passo aparece escrito na tela.</span>
+            <video key={video} src={`${base}${video}.mp4`} poster={`${base}${video}.jpg`} controls playsInline preload="metadata"
+              style={{ width: '100%', aspectRatio: larga ? '16 / 9' : '9 / 16', maxHeight: larga ? '70vh' : '62vh', borderRadius: 10, background: '#fff', border: '1px solid var(--borda)' }} />
+            <span className="suave pequeno">Vídeo de 2 minutos, com narração e o passo a passo escrito na tela.</span>
             <a className="btn btn-primario" href={`${base}guia-como-contestar.pdf`} target="_blank" rel="noreferrer"><Icone nome="baixo" tam={16} />Abrir o guia rápido (PDF)</a>
           </div>
         </Modal>
