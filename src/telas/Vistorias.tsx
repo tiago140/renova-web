@@ -29,6 +29,9 @@ function gravarPref(k: string, v: string) {
   try { localStorage.setItem(k, v); } catch { /* sem armazenamento */ }
 }
 
+/** Gráficos nesta tela: desligados — tudo que é indicador fica em /indicadores. */
+const GRAFICOS_AQUI: boolean = false;
+
 export default function Vistorias() {
   const conta = useConta();
   // a Correção virou tela própria (/correcao); o endereço antigo (?area=correcao) leva para lá com os mesmos filtros
@@ -198,10 +201,11 @@ function TodasVistorias() {
                 <button className="vt-filtro" onClick={() => mudar({ alerta: null })} title="Tirar este filtro">{ROTULO_ALERTA[filtros.alerta]}<Icone nome="fechar" tam={14} /></button>
               </div>
             )}
-            {!simples && <button type="button" className="vt-graficos-bt" aria-expanded={graficos} onClick={trocarGraficos}>
+            {/* os gráficos foram para Indicadores (Tiago, 28/11/2026): aqui fica só a busca, os filtros e a lista */}
+            {GRAFICOS_AQUI && !simples && <button type="button" className="vt-graficos-bt" aria-expanded={graficos} onClick={trocarGraficos}>
               <Icone nome={graficos ? 'fechar' : 'grafico'} tam={16} />{graficos ? 'Esconder a visão geral' : 'Visão geral (gráficos, por imobiliária, cidade e região)'}
             </button>}
-            {graficos && !simples && (
+            {GRAFICOS_AQUI && graficos && !simples && (
               <Pivos p={p} vista={est.vista} cor={est.cor} imob={imob} carregando={false}
                 sel={{ imob: filtros.imob, cidade: filtros.cidade, regiao: filtros.regiao }}
                 aoVista={(v) => mudar({ vista: v === 'tudo' ? null : v })} aoCor={(c) => mudar({ cor: c === 'etapa' ? null : c })}

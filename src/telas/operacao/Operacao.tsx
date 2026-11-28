@@ -3,7 +3,7 @@
 // Metas (+ resumo diário) e Alertas. Por endereço: ?aba=visao (Visão geral, visao/VisaoGeral.tsx) e ?aba=ranking. Atualiza a cada 60 s.
 // Contrato do backend: painel/BACKEND.md › "Operação". Pesquisa do portal antigo: painel/OPERACAO.md.
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import { operacao } from '../../dados/operacao';
 import { Topo } from '../../ui/Layout';
 import { Icone } from '../../ui/Icone';
@@ -25,11 +25,13 @@ const ATUALIZA_MS = 60_000;
 // Ao vivo (mapa e GPS): mais em tempo real — o app manda posição a cada 1–2 min (Tiago, 25/11/2026).
 const ATUALIZA_AOVIVO_MS = 20_000;
 const ABAS = [
-  ['aovivo', 'Ao vivo'], ['quadro', 'Quadro'], ['tempos', 'Tempos'], ['metas', 'Metas'], ['alertas', 'Alertas'],
+  // Indicadores centralizados (Tiago, 28/11/2026): aqui fica só o trabalho do dia. Tempos, ranking e visão geral foram
+  // para /indicadores (abas Operação e Equipe); quem chega por um endereço antigo é levado para lá.
+  ['aovivo', 'Ao vivo'], ['quadro', 'Quadro'], ['alertas', 'Alertas'], ['metas', 'Metas'],
 ] as const;
 // Fora das abas (o portal já tem Relatórios › Indicadores e um ranking só): continuam abrindo pelo endereço
 // (/operacao?aba=visao é a aba "Operação" dos Indicadores do portal; ?aba=ranking é o "Ver detalhes" do ranking do portal).
-const VISTAS_POR_LINK = { visao: 'Indicadores › Operação', ranking: 'Ranking dos vistoriadores › detalhes da qualidade' } as const;
+const VISTAS_POR_LINK = { visao: 'Indicadores › Operação', ranking: 'Ranking dos vistoriadores › detalhes da qualidade', tempos: 'Tempos' } as const;
 type Aba = (typeof ABAS)[number][0] | keyof typeof VISTAS_POR_LINK;
 const abaValida = (a: string | null): a is Aba => !!a && (ABAS.some(([k]) => k === a) || a in VISTAS_POR_LINK);
 
@@ -50,7 +52,7 @@ function useRelogio(ms: number) {
   return [tique, () => setTique((x) => x + 1)] as const;
 }
 
-export default function Operacao() {
+function OperacaoTela() {
   const hoje = hojeIso();
   const [qs, setQs] = useSearchParams();
   const pedida = qs.get('aba');
@@ -137,4 +139,12 @@ export default function Operacao() {
       {aba === 'alertas' && <Alertas alertas={alertas.dados} erro={alertas.erro} recarregar={marcar} />}
     </>
   );
+}
+
+/** Endereços antigos de indicadores (visão geral, ranking, tempos) abrem os Indicadores. */
+const PARA_INDICADORES: Record<string, string> = { visao: '/indicadores?aba=operacao', ranking: '/indicadores?aba=equipe', tempos: '/indicadores?aba=equipe' };
+export default function Operacao() {
+  const [qs] = useSearchParams();
+  const destino = PARA_INDICADORES[qs.get('aba') ?? ''];
+  return destino ? <Navigate to={destino} replace /> : <OperacaoTela />;
 }

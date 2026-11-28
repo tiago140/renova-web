@@ -2,8 +2,8 @@
 // frase, indicadores com tendência, barras contra a meta, semáforo). Abas: Fechamentos (pronta); Equipe, Operação,
 // Financeiro e Comercial entram na sequência. Dados em ../dados/indicadores.ts.
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { type Fechamentos, type ImobFech, indFechamentos } from '../dados/indicadores';
+import { Link, useSearchParams } from 'react-router-dom';
+import { type Fechamentos, type ImobFech, indFechamentos, podeVerDinheiro } from '../dados/indicadores';
 import { Topo } from '../ui/Layout';
 import { Carregando, Erro, FalhaAtualizar, useCarregar } from '../ui/comum';
 import { dataBr } from '../util';
@@ -37,7 +37,13 @@ const ABAS: [Aba, string][] = [['operacao', 'Operação'], ['equipe', 'Equipe'],
 
 export default function Indicadores() {
   const [meses, setMeses] = useState(6);
-  const [aba, setAba] = useState<Aba>('operacao');
+  // Operação e Equipe: toda a equipe Renova. Fechamentos, Financeiro e Comercial: só Master, Financeiro e Administrativo.
+  const dinheiro = useCarregar(() => podeVerDinheiro(), []);
+  const [qs, setQs] = useSearchParams();
+  const abas = ABAS.filter(([k]) => dinheiro.dados || k === 'operacao' || k === 'equipe');
+  const pedida = qs.get('aba') as Aba | null;
+  const aba: Aba = pedida && abas.some(([k]) => k === pedida) ? pedida : 'operacao';
+  const setAba = (a: Aba) => setQs((q) => { const n = new URLSearchParams(q); n.set('aba', a); return n; }, { replace: true });
   const ate = mesAtual(), de = menosMeses(ate, meses - 1);
   const p = useCarregar(() => (aba === 'fechamentos' ? indFechamentos(de, ate) : Promise.resolve(null)), [de, ate, aba]);
   const d = p.dados;
@@ -46,7 +52,7 @@ export default function Indicadores() {
       <Topo titulo="Indicadores" sub="Os números da empresa num lugar só. Operação, Equipe, Fechamentos, Financeiro e Comercial." />
       <div className="intel-barra">
         <div className="vt-seg" role="tablist" aria-label="Área">
-          {ABAS.map(([k, t]) => <button key={k} role="tab" aria-selected={aba === k} aria-pressed={aba === k} onClick={() => setAba(k)}>{t}</button>)}
+          {abas.map(([k, t]) => <button key={k} role="tab" aria-selected={aba === k} aria-pressed={aba === k} onClick={() => setAba(k)}>{t}</button>)}
         </div>
         {aba !== 'financeiro' && <div className="vt-seg" role="group" aria-label="Período">
           {[3, 6, 12].map((n) => <button key={n} aria-pressed={meses === n} onClick={() => setMeses(n)}>{n} meses</button>)}

@@ -123,3 +123,10 @@ function demoCom(): Comercial {
     ativos: 27,
   };
 }
+
+/** Fechamentos, Financeiro e Comercial são só para Master, Financeiro e Administrativo (com o código do celular). */
+export async function podeVerDinheiro(): Promise<boolean> {
+  if (DEMO) return true;
+  const { data } = await sb().rpc('rv_pode_indicadores');
+  return data === true;
+}
