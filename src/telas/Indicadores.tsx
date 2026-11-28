@@ -8,6 +8,7 @@ import { Topo } from '../ui/Layout';
 import { Carregando, Erro, FalhaAtualizar, useCarregar } from '../ui/comum';
 import { dataBr } from '../util';
 import AbaEquipe from './indicadores/Equipe';
+import { AbaComercial, AbaFinanceiro, AbaOperacao } from './indicadores/Outras';
 import './vistorias/vistorias.css';
 import './inteligencia.css';
 
@@ -31,26 +32,31 @@ function Var({ agora, antes, bomSubir = true }: { agora: number | null; antes: n
   return <span className={`intel-delta ${(p > 0) === bomSubir ? 'melhor' : 'pior'}`}>{p > 0 ? '▲' : '▼'} {Math.abs(p)}% vs. anterior</span>;
 }
 
+type Aba = 'operacao' | 'equipe' | 'fechamentos' | 'financeiro' | 'comercial';
+const ABAS: [Aba, string][] = [['operacao', 'Operação'], ['equipe', 'Equipe'], ['fechamentos', 'Fechamentos'], ['financeiro', 'Financeiro'], ['comercial', 'Comercial']];
+
 export default function Indicadores() {
   const [meses, setMeses] = useState(6);
-  const [aba, setAba] = useState<'fechamentos' | 'equipe'>('fechamentos');
+  const [aba, setAba] = useState<Aba>('operacao');
   const ate = mesAtual(), de = menosMeses(ate, meses - 1);
   const p = useCarregar(() => (aba === 'fechamentos' ? indFechamentos(de, ate) : Promise.resolve(null)), [de, ate, aba]);
   const d = p.dados;
   return (
     <div className="intel">
-      <Topo titulo="Indicadores" sub="Os números da empresa num lugar só. Fechamentos e Equipe estão prontos; Operação, Financeiro e Comercial entram na sequência." />
+      <Topo titulo="Indicadores" sub="Os números da empresa num lugar só. Operação, Equipe, Fechamentos, Financeiro e Comercial." />
       <div className="intel-barra">
         <div className="vt-seg" role="tablist" aria-label="Área">
-          <button role="tab" aria-selected={aba === 'fechamentos'} aria-pressed={aba === 'fechamentos'} onClick={() => setAba('fechamentos')}>Fechamentos</button>
-          <button role="tab" aria-selected={aba === 'equipe'} aria-pressed={aba === 'equipe'} onClick={() => setAba('equipe')}>Equipe</button>
+          {ABAS.map(([k, t]) => <button key={k} role="tab" aria-selected={aba === k} aria-pressed={aba === k} onClick={() => setAba(k)}>{t}</button>)}
         </div>
-        <div className="vt-seg" role="group" aria-label="Período">
+        {aba !== 'financeiro' && <div className="vt-seg" role="group" aria-label="Período">
           {[3, 6, 12].map((n) => <button key={n} aria-pressed={meses === n} onClick={() => setMeses(n)}>{n} meses</button>)}
-        </div>
-        <span className="suave pequeno">{rotMes(de)} a {rotMes(ate)} · o mês atual ainda está aberto</span>
+        </div>}
+        {aba !== 'financeiro' ? <span className="suave pequeno">{rotMes(de)} a {rotMes(ate)} · o mês atual ainda está aberto</span> : <span className="suave pequeno">posição de hoje</span>}
       </div>
-      {aba === 'equipe' ? <AbaEquipe de={`${de}-01`} ate={new Date().toISOString().slice(0, 10)} /> : (
+      {aba === 'equipe' ? <AbaEquipe de={`${de}-01`} ate={new Date().toISOString().slice(0, 10)} />
+        : aba === 'operacao' ? <AbaOperacao de={`${de}-01`} ate={new Date().toISOString().slice(0, 10)} />
+        : aba === 'financeiro' ? <AbaFinanceiro />
+        : aba === 'comercial' ? <AbaComercial de={de} ate={ate} /> : (
         <>
           <FalhaAtualizar erro={p.erro} dados={d} tentar={p.recarregar} />
           {p.erro && !d ? <Erro erro={p.erro} tentar={p.recarregar} /> : !d ? <Carregando texto="Somando os fechamentos…" /> : <AbaFechamentos d={d} />}

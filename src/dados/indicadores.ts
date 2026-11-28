@@ -56,3 +56,70 @@ function demo(de: string, ate: string): Fechamentos {
     mobilia: [{ vistoria_id: 'demo-1', codigo: 'REVIST-2026-00210', dia: `${ate}-12`, imob: nomes[1], endereco: 'Rua das Flores, 120, Centro', itens: 4, exemplos: 'Eletrodomésticos, Moveis, Sofá' }],
   };
 }
+
+// ------------------------------------------------------------------ Financeiro e Comercial
+export interface Financeiro {
+  hoje: string;
+  resumo: {
+    a_receber: number; titulos: number; vencido: number; titulos_vencidos: number; a_pagar: number; contas: number; pagar_vencido: number;
+    a_faturar: number; recebido_mes: number; pago_mes: number; lancamentos_pagar: number;
+  };
+  faixas: { faixa: string; valor: number; n: number }[];
+  devedores: { imob_id: string; nome: string; aberto: number; vencido: number; titulos: number; atraso: number; meses: string; sem_cobranca: number }[];
+  pagar: { descricao: string; categoria: string; fornecedor: string; valor: number; venc: string | null; atraso: number | null }[];
+  gastos: { categoria: string; valor: number }[];
+  semanas: { inicio: string; entra: number; sai: number }[];
+}
+export interface Comercial {
+  crm_vazio: boolean;
+  resumo: {
+    visitas: number; contatos: number; propostas: number; contratos: number; ganhos: number; perdidos: number; receita_nova: number;
+    dias_fechar: number | null; em_aberto: number; valor_aberto: number; sem_proxima_acao: number;
+  };
+  funil: { etapa: string; nome: string; n: number; valor: number }[];
+  vendedores: { email: string; nome: string; visitas: number; contatos: number; propostas: number; contratos: number; ganhos: number; receita: number; carteira: number; meta_clientes: number | null; meta_receita: number | null }[];
+  perdas: { motivo: string; n: number }[];
+  origens: { origem: string; n: number; ganhos: number }[];
+  novos: { nome: string; desde: string; vistorias: number }[];
+  parados: { nome: string; ultimo: string; antes: number }[];
+  ativos: number;
+}
+export async function indFinanceiro(): Promise<Financeiro> {
+  if (DEMO) return demoFin();
+  const { data, error } = await sb().rpc('rv_ind_financeiro');
+  if (error) throw new Error(error.message);
+  return data as Financeiro;
+}
+export async function indComercial(de: string, ate: string): Promise<Comercial> {
+  if (DEMO) return demoCom();
+  const { data, error } = await sb().rpc('rv_ind_comercial', { p_de: de, p_ate: ate });
+  if (error) throw new Error(error.message);
+  return data as Comercial;
+}
+function demoFin(): Financeiro {
+  const hoje = new Date().toISOString().slice(0, 10);
+  const dia = (n: number) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const dev = [['Imobiliária Exemplo', 18400, 9200, 34], ['Casa Nova Negócios', 12650, 12650, 52], ['Prime Lar Consultoria', 9800, 0, 0], ['Vale do Tietê Imóveis', 7300, 7300, 18], ['Morada Certa', 5150, 0, 0]] as const;
+  return {
+    hoje,
+    resumo: { a_receber: 53300, titulos: 7, vencido: 29150, titulos_vencidos: 4, a_pagar: 21480, contas: 9, pagar_vencido: 1850, a_faturar: 61200, recebido_mes: 48700, pago_mes: 32900, lancamentos_pagar: 40 },
+    faixas: [['A vencer', 24150, 3], ['1 a 30 dias', 7300, 1], ['31 a 60 dias', 21850, 3], ['61 a 90 dias', 0, 0], ['Mais de 90 dias', 0, 0]].map(([faixa, valor, n]) => ({ faixa: String(faixa), valor: Number(valor), n: Number(n) })),
+    devedores: dev.map(([nome, aberto, vencido, atraso], i) => ({ imob_id: `i${i}`, nome, aberto, vencido, titulos: vencido && aberto > vencido ? 2 : 1, atraso, meses: '2026-10', sem_cobranca: i === 3 ? 1 : 0 })),
+    pagar: [['Aluguel do escritório', 'Aluguel', 'Imobiliária do prédio', 3200, 3], ['Repasse · vistoriadores · 2026-11', 'Repasse vistoriadores', '', 12400, 7], ['Combustível', 'Veículos', 'Posto', 1850, -4], ['Contabilidade', 'Serviços', 'Escritório contábil', 980, 10], ['Internet e telefone', 'Serviços', 'Operadora', 450, 12]].map(([descricao, categoria, fornecedor, valor, n]) => ({ descricao: String(descricao), categoria: String(categoria), fornecedor: String(fornecedor), valor: Number(valor), venc: dia(Number(n)), atraso: Number(n) < 0 ? -Number(n) : 0 })),
+    gastos: [['Repasse vistoriadores', 71200], ['Folha e pró-labore', 38000], ['Aluguel', 19200], ['Veículos', 11300], ['Serviços', 8600], ['Impostos', 7900]].map(([categoria, valor]) => ({ categoria: String(categoria), valor: Number(valor) })),
+    semanas: Array.from({ length: 8 }, (_, i) => ({ inicio: dia(i * 7), entra: [29150, 9200, 14950, 0, 0, 0, 0, 0][i], sai: [5050, 12400, 1430, 3200, 0, 980, 0, 0][i] })),
+  };
+}
+function demoCom(): Comercial {
+  return {
+    crm_vazio: false,
+    resumo: { visitas: 14, contatos: 63, propostas: 9, contratos: 4, ganhos: 3, perdidos: 2, receita_nova: 8700, dias_fechar: 23, em_aberto: 17, valor_aberto: 41200, sem_proxima_acao: 5 },
+    funil: [['prospeccao', 'Prospecção', 8, 15200], ['contato', 'Primeiro contato', 4, 9800], ['proposta', 'Proposta enviada', 3, 9400], ['negociacao', 'Negociação', 1, 3600], ['contrato', 'Contrato', 1, 3200], ['ganho', 'Fechado', 3, 8700]].map(([etapa, nome, n, valor]) => ({ etapa: String(etapa), nome: String(nome), n: Number(n), valor: Number(valor) })),
+    vendedores: [{ email: 'a', nome: 'Ana Souza', visitas: 9, contatos: 38, propostas: 6, contratos: 3, ganhos: 2, receita: 6100, carteira: 10, meta_clientes: 3, meta_receita: 8000 }, { email: 'b', nome: 'Bruno Martins', visitas: 5, contatos: 25, propostas: 3, contratos: 1, ganhos: 1, receita: 2600, carteira: 7, meta_clientes: 3, meta_receita: 8000 }],
+    perdas: [{ motivo: 'Preço', n: 1 }, { motivo: 'Já tem fornecedor', n: 1 }],
+    origens: [{ origem: 'Indicação', n: 6, ganhos: 2 }, { origem: 'Prospecção ativa', n: 9, ganhos: 1 }, { origem: 'Instagram', n: 2, ganhos: 0 }],
+    novos: [{ nome: 'Chave de Ouro', desde: '2026-10', vistorias: 14 }, { nome: 'Habitar Mais', desde: '2026-09', vistorias: 22 }],
+    parados: [{ nome: 'Porto Seguro Imóveis', ultimo: '2026-07', antes: 31 }],
+    ativos: 27,
+  };
+}

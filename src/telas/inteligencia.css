@@ -179,3 +179,7 @@
 .ind-comp-l { display: grid; grid-template-columns: minmax(150px, 280px) minmax(0, 1fr) 170px; gap: 10px; align-items: center; font-size: 13px; }
 @media (max-width: 560px) { .ind-comp-l { grid-template-columns: minmax(0, 1fr) 150px; } .ind-comp-l .ind-ticket-b { grid-column: 1 / -1; grid-row: 2; } }
 .ind-comp-nota { grid-column: 1 / -1; margin-top: -4px; }
+.ind-sem { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; align-items: end; text-align: center; }
+.ind-sem-b { height: 120px; display: flex; gap: 3px; align-items: flex-end; justify-content: center; border-bottom: 1px solid var(--borda); }
+.ind-sem-b > span { width: 38%; max-width: 22px; border-radius: 4px 4px 0 0; min-height: 1px; }
+.intel-sug > .intel-farol { flex: none; }
