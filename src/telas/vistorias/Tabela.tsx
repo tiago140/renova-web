@@ -141,6 +141,29 @@ function AcessoRapido({ v, laudoPronto, saida, contesta, codigo, endereco }: { v
   const [lendo, setLendo] = useState<string | null>(null);
   const [andamento, setAndamento] = useState<string | null>(null);
   const [orc, setOrc] = useState(false);
+  /** Link de fotos: abre numa aba nova (Tiago, 28/11/2026). Quem quiser copiar, copia o endereço do navegador.
+   *  A aba é aberta já no clique (senão o navegador bloqueia como pop-up) e recebe o endereço quando ele chega. */
+  async function abrirFotos() {
+    const aba = window.open('', '_blank');
+    if (aba) { try { aba.opener = null; aba.document.title = 'Abrindo as fotos…'; } catch { /* outra origem */ } }
+    setLendo('fotos');
+    try {
+      const r = await sb().from('rv_links').select('token, expira_em').eq('vistoria_id', v).eq('tipo', 'fotos').is('cancelado_em', null).is('link_mae', null)
+        .order('criado_em', { ascending: false }).limit(1);
+      if (r.error) throw new Error(r.error.message);
+      const l = (r.data ?? [])[0] as { token: string; expira_em: string } | undefined;
+      if (!l) { aba?.close(); return aviso('Esta vistoria ainda não tem link de fotos. Ele é criado quando o laudo é liberado.', true); }
+      const url = urlDoLink(l.token);
+      if (aba) aba.location.href = url;
+      else window.open(url, '_blank', 'noopener');
+      if (new Date(l.expira_em).getTime() <= Date.now()) aviso('O link de fotos já venceu.', true);
+    } catch (e) {
+      aba?.close();
+      aviso(`Não foi possível abrir o link: ${e instanceof Error ? e.message : String(e)}`, true);
+    } finally {
+      setLendo(null);
+    }
+  }
   async function copiarLink(tipo: 'fotos' | 'contestacao') {
     setLendo(tipo);
     try {
@@ -208,7 +231,7 @@ function AcessoRapido({ v, laudoPronto, saida, contesta, codigo, endereco }: { v
     <div className="vtt-rapido" aria-label="Acesso rápido">
       {laudoPronto && <Rap k="pdf" cor="vermelho" ico="imprimir" rot="PDF" dica="Baixar o PDF do laudo" acao={() => rodar('pdf', pdfLaudo(v, 'PDF do laudo'))} />}
       <Rap k="zip" cor="azul" ico="foto" rot="ZIP" dica="Baixar todas as fotos em ZIP" acao={zip} />
-      <Rap k="fotos" cor="verde" ico="link" rot="Link de fotos" dica="Copiar o link externo das fotos" acao={() => copiarLink('fotos')} />
+      <Rap k="fotos" cor="verde" ico="link" rot="Link de fotos" dica="Abrir o link externo das fotos numa aba nova" acao={abrirFotos} />
       {laudoPronto && contesta && <Rap k="contestacao" cor="laranja" ico="copiar" rot="Link de contestação" dica="Copiar o link de contestação" acao={() => copiarLink('contestacao')} />}
       {laudoPronto && contesta && <Rap k="cpdf" cor="roxo" ico="contestacao" rot="Contestação (PDF)" dica="Baixar o laudo de contestação já salvo" acao={pdfContestacao} />}
       {saida && <Rap k="ini" cor="petroleo" ico="vistoria" rot="Vistoria inicial" dica="Baixar o laudo da vistoria de entrada deste imóvel" acao={vistoriaInicial} />}
