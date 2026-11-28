@@ -47,3 +47,9 @@ export const PORTAL = {
  *  com poucos filtros — cadastrar, imprimir, salvar e procurar. Por enquanto só o Luiz; para dar a outra pessoa, ponha
  *  o e-mail aqui e em gestao/app.js (MODO_SIMPLES) no portal. Na demonstração: ?simples=1. */
 export const MODO_SIMPLES = ['contato@renovavistoria.com.br'];
+/** Quem pode alternar entre a tela completa e a simplificada para testar (botão "Tela simples / Tela completa" na barra
+ *  do portal; a escolha fica neste navegador, em localStorage 'rv.telaSimples'). Mesma lista em gestao/app.js. */
+export const TESTE_SIMPLES = ['tiago@renovavistoria.com.br'];
+export function telaSimplesLigada(): boolean {
+  try { return localStorage.getItem('rv.telaSimples') === '1'; } catch { return false; }
+}
