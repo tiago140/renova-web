@@ -169,9 +169,9 @@ export default function Inteligencia() {
                 <Frequentes d={d} sel={f.categoria} aoEscolher={(c) => mudar({ categoria: f.categoria === c ? undefined : c })} />
                 <EntradaSaida d={d} />
               </div>
-              <LinhaDoTempo d={d} cat={f.categoria} />
               <Camadas d={d} dim={dim} setDim={setDim} nomeCat={nomeCat} verTabela={verTabela} setVerTabela={setVerTabela}
                 aoAbrir={(tipo, c) => setFicha({ tipo, chave: c })} />
+              <LinhaDoTempo d={d} cat={f.categoria} />
               <section className="card pilha">
                 <div className="intel-h"><h2>Mapa dos problemas</h2><span className="suave pequeno">uma bolha por vistoria com problema · cor = problema principal · borda escura = tem item danificado</span></div>
                 <Suspense fallback={<Carregando texto="Abrindo o mapa…" />}>
@@ -211,88 +211,197 @@ function Status({ d }: { d: IntelPainel }) {
 function Delta({ agora, antes, base, baseAnt }: { agora: number; antes: number; base: number; baseAnt: number }) {
   if (!baseAnt || !base) return <span className="intel-delta neutro">sem período anterior</span>;
   const a = pct(agora, base), b = pct(antes, baseAnt), dif = a - b;
-  if (dif === 0) return <span className="intel-delta neutro">= igual ao período anterior</span>;
+  if (dif === 0) return <span className="intel-delta neutro">= período anterior</span>;
   // mais problema é pior: subir fica vermelho
-  return <span className={`intel-delta ${dif > 0 ? 'pior' : 'melhor'}`}>{dif > 0 ? '▲' : '▼'} {Math.abs(dif)} p.p. vs. período anterior ({b}%)</span>;
+  return <span className={`intel-delta ${dif > 0 ? 'pior' : 'melhor'}`}>{dif > 0 ? '▲' : '▼'} {Math.abs(dif)} p.p. vs. anterior</span>;
+}
+
+/** Mini-gráfico de tendência dos indicadores (sem eixos: só a forma). */
+function Mini({ v }: { v: number[] }) {
+  if (v.length < 2) return <div className="intel-mini-vazio" />;
+  const mn = Math.min(...v), mx = Math.max(...v);
+  const pts = v.map((y, i) => `${((i * 120) / (v.length - 1)).toFixed(1)},${(30 - (26 * (y - mn)) / (mx - mn || 1)).toFixed(1)}`).join(' ');
+  return <svg className="intel-spark" viewBox="0 0 120 34" preserveAspectRatio="none" aria-hidden><polyline fill="none" points={pts} /></svg>;
+}
+
+/** Três conclusões prontas, tiradas dos números da tela. */
+function destaques(d: IntelPainel): string[] {
+  const out: string[] = [];
+  const cats = d.por_categoria.filter((c) => c.codigo !== 'outros' && c.vistorias > 0);
+  const tot = cats.reduce((s, c) => s + c.vistorias, 0);
+  if (cats.length >= 3 && tot > 0) {
+    const top = cats.slice(0, 3);
+    out.push(`${top.map((c) => c.nome).join(', ')} concentram ${pct(top.reduce((s, c) => s + c.vistorias, 0), tot)}% das ocorrências — é onde vale agir primeiro.`);
+  } else if (cats[0]) out.push(`${cats[0].nome} é o problema mais frequente: ${pct(cats[0].vistorias, d.resumo.vistorias)}% das vistorias.`);
+  // ponto fora da curva: bairro (com base suficiente) onde um problema aparece bem acima da média geral
+  let melhor: { nome: string; cat: string; v: number; media: number } | null = null;
+  for (const b of d.camadas.bairro ?? []) {
+    if (b.vistorias < POUCOS) continue;
+    for (const t of b.top) {
+      const c = cats.find((x) => x.codigo === t.categoria);
+      if (!c || t.n < 3) continue;
+      const v = pct(t.n, b.vistorias), media = pct(c.vistorias, d.resumo.vistorias);
+      if (v - media >= 15 && (!melhor || v - media > melhor.v - melhor.media)) melhor = { nome: `${b.nome}${b.cidade ? ` (${b.cidade})` : ''}`, cat: c.nome, v, media };
+    }
+  }
+  out.push(melhor ? `${melhor.cat} no bairro ${melhor.nome}: ${melhor.v}% das vistorias, contra ${melhor.media}% na média geral.`
+    : `Por bairro ainda há poucos dados (menos de ${POUCOS} vistorias em quase todos): os números ficam firmes conforme a base cresce.`);
+  const e = d.base_tipos.ENTRADA, s = d.base_tipos.SAIDA;
+  const es = e >= POUCOS && s >= POUCOS
+    ? d.entrada_saida.filter((x) => x.codigo !== 'outros').map((x) => ({ ...x, a: pct(x.entrada, e), b: pct(x.saida, s) })).sort((x, y) => (y.b - y.a) - (x.b - x.a))[0] : null;
+  if (es && es.b - es.a >= 5) out.push(`${es.nome} é o que mais piora na locação: ${es.a}% na entrada → ${es.b}% na saída.`);
+  else if (d.resumo.itens_problema) out.push(`${pct(d.resumo.danificados, d.resumo.itens_problema)}% dos itens com problema estão danificados (quebrado, sem funcionar, vazamento ativo).`);
+  return out;
 }
 
 function Resumo({ d }: { d: IntelPainel }) {
   const r = d.resumo;
+  const meses = d.serie.filter((s) => s.vistorias > 0);
+  const n1 = d.por_categoria.find((c) => c.codigo !== 'outros');
+  const frases = destaques(d);
   return (
-    <div className="intel-kpis">
-      <div className="card intel-kpi">
-        <div className="intel-kpi-r">Vistorias lidas</div>
-        <div className="intel-kpi-n">{r.vistorias}</div>
-        <div className="suave pequeno">{r.vistorias_ant ? `${r.vistorias_ant} no período anterior` : 'no período'}</div>
+    <>
+      {r.vistorias > 0 && (
+        <div className="intel-destaques">
+          {frases.map((t, i) => <div key={i}><b>Destaque {i + 1}</b>{t}</div>)}
+        </div>
+      )}
+      <div className="intel-kpis">
+        <div className="card intel-kpi">
+          <div className="intel-kpi-r">Vistorias lidas</div>
+          <div className="intel-kpi-n">{r.vistorias}</div>
+          <div className="suave pequeno">{r.vistorias_ant ? `${r.vistorias_ant} no período anterior` : 'no período'}</div>
+          <Mini v={d.serie.map((s) => s.vistorias)} />
+        </div>
+        <div className="card intel-kpi">
+          <div className="intel-kpi-r">Com problema</div>
+          <div className="intel-kpi-n">{pct(r.com_problema, r.vistorias)}<small>%</small></div>
+          <div className="pequeno"><Delta agora={r.com_problema} antes={r.com_problema_ant} base={r.vistorias} baseAnt={r.vistorias_ant} /></div>
+          <Mini v={meses.map((s) => pct(s.com_problema, s.vistorias))} />
+        </div>
+        <div className="card intel-kpi">
+          <div className="intel-kpi-r">Problemas por vistoria</div>
+          <div className="intel-kpi-n">{r.vistorias ? (r.itens_problema / r.vistorias).toFixed(1).replace('.', ',') : '0'}</div>
+          <div className="suave pequeno">{r.itens_problema} itens com problema</div>
+          <Mini v={meses.map((s) => (s.itens ?? 0) / s.vistorias)} />
+        </div>
+        <div className="card intel-kpi">
+          <div className="intel-kpi-r">Itens danificados</div>
+          <div className="intel-kpi-n">{r.danificados}</div>
+          <div className="suave pequeno">{r.itens_problema ? `${pct(r.danificados, r.itens_problema)}% dos itens com problema` : ''}</div>
+          <Mini v={meses.map((s) => s.danificados ?? 0)} />
+        </div>
+        <div className="card intel-kpi">
+          <div className="intel-kpi-r">Problema nº 1</div>
+          <div className="intel-kpi-n intel-kpi-txt">{n1?.nome ?? '—'}</div>
+          <div className="suave pequeno">{n1 ? `${pct(n1.vistorias, r.vistorias)}% das vistorias` : ''}</div>
+          <Mini v={n1 ? meses.map((s) => pct(s.cats[n1.codigo] ?? 0, s.vistorias)) : []} />
+        </div>
       </div>
-      <div className="card intel-kpi">
-        <div className="intel-kpi-r">Com algum problema</div>
-        <div className="intel-kpi-n">{pct(r.com_problema, r.vistorias)}<small>%</small></div>
-        <div className="pequeno">{r.com_problema} de {r.vistorias} · <Delta agora={r.com_problema} antes={r.com_problema_ant} base={r.vistorias} baseAnt={r.vistorias_ant} /></div>
-      </div>
-      <div className="card intel-kpi">
-        <div className="intel-kpi-r">Itens com problema</div>
-        <div className="intel-kpi-n">{r.itens_problema}</div>
-        <div className="suave pequeno">{r.vistorias ? `${(r.itens_problema / r.vistorias).toFixed(1).replace('.', ',')} por vistoria` : ''}</div>
-      </div>
-      <div className="card intel-kpi">
-        <div className="intel-kpi-r">Danificados</div>
-        <div className="intel-kpi-n">{r.danificados}</div>
-        <div className="suave pequeno">quebrado, sem funcionar, vazamento ativo, cupim…</div>
-      </div>
-    </div>
+    </>
   );
 }
 
+/** Pareto: vistorias com cada problema, do maior para o menor, com o % acumulado das ocorrências. */
 function Frequentes({ d, sel, aoEscolher }: { d: IntelPainel; sel?: string; aoEscolher: (c: string) => void }) {
-  const base = d.resumo.vistorias, baseAnt = d.resumo.vistorias_ant;
-  const max = Math.max(1, ...d.por_categoria.map((c) => pct(c.vistorias, base)));
+  const cats = d.por_categoria.filter((c) => c.vistorias > 0);
+  const W = 700, H = 290, pl = 36, pr = 16, pt = 22, pb = 62;
+  const max = Math.max(1, ...cats.map((c) => c.vistorias));
+  const topo = Math.ceil(max / 5) * 5;
+  const tot = cats.reduce((s, c) => s + c.vistorias, 0);
+  const bw = (W - pl - pr) / Math.max(1, cats.length);
+  const y = (v: number) => pt + (H - pt - pb) * (1 - v / topo);
+  let ac = 0, forte = 0, somaForte = 0;
+  // as primeiras categorias que somam metade das ocorrências ficam em destaque
+  for (const c of cats) { if (somaForte * 2 >= tot) break; somaForte += c.vistorias; forte++; }
+  const pts = cats.map((c, i) => { ac += c.vistorias; return { x: pl + i * bw + bw / 2, yy: pt + (H - pt - pb) * (1 - ac / tot), p: pct(ac, tot) }; });
+  const quebra = (nome: string) => { const p = nome.split(' '); const m = Math.ceil(p.length / 2); return p.length > 2 ? [p.slice(0, m).join(' '), p.slice(m).join(' ')] : [nome]; };
   return (
     <section className="card pilha">
-      <div className="intel-h"><h2>Problemas mais frequentes</h2><span className="suave pequeno">% das vistorias com o problema · toque para filtrar</span></div>
-      {!d.por_categoria.length ? <div className="suave">Nenhum problema no período.</div> : (
-        <div className="intel-barras" role="list">
-          {d.por_categoria.map((c) => {
-            const v = pct(c.vistorias, base);
-            const dif = baseAnt ? v - pct(c.vistorias_ant, baseAnt) : null;
-            return (
-              <button key={c.codigo} role="listitem" className={`intel-barra-l${sel === c.codigo ? ' sel' : ''}`} onClick={() => aoEscolher(c.codigo)}
-                title={`${c.nome}: ${c.vistorias} de ${base} vistorias (${v}%) · ${c.itens} itens · ${c.danificados} danificados`}>
-                <span className="intel-barra-nome"><i style={{ background: c.cor }} />{c.nome}</span>
-                <span className="intel-barra-trilho"><span style={{ width: `${(100 * v) / max}%`, background: c.cor }} /></span>
-                <span className="intel-barra-v"><b>{v}%</b> <span className="suave">{c.vistorias}</span>
-                  {dif != null && dif !== 0 && <span className={`intel-mini ${dif > 0 ? 'pior' : 'melhor'}`}>{dif > 0 ? '▲' : '▼'}{Math.abs(dif)}</span>}
-                </span>
-              </button>
-            );
-          })}
+      <div className="intel-h"><h2>Pareto dos problemas</h2><span className="suave pequeno">vistorias com cada problema, do maior para o menor · linha = % acumulado · toque numa barra para filtrar</span></div>
+      {!cats.length ? <div className="suave">Nenhum problema no período.</div> : (
+        <div className="intel-graf">
+          <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Pareto dos problemas">
+            {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+              <g key={t}><line x1={pl} x2={W - pr} y1={y(topo * t)} y2={y(topo * t)} className="grade" /><text x={pl - 6} y={y(topo * t) + 4} className="eixo" textAnchor="end">{Math.round(topo * t)}</text></g>
+            ))}
+            {cats.map((c, i) => (
+              <g key={c.codigo} className="intel-pareto-b" onClick={() => aoEscolher(c.codigo)}>
+                <title>{`${c.nome}: ${c.vistorias} de ${d.resumo.vistorias} vistorias (${pct(c.vistorias, d.resumo.vistorias)}%) · ${c.itens} itens · ${c.danificados} danificados`}</title>
+                <rect x={pl + i * bw + bw * 0.14} y={y(c.vistorias)} width={bw * 0.72} height={Math.max(1, H - pb - y(c.vistorias))} rx={4}
+                  className={sel === c.codigo ? 'sel' : i < forte ? 'forte' : 'fraco'} />
+                <text x={pl + i * bw + bw / 2} y={y(c.vistorias) - 6} className="rotulo" textAnchor="middle">{c.vistorias}</text>
+                {quebra(c.nome).map((l, k) => <text key={k} x={pl + i * bw + bw / 2} y={H - pb + 16 + k * 13} className="eixo nome" textAnchor="middle">{l}</text>)}
+              </g>
+            ))}
+            <polyline className="acum" fill="none" points={pts.map((p0) => `${p0.x.toFixed(1)},${p0.yy.toFixed(1)}`).join(' ')} />
+            {pts.map((p0, i) => (
+              <g key={i}><circle className="acum-p" cx={p0.x} cy={p0.yy} r={3.5} /><text x={p0.x + 6} y={p0.yy - 7} className="acum-t">{p0.p}%</text></g>
+            ))}
+          </svg>
+          <div className="suave pequeno">Em azul-escuro: {forte === 1 ? 'a categoria que soma' : `as ${forte} categorias que somam`} metade das ocorrências — onde vale agir primeiro.</div>
         </div>
       )}
     </section>
   );
 }
 
+/** Entrada × saída em halteres: dois pontos por problema; a distância é o quanto piora na locação. */
 function EntradaSaida({ d }: { d: IntelPainel }) {
   const e = d.base_tipos.ENTRADA, s = d.base_tipos.SAIDA;
-  const linhas = d.entrada_saida.filter((x) => x.entrada || x.saida);
-  const max = Math.max(1, ...linhas.flatMap((x) => [pct(x.entrada, e), pct(x.saida, s)]));
+  const linhas = d.entrada_saida.filter((x) => x.entrada || x.saida).map((x) => ({ ...x, a: pct(x.entrada, e), b: pct(x.saida, s) })).sort((x, y) => (y.b - y.a) - (x.b - x.a));
+  const W = 600, rh = 34, x0 = 190;
+  const x = (v: number) => x0 + (v * (W - x0 - 70)) / 100;
   return (
     <section className="card pilha">
-      <div className="intel-h"><h2>Entrada × saída</h2><span className="suave pequeno">o que mais piora durante a locação · {e} entradas e {s} saídas</span></div>
-      <div className="intel-legenda pequeno"><span><i className="es-e" />Na entrada</span><span><i className="es-s" />Na saída</span></div>
+      <div className="intel-h"><h2>Entrada × saída</h2><span className="suave pequeno">% das vistorias com o problema · a distância mostra o quanto piora na locação · {e} entradas e {s} saídas</span></div>
+      <div className="intel-legenda pequeno"><span><i className="es-e" />Entrada</span><span><i className="es-s" />Saída</span></div>
       {!linhas.length || !e || !s ? <div className="suave">Precisa de vistorias de entrada e de saída no período para comparar.</div> : (
-        <div className="intel-es">
-          {linhas.map((x) => {
-            const a = pct(x.entrada, e), b = pct(x.saida, s);
+        <div className="intel-graf">
+          <svg viewBox={`0 0 ${W} ${linhas.length * rh + 24}`} role="img" aria-label="Entrada e saída por problema" style={{ minWidth: 420 }}>
+            {[0, 25, 50, 75, 100].map((t) => (
+              <g key={t}><line x1={x(t)} x2={x(t)} y1={0} y2={linhas.length * rh} className="grade" /><text x={x(t)} y={linhas.length * rh + 16} className="eixo" textAnchor="middle">{t}%</text></g>
+            ))}
+            {linhas.map((l, i) => {
+              const yy = i * rh + 17, dif = l.b - l.a;
+              return (
+                <g key={l.codigo}>
+                  <title>{`${l.nome}: ${l.a}% das entradas (${l.entrada}), ${l.b}% das saídas (${l.saida})`}</title>
+                  <text x={0} y={yy + 4} className="nome-l">{l.nome}</text>
+                  <line x1={x(l.a)} x2={x(l.b)} y1={yy} y2={yy} className="haste" />
+                  <circle cx={x(l.a)} cy={yy} r={6} className="es-e" /><circle cx={x(l.b)} cy={yy} r={6} className="es-s" />
+                  <text x={Math.max(x(l.a), x(l.b)) + 11} y={yy + 4} className={`dif${dif >= 20 ? ' pior' : ''}`}>{dif > 0 ? '+' : ''}{dif} p.p.</text>
+                </g>
+              );
+            })}
+          </svg>
+          {(e < POUCOS || s < POUCOS) && <div className="suave pequeno">Poucos dados: menos de {POUCOS} vistorias de entrada ou de saída no período.</div>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Evolução mês a mês em mini-gráficos: um por problema, todos na mesma escala (% das vistorias do mês). */
+function LinhaDoTempo({ d, cat }: { d: IntelPainel; cat?: string }) {
+  const meses = d.serie.filter((s) => s.vistorias > 0);
+  const cats = (cat ? d.por_categoria.filter((c) => c.codigo === cat) : d.por_categoria.filter((c) => c.vistorias > 0)).slice(0, 8);
+  const series = cats.map((c) => ({ c, v: meses.map((m) => pct(m.cats[c.codigo] ?? 0, m.vistorias)) }));
+  const topo = Math.max(10, ...series.flatMap((x) => x.v));
+  return (
+    <section className="card pilha">
+      <div className="intel-h"><h2>Evolução mês a mês</h2><span className="suave pequeno">um gráfico por problema, todos na mesma escala · % das vistorias do mês · a seta compara o último mês com o primeiro</span></div>
+      {meses.length < 2 ? <div className="suave">Ainda há só {meses.length === 1 ? 'um mês' : 'nenhum mês'} com vistorias no período: a evolução aparece a partir do segundo mês.</div> : (
+        <div className="intel-multi">
+          {series.map(({ c, v }) => {
+            const dif = v[v.length - 1] - v[0];
+            const pts = v.map((y, i) => `${((i * 120) / (v.length - 1)).toFixed(1)},${(42 - (y * 40) / topo).toFixed(1)}`).join(' ');
             return (
-              <div key={x.codigo} className="intel-es-l" title={`${x.nome}: ${a}% das entradas, ${b}% das saídas`}>
-                <span className="intel-barra-nome"><i style={{ background: x.cor }} />{x.nome}</span>
-                <span className="intel-es-b">
-                  <span className="es-e" style={{ width: `${(100 * a) / max}%` }} /><span className="pequeno">{a}%</span>
-                </span>
-                <span className="intel-es-b">
-                  <span className="es-s" style={{ width: `${(100 * b) / max}%` }} /><span className="pequeno"><b>{b}%</b>{b - a >= 10 && <span className="intel-mini pior"> +{b - a}</span>}</span>
-                </span>
+              <div key={c.codigo} title={meses.map((m, i) => `${rotMes(m.mes)}: ${v[i]}% (${m.cats[c.codigo] ?? 0} de ${m.vistorias})`).join('\n')}>
+                <div className="intel-multi-n">{c.nome}</div>
+                <div className="intel-multi-v">{v[v.length - 1]}% {dif !== 0 && <span className={`intel-mini ${dif > 0 ? 'pior' : 'melhor'}`}>{dif > 0 ? '▲' : '▼'}{Math.abs(dif)}</span>}</div>
+                <svg viewBox="0 0 120 44" preserveAspectRatio="none" aria-hidden><polygon className="area" points={`0,44 ${pts} 120,44`} /><polyline fill="none" points={pts} /></svg>
+                <div className="intel-multi-e"><span>{rotMes(meses[0].mes)}</span><span>{rotMes(meses[meses.length - 1].mes)}</span></div>
               </div>
             );
           })}
@@ -302,119 +411,78 @@ function EntradaSaida({ d }: { d: IntelPainel }) {
   );
 }
 
-/** Linha do tempo mês a mês: % das vistorias do mês com cada problema (as 4 categorias que mais aparecem, ou a escolhida). */
-function LinhaDoTempo({ d, cat }: { d: IntelPainel; cat?: string }) {
-  const [hover, setHover] = useState<number | null>(null);
-  const cats = (cat ? d.por_categoria.filter((c) => c.codigo === cat) : d.por_categoria.filter((c) => c.codigo !== 'outros').slice(0, 4));
-  const serie = d.serie;
-  const W = 760, H = 220, pl = 36, pr = 12, pt = 12, pb = 28;
-  const n = serie.length;
-  const x = (i: number) => pl + (n <= 1 ? (W - pl - pr) / 2 : (i * (W - pl - pr)) / (n - 1));
-  const valores = serie.map((s) => Object.fromEntries(cats.map((c) => [c.codigo, s.vistorias ? pct(s.cats[c.codigo] ?? 0, s.vistorias) : null])));
-  const max = Math.max(10, ...valores.flatMap((v) => Object.values(v).filter((y): y is number => y != null)));
-  const topo = Math.ceil(max / 10) * 10;
-  const y = (v: number) => pt + (H - pt - pb) * (1 - v / topo);
-  return (
-    <section className="card pilha">
-      <div className="intel-h"><h2>Linha do tempo</h2><span className="suave pequeno">% das vistorias de cada mês com o problema · meses com menos de {POUCOS} vistorias em cinza</span></div>
-      <div className="intel-legenda pequeno">
-        {cats.map((c) => <span key={c.codigo}><i style={{ background: c.cor }} />{c.nome}</span>)}
-      </div>
-      <div className="intel-graf" onMouseLeave={() => setHover(null)}>
-        <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Linha do tempo dos problemas por mês">
-          {[0, 0.25, 0.5, 0.75, 1].map((t) => (
-            <g key={t}>
-              <line x1={pl} x2={W - pr} y1={y(topo * t)} y2={y(topo * t)} className="grade" />
-              <text x={pl - 6} y={y(topo * t) + 4} className="eixo" textAnchor="end">{Math.round(topo * t)}%</text>
-            </g>
-          ))}
-          {serie.map((s, i) => (
-            <g key={s.mes}>
-              {s.vistorias > 0 && s.vistorias < POUCOS && <rect x={x(i) - 8} y={pt} width={16} height={H - pt - pb} className="poucos" />}
-              {(n <= 12 || i % Math.ceil(n / 12) === 0) && <text x={x(i)} y={H - 8} className="eixo" textAnchor="middle">{rotMes(s.mes)}</text>}
-              <rect x={x(i) - (W - pl - pr) / Math.max(1, n) / 2} y={pt} width={(W - pl - pr) / Math.max(1, n)} height={H - pt - pb} fill="transparent" onMouseEnter={() => setHover(i)} />
-            </g>
-          ))}
-          {hover != null && <line x1={x(hover)} x2={x(hover)} y1={pt} y2={H - pb} className="cruz" />}
-          {cats.map((c) => {
-            const pts = valores.map((v, i) => (v[c.codigo] == null ? null : [x(i), y(v[c.codigo] as number)] as const));
-            const caminho = pts.reduce((acc, p0, i) => (p0 ? `${acc}${acc && pts[i - 1] ? 'L' : 'M'}${p0[0].toFixed(1)},${p0[1].toFixed(1)}` : acc), '');
-            return (
-              <g key={c.codigo}>
-                <path d={caminho} fill="none" stroke={c.cor} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
-                {pts.map((p0, i) => p0 && <circle key={i} cx={p0[0]} cy={p0[1]} r={hover === i ? 5 : 3.5} fill={c.cor} stroke="var(--card)" strokeWidth={2} />)}
-              </g>
-            );
-          })}
-        </svg>
-        {hover != null && serie[hover] && (
-          <div className="intel-tip" style={{ left: `${(100 * x(hover)) / W}%` }}>
-            <b>{rotMes(serie[hover].mes)}</b> · {serie[hover].vistorias} vistorias{serie[hover].vistorias < POUCOS && serie[hover].vistorias > 0 ? ' (poucos dados)' : ''}
-            {cats.map((c) => <div key={c.codigo}><i style={{ background: c.cor }} />{c.nome}: <b>{valores[hover][c.codigo] ?? '—'}{valores[hover][c.codigo] != null ? '%' : ''}</b> ({serie[hover].cats[c.codigo] ?? 0})</div>)}
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
-
 const DIMS: Dim[] = ['bairro', 'predio', 'endereco', 'cidade', 'regiao', 'imob'];
-function Camadas({ d, dim, setDim, nomeCat, verTabela, setVerTabela, aoAbrir }: {
+/** Onde estão os problemas: mapa de calor (camada × problema) e os 10 locais mais críticos com semáforo. */
+function Camadas({ d, dim, setDim, aoAbrir }: {
   d: IntelPainel; dim: Dim; setDim: (x: Dim) => void; nomeCat: Record<string, { nome: string; cor: string }>;
   verTabela: boolean; setVerTabela: (v: boolean) => void; aoAbrir: (tipo: string, chave: string) => void;
 }) {
   const lista: Camada[] = d.camadas[dim] ?? [];
-  const [so, setSo] = useState(false);
-  const mostrar = so ? lista.filter((l) => l.vistorias >= POUCOS) : lista;
+  const cats = d.por_categoria.filter((c) => c.vistorias > 0).slice(0, 9);
+  const linhas = [...lista].sort((a, b) => b.vistorias - a.vistorias || b.itens - a.itens).slice(0, 14);
+  const media = d.resumo.vistorias ? d.resumo.itens_problema / d.resumo.vistorias : 0;
+  const porV = (l: Camada) => (l.vistorias ? l.itens / l.vistorias : 0);
+  // críticos: mais problemas por vistoria; quem tem base (5+) vem antes
+  const top = [...lista].filter((l) => l.itens > 0).sort((a, b) => Number(b.vistorias >= POUCOS) - Number(a.vistorias >= POUCOS) || porV(b) - porV(a)).slice(0, 10);
+  const maxV = Math.max(1, ...top.map(porV));
+  const fundo = (v: number) => { const t = Math.min(1, v / 80); return `rgb(${Math.round(238 - 214 * t)},${Math.round(242 - 195 * t)},${Math.round(247 - 167 * t)})`; };
+  const local = (l: Camada) => <><b>{l.nome}</b>{(dim === 'bairro' || dim === 'predio' || dim === 'endereco') && l.cidade ? <span className="suave"> · {l.cidade}</span> : null}</>;
   return (
-    <section className="card pilha">
-      <div className="intel-h">
-        <h2>Onde estão os problemas</h2>
-        <span className="suave pequeno">ordenado por vistorias com problema · toque numa linha para ver a ficha com o histórico</span>
-      </div>
-      <div className="linha">
-        <div className="vt-seg" role="tablist" aria-label="Camada">
+    <>
+      <section className="card pilha">
+        <div className="intel-h"><h2>Mapa de calor: {ROTULO_DIM[dim].toLowerCase()} × problema</h2>
+          <span className="suave pequeno">% das vistorias do local com cada problema · quanto mais escuro, mais frequente · cinza = menos de {POUCOS} vistorias (poucos dados) · toque na linha para ver a ficha</span></div>
+        <div className="vt-seg" role="tablist" aria-label="Ver por">
           {DIMS.map((x) => <button key={x} role="tab" aria-selected={dim === x} aria-pressed={dim === x} onClick={() => setDim(x)}>{ROTULO_DIM[x]}</button>)}
         </div>
-        <label className="linha pequeno suave"><input type="checkbox" checked={so} onChange={(e) => setSo(e.target.checked)} />Só com {POUCOS}+ vistorias</label>
-        <button className="btn btn-fantasma" onClick={() => setVerTabela(!verTabela)}>{verTabela ? 'Ver em barras' : 'Ver em tabela'}</button>
-      </div>
-      {!mostrar.length ? <div className="suave">{dim === 'predio' ? 'Nenhum prédio com mais de uma vistoria no período ainda.' : 'Nada para mostrar com estes filtros.'}</div> : verTabela ? (
-        <div className="card-tabela">
-          <table className="tabela">
-            <thead><tr><th>{ROTULO_DIM[dim]}</th><th>Vistorias</th><th>Com problema</th><th>%</th><th>Itens</th><th>Mais frequentes</th></tr></thead>
-            <tbody>
-              {mostrar.map((l) => (
-                <tr key={l.chave} className="clicavel" onClick={() => aoAbrir(dim, l.chave)}>
-                  <td className="forte">{l.nome}{dim === 'bairro' && l.cidade ? <span className="suave"> · {l.cidade}</span> : null}</td>
-                  <td>{l.vistorias}</td><td>{l.com_problema}</td><td>{pct(l.com_problema, l.vistorias)}%</td><td>{l.itens}</td>
-                  <td>{l.top.map((t) => nomeCat[t.categoria]?.nome ?? t.categoria).join(', ')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <div className="intel-ranking">
-          {mostrar.slice(0, 30).map((l) => {
-            const v = pct(l.com_problema, l.vistorias);
-            return (
-              <button key={l.chave} className="intel-rank-l" onClick={() => aoAbrir(dim, l.chave)} title={`${l.nome}: ${l.com_problema} de ${l.vistorias} vistorias com problema (${v}%)`}>
-                <span className="intel-rank-nome">
-                  <b>{l.nome}</b>{(dim === 'bairro' || dim === 'predio' || dim === 'endereco') && l.cidade ? <span className="suave"> · {l.cidade}</span> : null}
-                  {l.vistorias < POUCOS && <span className="selo intel-poucos">poucos dados</span>}
-                </span>
-                <span className="intel-rank-barra"><span style={{ width: `${v}%` }} /></span>
-                <span className="intel-rank-v"><b>{v}%</b> <span className="suave pequeno">{l.com_problema}/{l.vistorias}</span></span>
-                <span className="intel-rank-top">
-                  {l.top.map((t) => <span key={t.categoria} className="intel-tag"><i style={{ background: nomeCat[t.categoria]?.cor }} />{nomeCat[t.categoria]?.nome ?? t.categoria} <b>{t.n}</b></span>)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      )}
-    </section>
+        {!linhas.length ? <div className="suave">{dim === 'predio' ? 'Nenhum prédio com mais de uma vistoria no período ainda.' : 'Nada para mostrar com estes filtros.'}</div> : (
+          <div className="intel-calor-rolo">
+            <table className="intel-calor">
+              <thead><tr><th className="l">{ROTULO_DIM[dim]}</th><th>Vistorias</th>{cats.map((c) => <th key={c.codigo}>{c.nome}</th>)}</tr></thead>
+              <tbody>
+                {linhas.map((l) => (
+                  <tr key={l.chave} onClick={() => aoAbrir(dim, l.chave)}>
+                    <td className="l">{local(l)}</td>
+                    <td className="n">{l.vistorias}</td>
+                    {cats.map((c) => {
+                      const n = l.top.find((t) => t.categoria === c.codigo)?.n ?? 0, v = pct(n, l.vistorias);
+                      return l.vistorias < POUCOS
+                        ? <td key={c.codigo} className="v poucos" title={`${c.nome}: ${n} de ${l.vistorias} (poucos dados)`}>{v}%</td>
+                        : <td key={c.codigo} className="v" style={{ background: fundo(v), color: v > 42 ? '#fff' : undefined }} title={`${c.nome}: ${n} de ${l.vistorias} vistorias`}>{v}%</td>;
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <section className="card pilha">
+        <div className="intel-h"><h2>Top 10 mais críticos · {ROTULO_DIM[dim].toLowerCase()}</h2>
+          <span className="suave pequeno">problemas por vistoria · semáforo contra a média geral ({media.toFixed(1).replace('.', ',')}): vermelho = bem acima · amarelo = perto · verde = abaixo</span></div>
+        {!top.length ? <div className="suave">Nada para mostrar com estes filtros.</div> : (
+          <div className="card-tabela">
+            <table className="tabela intel-top">
+              <thead><tr><th>Local</th><th>Vistorias</th><th>Problemas por vistoria</th><th>Mais frequentes</th></tr></thead>
+              <tbody>
+                {top.map((l) => {
+                  const v = porV(l), cor = l.vistorias < POUCOS ? 'cinza' : v > media * 1.3 ? 'vermelho' : v >= media * 0.8 ? 'amarelo' : 'verde';
+                  return (
+                    <tr key={l.chave} className="clicavel" onClick={() => aoAbrir(dim, l.chave)}>
+                      <td><span className={`intel-farol ${cor}`} title={cor === 'cinza' ? 'Poucos dados' : cor === 'vermelho' ? 'Bem acima da média' : cor === 'amarelo' ? 'Perto da média' : 'Abaixo da média'} />{local(l)}
+                        {l.vistorias < POUCOS && <span className="selo intel-poucos">poucos dados</span>}</td>
+                      <td>{l.vistorias}</td>
+                      <td><span className="intel-top-b"><span><span style={{ width: `${(100 * v) / maxV}%` }} /></span><b>{v.toFixed(1).replace('.', ',')}</b></span></td>
+                      <td>{[...l.top].filter((t) => t.categoria !== 'outros').slice(0, 3).map((t) => <span key={t.categoria} className="intel-tag">{cats.find((c) => c.codigo === t.categoria)?.nome ?? t.categoria} <b>{t.n}</b></span>)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
   );
 }
 

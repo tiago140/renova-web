@@ -8,6 +8,7 @@
 // White-label (docs/WHITE_LABEL.md): laudo.marca troca as cores de marca (--marca, --azul = destaque) e, com logo, o
 // cabeçalho; a cor do TIPO (laudo.cor) é fixa: título, selo, filete do cartão, nº dos ambientes, legenda das fotos.
 // - default <LaudoWebPublico token />: a página externa /l/:token (link `fotos`, sem login), com "Baixar PDF".
+import { ICONES_DICAS, iconeDaDica } from './iconesDicas';
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Icone } from '../ui/Icone';
 import { Carregando, Visualizador, useAviso, type FotoVer } from '../ui/comum';
@@ -117,9 +118,9 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
         )}
         {!!laudo.cuidados?.length && (
           <>
-            <section className="lw-cuide" aria-label="Cuide como se fosse seu">
-              <div className="lw-cuide-tit">CUIDE COMO SE FOSSE SEU!</div>
-              <div className="lw-cuidados">{laudo.cuidados.map(([r, t]) => <div key={r}><b>{r}:</b> {t}</div>)}</div>
+            <section className="lw-cuide" aria-label="Dicas para uma locação tranquila">
+              <div className="lw-cuide-tit">DICAS PARA UMA LOCAÇÃO TRANQUILA</div>
+              <div className="lw-cuidados">{laudo.cuidados.map(([r, t]) => <div key={r}><IconeDica nome={iconeDaDica(r)} /><span><b>{r}:</b> {t}</span></div>)}</div>
             </section>
             {laudo.aviso_telas && <p className="lw-corrido" style={{ marginTop: 10 }}>{laudo.aviso_telas}</p>}
           </>
@@ -1037,5 +1038,17 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
       <button className="btn" onClick={imprimirComPartes}><Icone nome="imprimir" />Imprimir</button>
       <button className="btn btn-primario" disabled={gerando} onClick={() => pdf(false, true)}><Icone nome="baixo" />{gerando ? 'Gerando…' : 'Baixar PDF'}</button>
     </div>
+  );
+}
+
+/** Figura pequena de uma dica do quadro "Dicas para uma locação tranquila" (traço fino, cor de destaque). */
+function IconeDica({ nome }: { nome: string }) {
+  return (
+    <svg className="lw-dica-ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      {(ICONES_DICAS[nome] ?? ICONES_DICAS.certo).map((f, i) => (f[0] === 'l' ? <line key={i} x1={f[1]} y1={f[2]} x2={f[3]} y2={f[4]} />
+        : f[0] === 'c' ? <circle key={i} cx={f[1]} cy={f[2]} r={f[3]} />
+          : f[0] === 'r' ? <rect key={i} x={f[1]} y={f[2]} width={f[3]} height={f[4]} rx={1.2} />
+            : <path key={i} d={`M${f[1].map((q) => q.join(',')).join('L')}${f[2] ? 'Z' : ''}`} />))}
+    </svg>
   );
 }

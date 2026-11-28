@@ -9,7 +9,7 @@ Ordem do PDF:
    (ambientes, itens, fotos/vídeos, duração), selo FAXINADO (verde) / NÃO FAXINADO (laranja), dados extras e,
    se houver `concluida_fora_do_local`, a linha discreta "Vistoria concluída a 1,2 km do endereço do imóvel.";
 2. VISUALIZAÇÃO EXTERNA DO LAUDO (TOTAL DE N FOTOS/VÍDEOS) com QR;
-3. CONSIDERAÇÕES INICIAIS (prazo por extenso em negrito) + "CUIDE COMO SE FOSSE SEU!" + aviso das telas;
+3. CONSIDERAÇÕES INICIAIS (prazo por extenso em negrito) + "DICAS PARA UMA LOCAÇÃO TRANQUILA" + aviso das telas;
 4. AMBIENTES: barra escura "nº + nome" e itens em texto corrido justificado "1.1 - Teto: ..." (nº em mono
    azul; subitens 3.2.1 recuados 8 mm) — ou a tabela ITEM | DESCRIÇÃO com estilo_itens="tabela" —
    seguidos da grade de fotos (3 por linha, legenda de 1 linha, "#0001"; repetidas agrupadas, sem selo) e, na mesma grade,
@@ -1977,6 +1977,93 @@ def _data_extenso(d):
     return f"{d.day} de {MESES[d.month - 1]} de {d.year}"
 
 
+# Figuras pequenas do quadro "Dicas para uma locação tranquila" (Tiago, 28/11/2026): traço fino numa grade 24×24
+# (y para baixo, como SVG). 'l' = linha, 'c' = círculo, 'r' = retângulo (x, y, largura, altura), 'p' = linha quebrada
+# (pontos, fecha?). A mesma lista está em painel/src/externo/iconesDicas.ts — mude nos dois.
+ICONES_DICAS = {
+    "chama": [("p", [(12, 3), (16, 9), (17, 14), (15, 19), (12, 21), (9, 19), (7, 14), (9, 10), (10.5, 12.5)], True)],
+    "neve": [("l", 12, 3, 12, 21), ("l", 4.2, 7.5, 19.8, 16.5), ("l", 4.2, 16.5, 19.8, 7.5),
+             ("p", [(9.5, 4.5), (12, 7), (14.5, 4.5)], False), ("p", [(9.5, 19.5), (12, 17), (14.5, 19.5)], False)],
+    "janela": [("r", 4, 3, 16, 18), ("l", 12, 3, 12, 21), ("l", 4, 12, 20, 12)],
+    "gota": [("p", [(12, 3), (17, 11), (18, 15), (16, 19), (12, 21), (8, 19), (6, 15), (7, 11)], True)],
+    "ralo": [("c", 12, 12, 9), ("l", 8, 8.5, 16, 8.5), ("l", 6.5, 12, 17.5, 12), ("l", 8, 15.5, 16, 15.5)],
+    "ondas": [("p", [(3, 8), (6, 6), (9, 8), (12, 6), (15, 8), (18, 6), (21, 8)], False),
+              ("p", [(3, 13), (6, 11), (9, 13), (12, 11), (15, 13), (18, 11), (21, 13)], False),
+              ("p", [(3, 18), (6, 16), (9, 18), (12, 16), (15, 18), (18, 16), (21, 18)], False)],
+    "sofa": [("r", 7, 5, 10, 6), ("r", 4, 11, 16, 6), ("l", 6, 17, 6, 20), ("l", 18, 17, 18, 20)],
+    "porta": [("r", 6, 3, 12, 18), ("c", 15, 12.5, 0.9), ("l", 3, 21, 21, 21)],
+    "folha": [("l", 12, 21, 12, 11), ("p", [(12, 11), (7, 9.5), (6, 4), (11, 5)], True),
+              ("p", [(12, 15), (17, 13.5), (19, 8), (14, 9)], True)],
+    "casa": [("p", [(3, 11.5), (12, 4), (21, 11.5)], False), ("p", [(6, 9.5), (6, 20), (18, 20), (18, 9.5)], False)],
+    "tela": [("r", 4, 4, 16, 16), ("l", 9.3, 4, 9.3, 20), ("l", 14.7, 4, 14.7, 20), ("l", 4, 9.3, 20, 9.3),
+             ("l", 4, 14.7, 20, 14.7)],
+    "raio": [("p", [(13, 3), (6, 13), (11, 13), (10, 21), (18, 10), (13, 10)], True)],
+    "chave": [("c", 8, 12, 4), ("l", 12, 12, 21, 12), ("l", 18, 12, 18, 15.5), ("l", 21, 12, 21, 14.5)],
+    "certo": [("c", 12, 12, 9), ("p", [(8, 12), (11, 15), (16, 9)], False)],
+}
+# rótulo da dica (sem acento, minúsculo) → figura; a primeira palavra-chave que aparecer vale; nenhuma = "certo"
+ICONE_DA_DICA = [
+    ("chama", ("aquecedor", "gas", "fogao", "lareira", "churrasqueira")),
+    ("neve", ("ar-condicionado", "ar condicionado", "climatiz")),
+    ("tela", ("tela", "rede de protecao")),
+    ("janela", ("cortina", "vidro", "janela", "persiana")),
+    ("gota", ("banheiro", "chuveiro", "box", "vaso")),
+    ("ralo", ("calha", "ralo", "sifao", "esgoto", "caixa de gordura")),
+    ("ondas", ("hidro", "piscina", "banheira", "caixa d")),
+    ("sofa", ("piso", "mobilia", "movel", "moveis", "armario")),
+    ("porta", ("porta", "azulejo", "rejunte", "parede", "pintura")),
+    ("folha", ("quintal", "jardim", "planta", "grama")),
+    ("casa", ("teto", "telhado", "forro", "laje")),
+    ("raio", ("eletric", "tomada", "luz", "lampada", "chuveiro eletrico")),
+    ("chave", ("chave", "fechadura", "portao", "controle")),
+]
+
+
+def icone_da_dica(rotulo):
+    t = "".join(c for c in unicodedata.normalize("NFD", str(rotulo or "").lower()) if unicodedata.category(c) != "Mn")
+    for nome, chaves in ICONE_DA_DICA:
+        if any(k in t for k in chaves):
+            return nome
+    return "certo"
+
+
+class IconeDica(Flowable):
+    """Figura pequena de uma dica: traço fino na cor de destaque."""
+
+    def __init__(self, nome, cor, tam=4.6 * mm):
+        super().__init__()
+        self.nome, self.cor, self.tam = nome, cor, tam
+        self.width = self.height = tam
+
+    def wrap(self, *_):
+        return self.tam, self.tam
+
+    def draw(self):
+        c, e = self.canv, self.tam / 24.0
+        c.saveState()
+        c.setStrokeColor(self.cor)
+        c.setLineWidth(max(0.6, 1.5 * e))
+        c.setLineCap(1)
+        c.setLineJoin(1)
+        y = lambda v: (24 - v) * e
+        for f in ICONES_DICAS.get(self.nome) or ICONES_DICAS["certo"]:
+            if f[0] == "l":
+                c.line(f[1] * e, y(f[2]), f[3] * e, y(f[4]))
+            elif f[0] == "c":
+                c.circle(f[1] * e, y(f[2]), f[3] * e, stroke=1, fill=0)
+            elif f[0] == "r":
+                c.roundRect(f[1] * e, y(f[2] + f[4]), f[3] * e, f[4] * e, 1.2 * e, stroke=1, fill=0)
+            else:
+                pth = c.beginPath()
+                pth.moveTo(f[1][0][0] * e, y(f[1][0][1]))
+                for px, py in f[1][1:]:
+                    pth.lineTo(px * e, y(py))
+                if f[2]:
+                    pth.close()
+                c.drawPath(pth, stroke=1, fill=0)
+        c.restoreState()
+
+
 class TituloSecao(Flowable):
     """Título de seção: caixa alta em Lato Black e linha fina (sem a linha: `filete=False`, como em AMBIENTES)."""
 
@@ -2294,20 +2381,24 @@ def _consideracoes_iniciais(laudo, dias, txt=None):
         cor = TEMA.destaque
         hexa = "#" + cor.hexval()[2:]
         titulo_cuidados = Paragraph(
-            f'<font color="{hexa}">CUIDE COMO SE FOSSE SEU!</font>',
+            f'<font color="{hexa}">DICAS PARA UMA LOCAÇÃO TRANQUILA</font>',
             ParagraphStyle("cui_t", parent=estilo_subtitulo, fontName=SANS_X, fontSize=_f(11.5), leading=_f(15),
                            textColor=cor, spaceBefore=0, spaceAfter=0))
-        cel = [Paragraph(f'<font name="{SANS_X}" color="{hexa}">{r}:</font> {t}', estilo_cuidado)
-               for r, t in cuidados]
-        if len(cel) % 2:
-            cel.append("")
+        # cada dica com uma figura pequena na frente (Tiago, 28/11/2026)
+        cel = []
+        for r, t in cuidados:
+            cel += [IconeDica(icone_da_dica(r), cor), Paragraph(f'<font name="{SANS_X}" color="{hexa}">{r}:</font> {t}', estilo_cuidado)]
+        if len(cel) % 4:
+            cel += ["", ""]
         borda = 5 * mm
+        fig = 6.6 * mm
         meia = (LARGURA_UTIL - 2 * borda - 1.5 * mm) / 2
-        t = Table([cel[i:i + 2] for i in range(0, len(cel), 2)], colWidths=[meia, meia], spaceBefore=0)
+        t = Table([cel[i:i + 4] for i in range(0, len(cel), 4)], colWidths=[fig, meia - fig, fig, meia - fig], spaceBefore=0)
         t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
-                               ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (0, -1), 4 * mm),
-                               ("RIGHTPADDING", (1, 0), (1, -1), 0),
+                               ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                               ("RIGHTPADDING", (1, 0), (1, -1), 4 * mm),
                                ("TOPPADDING", (0, 0), (-1, -1), 0.6 * mm),
+                               ("TOPPADDING", (0, 0), (0, -1), 1.1 * mm), ("TOPPADDING", (2, 0), (2, -1), 1.1 * mm),
                                ("BOTTOMPADDING", (0, 0), (-1, -1), 2.2 * mm)]))
         quadro = Table([[titulo_cuidados], [t]], colWidths=[LARGURA_UTIL])
         quadro.setStyle(TableStyle([

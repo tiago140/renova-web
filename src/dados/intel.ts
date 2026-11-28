@@ -19,7 +19,7 @@ export interface IntelPainel {
     vistorias_ant: number; com_problema_ant: number; ultima_leitura: string | null; pendentes: number; sugestoes: number;
   };
   por_categoria: PorCategoria[];
-  serie: { mes: string; vistorias: number; com_problema: number; cats: Record<string, number> }[];
+  serie: { mes: string; vistorias: number; com_problema: number; itens?: number; danificados?: number; cats: Record<string, number> }[];
   camadas: Partial<Record<Dim, Camada[]>>;
   entrada_saida: { codigo: string; nome: string; cor: string; entrada: number; saida: number }[];
   base_tipos: { ENTRADA: number; SAIDA: number };
@@ -198,7 +198,7 @@ function demoPainel(de: string | null, ate: string | null, f: FiltrosIntel): Int
     const l = cur.filter((v) => v.data.startsWith(m));
     const cats: Record<string, number> = {};
     for (const v of l) for (const c of new Set(probsDe(v).map((p) => p.categoria))) cats[c] = (cats[c] ?? 0) + 1;
-    return { mes: m, vistorias: l.length, com_problema: comP(l), cats };
+    return { mes: m, vistorias: l.length, com_problema: comP(l), itens: l.reduce((x, v) => x + probsDe(v).length, 0), danificados: l.reduce((x, v) => x + probsDe(v).filter((q) => q.gravidade === 'danificado').length, 0), cats };
   });
   const chaveDe = (v: VDemo, d: Dim) => ({ cidade: v.cidade, regiao: v.regiao, bairro: `${v.bairro} · ${v.cidade}`, imob: v.imob, predio: v.predio, endereco: `${v.predio}|${v.comp}` })[d];
   const nomeDe = (v: VDemo, d: Dim) => ({ cidade: v.cidade, regiao: v.regiao, bairro: v.bairro, imob: v.imobNome, predio: v.predioNome, endereco: [v.predioNome, v.comp].filter(Boolean).join(' · ') })[d];
@@ -213,7 +213,7 @@ function demoPainel(de: string | null, ate: string | null, f: FiltrosIntel): Int
         for (const v of l) for (const c of new Set(probsDe(v).map((p) => p.categoria))) t.set(c, (t.get(c) ?? 0) + 1);
         return {
           chave: k, nome: nomeDe(l[0], d), vistorias: l.length, com_problema: comP(l), itens: l.reduce((s, v) => s + probsDe(v).length, 0),
-          top: [...t.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([categoria, n]) => ({ categoria, n })),
+          top: [...t.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20).map(([categoria, n]) => ({ categoria, n })),
           cidade: l[0].cidade, lat: l[0].lat, lng: l[0].lng,
         };
       }).sort((a, b) => b.com_problema - a.com_problema || b.vistorias - a.vistorias).slice(0, 60);

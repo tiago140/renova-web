@@ -100,3 +100,57 @@
   .intel-kpi-n { font-size: 28px; }
   .intel-barra select.entrada { min-width: 0; flex: 1 1 140px; }
 }
+
+/* ---- desenho de painel executivo (28/11/2026): destaques, indicadores com tendência, Pareto, halteres, mapa de calor ---- */
+.intel-destaques { background: var(--marinho); color: #fff; border-radius: var(--raio); padding: 14px 16px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; font-size: 14px; }
+.intel-destaques b { display: block; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; opacity: .7; margin-bottom: 2px; }
+.intel-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.intel-kpi-txt { font-size: 22px; line-height: 1.25; min-height: 37px; display: flex; align-items: center; }
+.intel-spark { width: 100%; height: 34px; margin-top: 4px; display: block; }
+.intel-spark polyline { stroke: var(--marinho); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.intel-mini-vazio { height: 38px; }
+.intel-graf .rotulo { font-size: 12px; font-weight: 700; fill: var(--texto); font-family: var(--corpo); }
+.intel-graf .eixo.nome { fill: var(--texto); }
+.intel-pareto-b { cursor: pointer; }
+.intel-pareto-b rect.forte { fill: var(--marinho); }
+.intel-pareto-b rect.fraco { fill: #8FA3BF; }
+.intel-pareto-b rect.sel { fill: #D9480F; }
+.intel-pareto-b:hover rect { opacity: .85; }
+.intel-graf .acum { stroke: #D9480F; stroke-width: 2; }
+.intel-graf .acum-p { fill: #D9480F; stroke: var(--card); stroke-width: 2; }
+.intel-graf .acum-t { font-size: 10.5px; font-weight: 600; fill: #B93C0A; font-family: var(--corpo); }
+.intel-graf .nome-l { font-size: 12.5px; font-weight: 600; fill: var(--texto); font-family: var(--corpo); }
+.intel-graf .haste { stroke: #C9D2DF; stroke-width: 4; }
+.intel-graf circle.es-e, .intel-legenda i.es-e { fill: #8FA3BF; background: #8FA3BF; }
+.intel-graf circle.es-s, .intel-legenda i.es-s { fill: var(--marinho); background: var(--marinho); }
+.intel-graf .dif { font-size: 11.5px; font-weight: 700; fill: var(--texto); font-family: var(--corpo); }
+.intel-graf .dif.pior { fill: var(--pendente); }
+.intel-multi { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.intel-multi > div { border: 1px solid var(--soft); border-radius: 8px; padding: 8px 10px; }
+.intel-multi-n { font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.intel-multi-v { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.intel-multi svg { width: 100%; height: 44px; display: block; }
+.intel-multi svg polyline { stroke: var(--marinho); stroke-width: 2; vector-effect: non-scaling-stroke; }
+.intel-multi svg .area { fill: #E6ECF4; }
+.intel-multi-e { display: flex; justify-content: space-between; font-size: 10px; color: var(--suave); }
+.intel-calor-rolo { overflow-x: auto; }
+.intel-calor { border-collapse: separate; border-spacing: 2px; width: 100%; font-size: 12.5px; min-width: 720px; }
+.intel-calor th { font-size: 11px; color: var(--suave); font-weight: 600; text-align: center; padding: 4px 6px; }
+.intel-calor th.l, .intel-calor td.l { text-align: left; }
+.intel-calor td.l { padding: 4px 10px 4px 0; white-space: nowrap; max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+.intel-calor td.n { text-align: center; color: var(--suave); font-variant-numeric: tabular-nums; }
+.intel-calor td.v { height: 30px; text-align: center; font-weight: 600; border-radius: 4px; font-variant-numeric: tabular-nums; min-width: 64px; }
+.intel-calor td.v.poucos { background: var(--soft); color: #9AA3B0; font-weight: 500; }
+.intel-calor tbody tr { cursor: pointer; }
+.intel-calor tbody tr:hover td.l { text-decoration: underline; }
+.intel-farol { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
+.intel-farol.vermelho { background: #D92D20; } .intel-farol.amarelo { background: #F2A600; } .intel-farol.verde { background: #18794E; } .intel-farol.cinza { background: #C9D2DF; }
+.intel-top-b { display: flex; align-items: center; gap: 8px; min-width: 140px; }
+.intel-top-b > span { flex: 1; background: var(--soft); border-radius: 4px; height: 8px; overflow: hidden; }
+.intel-top-b > span > span { display: block; height: 100%; background: var(--marinho); border-radius: 0 4px 4px 0; }
+.intel-top .intel-tag { margin: 1px 4px 1px 0; }
+@media (max-width: 1000px) {
+  .intel-destaques { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .intel-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .intel-multi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
