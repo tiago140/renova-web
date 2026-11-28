@@ -12,7 +12,7 @@
 .intel-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
 .intel-h h2 { margin: 0; font-size: 17px; }
 .intel-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-.intel-kpi { display: flex; flex-direction: column; gap: 4px; }
+.intel-kpi { display: flex; flex-direction: column; gap: 4px; align-self: stretch; }
 .intel-kpi-r { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); }
 .intel-kpi-n { font-size: 34px; font-weight: 700; color: var(--texto); line-height: 1.1; font-variant-numeric: tabular-nums; }
 .intel-kpi-n small { font-size: 18px; margin-left: 2px; }
@@ -154,3 +154,23 @@
   .intel-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .intel-multi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* ---- Indicadores › Fechamentos ---- */
+.ind-ticket { display: flex; flex-direction: column; gap: 5px; }
+.ind-ticket-l { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) 96px; gap: 10px; align-items: center; font-size: 13px; }
+.ind-ticket-l.curto { grid-template-columns: 110px minmax(0, 1fr) 84px; }
+.ind-ticket-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+.ind-ticket-b { position: relative; height: 12px; background: var(--soft); border-radius: 4px; }
+.ind-ticket-b > span { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+.ind-ticket-b > span.ok { background: var(--marinho); } .ind-ticket-b > span.baixo { background: #D92D20; }
+.ind-ticket-b > i { position: absolute; top: -3px; bottom: -3px; width: 0; border-left: 2px dashed #1B2433; }
+.ind-ticket-v { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ind-porque { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.ind-piso { stroke: #1B2433; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.ind-linha { stroke: var(--marinho); stroke-width: 2; }
+.ind-p { fill: var(--marinho); stroke: var(--card); stroke-width: 2; } .ind-p.baixo { fill: #D92D20; }
+.ind-div.intel-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ind-div .intel-kpi { border: 1px solid var(--soft); border-radius: 8px; padding: 10px 12px; }
+.intel-kpi-n small { color: var(--suave); font-weight: 600; }
+@media (max-width: 1000px) { .ind-porque { grid-template-columns: minmax(0, 1fr); } .ind-div.intel-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .ind-ticket-l, .ind-ticket-l.curto { grid-template-columns: minmax(0, 1fr) 84px; } .ind-ticket-l .ind-ticket-b { grid-column: 1 / -1; grid-row: 2; } }

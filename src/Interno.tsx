@@ -31,6 +31,7 @@ const Imobiliarias = lazy(() => import('./telas/Imobiliarias'));
 const ImobiliariaFicha = lazy(() => import('./telas/ImobiliariaFicha'));
 const Ajustes = lazy(() => import('./telas/Ajustes'));
 const Inteligencia = lazy(() => import('./telas/Inteligencia'));
+const Indicadores = lazy(() => import('./telas/Indicadores'));
 const Rescisoes = lazy(() => import('./telas/Rescisoes'));
 const AgendarRescisao = lazy(() => import('./telas/Rescisoes').then((m) => ({ default: m.AgendarRescisao })));
 const Orcamentos = lazy(() => import('./telas/Orcamentos'));
@@ -195,6 +196,7 @@ export default function Interno() {
                 <Route path="/imobiliarias/:id" element={<ImobiliariaFicha />} />
                 <Route path="/ajustes" element={<Ajustes />} />
                 <Route path="/inteligencia" element={<Inteligencia />} />
+                <Route path="/indicadores" element={<Indicadores />} />
               </>
             )}
             <Route path="*" element={<Navigate to="/agenda" replace />} />
