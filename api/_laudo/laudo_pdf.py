@@ -141,7 +141,7 @@ CINZA = colors.HexColor("#2E3036")      # rótulos e textos secundários: quase 
 TOM = os.environ.get("LAUDO_TOM", "azul")   # cor dos NUMERAIS (ambiente, item, nº da foto): azul (marinho) | preto
 NUMERO = colors.HexColor({"preto": "#141518", "azul": "#182F50"}.get(TOM, "#182F50"))
 CINZA_CLARO = colors.HexColor("#8A8E96")
-LINHA = colors.HexColor("#D4D7DC")
+LINHA = colors.HexColor("#4B4F57")   # filetes finos (divisão dos ambientes, tabelas, rodapé): cinza quase preto (Tiago, 27/11/2026)
 FUNDO_CLARO = colors.white   # tudo em fundo branco (pedido do Tiago: nada de cinza nem cor de fundo)
 FUNDO_FOTO = colors.white
 
