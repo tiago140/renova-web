@@ -7,6 +7,7 @@ import { type Fechamentos, type ImobFech, indFechamentos } from '../dados/indica
 import { Topo } from '../ui/Layout';
 import { Carregando, Erro, FalhaAtualizar, useCarregar } from '../ui/comum';
 import { dataBr } from '../util';
+import AbaEquipe from './indicadores/Equipe';
 import './vistorias/vistorias.css';
 import './inteligencia.css';
 
@@ -32,21 +33,29 @@ function Var({ agora, antes, bomSubir = true }: { agora: number | null; antes: n
 
 export default function Indicadores() {
   const [meses, setMeses] = useState(6);
+  const [aba, setAba] = useState<'fechamentos' | 'equipe'>('fechamentos');
   const ate = mesAtual(), de = menosMeses(ate, meses - 1);
-  const p = useCarregar(() => indFechamentos(de, ate), [de, ate]);
+  const p = useCarregar(() => (aba === 'fechamentos' ? indFechamentos(de, ate) : Promise.resolve(null)), [de, ate, aba]);
   const d = p.dados;
   return (
     <div className="intel">
-      <Topo titulo="Indicadores" sub="Os números da empresa num lugar só. Fechamentos está pronto; Equipe, Operação, Financeiro e Comercial entram na sequência." />
+      <Topo titulo="Indicadores" sub="Os números da empresa num lugar só. Fechamentos e Equipe estão prontos; Operação, Financeiro e Comercial entram na sequência." />
       <div className="intel-barra">
-        <div className="vt-seg" role="tablist" aria-label="Área"><button role="tab" aria-selected aria-pressed>Fechamentos</button></div>
+        <div className="vt-seg" role="tablist" aria-label="Área">
+          <button role="tab" aria-selected={aba === 'fechamentos'} aria-pressed={aba === 'fechamentos'} onClick={() => setAba('fechamentos')}>Fechamentos</button>
+          <button role="tab" aria-selected={aba === 'equipe'} aria-pressed={aba === 'equipe'} onClick={() => setAba('equipe')}>Equipe</button>
+        </div>
         <div className="vt-seg" role="group" aria-label="Período">
           {[3, 6, 12].map((n) => <button key={n} aria-pressed={meses === n} onClick={() => setMeses(n)}>{n} meses</button>)}
         </div>
         <span className="suave pequeno">{rotMes(de)} a {rotMes(ate)} · o mês atual ainda está aberto</span>
       </div>
-      <FalhaAtualizar erro={p.erro} dados={d} tentar={p.recarregar} />
-      {p.erro && !d ? <Erro erro={p.erro} tentar={p.recarregar} /> : !d ? <Carregando texto="Somando os fechamentos…" /> : <AbaFechamentos d={d} />}
+      {aba === 'equipe' ? <AbaEquipe de={`${de}-01`} ate={new Date().toISOString().slice(0, 10)} /> : (
+        <>
+          <FalhaAtualizar erro={p.erro} dados={d} tentar={p.recarregar} />
+          {p.erro && !d ? <Erro erro={p.erro} tentar={p.recarregar} /> : !d ? <Carregando texto="Somando os fechamentos…" /> : <AbaFechamentos d={d} />}
+        </>
+      )}
     </div>
   );
 }

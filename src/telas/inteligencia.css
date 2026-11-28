@@ -157,7 +157,7 @@
 
 /* ---- Indicadores › Fechamentos ---- */
 .ind-ticket { display: flex; flex-direction: column; gap: 5px; }
-.ind-ticket-l { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) 96px; gap: 10px; align-items: center; font-size: 13px; }
+.ind-ticket-l { display: grid; grid-template-columns: minmax(120px, 220px) minmax(0, 1fr) 116px; gap: 10px; align-items: center; font-size: 13px; }
 .ind-ticket-l.curto { grid-template-columns: 110px minmax(0, 1fr) 84px; }
 .ind-ticket-n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
 .ind-ticket-b { position: relative; height: 12px; background: var(--soft); border-radius: 4px; }
