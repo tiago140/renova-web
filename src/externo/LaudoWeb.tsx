@@ -145,7 +145,8 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
           </>
         )}
 
-        <TituloSecao>Considerações finais</TituloSecao>
+        {/* sem o título "Considerações finais" (Tiago, 28/11/2026) */}
+        <div style={{ height: 18 }} />
         {laudo.glossario && (
           <>
             <Glossario itens={laudo.glossario} />

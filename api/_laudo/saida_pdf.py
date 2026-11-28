@@ -904,7 +904,7 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
     fin = v.get("consideracoes_finais")
     # None: texto da imobiliária + parágrafos legais fixos (prazo, Lei 8.245/91, liberação pela revistoria)
     pars = (txt["finais"] + txt["legal_finais"]) if fin is None else ([fin] if fin else [])
-    finais = [TituloSecao("Considerações finais"), Spacer(1, 1.5 * mm)]
+    finais = [Spacer(1, 4 * mm)]   # sem o título "Considerações finais" (Tiago, 28/11/2026)
     finais += [Paragraph(h, estilo_corrido) for h in pars]
     story += [KeepTogether(finais)]
     story += cartao_contestacao(v.get("link_contestacao"), dias)   # no fim, antes das assinaturas
