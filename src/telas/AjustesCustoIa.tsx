@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   type ConfigIa, type CustoPainel, custoIaPainel, inteiro, milhares, type ModoIa, type Modelo, MODELOS, nomeModelo, type Politica,
-  reais, ROTAS, ROTULO_ORIGEM, ROTULO_ROTA, salvarConfigIa,
+  type PorQue, porQueGastou, reais, ROTAS, ROTULO_ORIGEM, ROTULO_ROTA, salvarConfigIa,
 } from '../dados/custoIa';
 import { Icone } from '../ui/Icone';
 import { Carregando, Erro, useAviso, useCarregar } from '../ui/comum';
@@ -44,8 +44,9 @@ export default function AjustesCustoIa() {
           <h2>Custo da IA</h2>
           <p className="suave" style={{ margin: '6px 0 0' }}>
             Quanto a Nova gasta no app, na revisão do painel e na API, com o orçamento que trava o gasto sozinho.
-            Ao chegar a <b>{c.dados?.politica.orcamento.alerta_pct ?? 80}%</b> do orçamento a equipe é avisada; a 100% a IA passa ao
-            <b> modo mínimo</b> (só regras e correção de texto, sem olhar fotos) até o próximo período, a menos que um gestor libere.
+            Ao chegar a <b>{c.dados?.politica.orcamento.alerta_pct ?? 80}%</b> do mês a equipe é avisada com as maiores causas; o gasto de cada dia
+            segue uma cota (o que sobra ÷ dias que faltam); aos <b>90%</b> as revisões automáticas param e a IA vai ao modo mínimo; aos
+            <b> 100%</b> a IA desliga até o dia 1º — sem liberação.
             Os achados da IA nunca travam o vistoriador no app: eles só orientam a revisão no painel.
           </p>
         </div>
@@ -55,6 +56,7 @@ export default function AjustesCustoIa() {
         <>
           <Situacao d={c.dados} salvando={salvando} salvar={salvar} />
           <Resumo d={c.dados} />
+          <PorQueGastou />
 
           <div className="linha-entre">
             <h3 style={{ margin: 0 }}>Últimos {c.dados.dias} dias</h3>
@@ -89,34 +91,57 @@ export default function AjustesCustoIa() {
   );
 }
 
-function Situacao({ d, salvando, salvar }: { d: CustoPainel; salvando: boolean; salvar: (p: ConfigIa, msg: string) => void }) {
+function Situacao({ d }: { d: CustoPainel; salvando: boolean; salvar: (p: ConfigIa, msg: string) => void }) {
   const o = d.politica.orcamento;
-  const efetivo = d.politica.modo_efetivo;
-  const alerta = (o.pct_mes ?? 0) >= o.alerta_pct || (o.pct_dia ?? 0) >= o.alerta_pct;
+  const bloqueado = d.politica.bloqueado === true || o.estourou === 'mensal';
+  const pausado = d.politica.automatico_pausado === true;
+  const alerta = (o.pct_mes ?? 0) >= o.alerta_pct;
+  const classe = bloqueado || o.estourou === 'reserva' ? 'aviso-erro' : pausado || alerta ? '' : 'aviso-ok';
   return (
-    <div className={`aviso ${efetivo === 'minimo' ? 'aviso-erro' : alerta ? '' : 'aviso-ok'}`}>
-      <Icone nome={efetivo === 'minimo' ? 'alerta' : alerta ? 'info' : 'ok'} />
+    <div className={`aviso ${classe}`}>
+      <Icone nome={bloqueado || o.estourou === 'reserva' ? 'alerta' : pausado || alerta ? 'info' : 'ok'} />
       <div className="cresce">
-        {efetivo === 'minimo' ? (
-          <>
-            <b>Modo mínimo ligado.</b> {d.politica.motivo}
-            {' '}O app segue funcionando (correção de texto com Haiku, sem fotos) e o painel marca os itens críticos para revisão humana.
-            <div style={{ marginTop: 8 }} className="linha">
-              <button className="btn btn-p btn-marinho" disabled={salvando} onClick={() => salvar({ forcar_horas: 4 }, 'IA liberada por 4 horas.')}>Liberar por 4 h</button>
-              <button className="btn btn-p" disabled={salvando} onClick={() => salvar({ forcar_horas: 24 }, 'IA liberada por 24 horas.')}>Liberar até amanhã</button>
-            </div>
-          </>
-        ) : o.forcado ? (
-          <>
-            <b>Orçamento atingido, liberado por um gestor</b> até {dataHoraBr(o.forcar_ate)}{o.forcado_por ? ` (${o.forcado_por})` : ''}. A IA está no modo {d.politica.modo}.
-            {' '}<button className="btn btn-p" disabled={salvando} onClick={() => salvar({ forcar_horas: 0 }, 'Liberação retirada.')}>Tirar a liberação</button>
-          </>
-        ) : alerta ? (
-          <><b>Atenção:</b> o gasto passou de {o.alerta_pct}% do orçamento. A 100% a IA entra no modo mínimo sozinha.</>
-        ) : (
-          <>Dentro do orçamento. Modo <b>{d.politica.modo === 'economico' ? 'econômico' : 'completo'}</b>, redução de custo ativa.</>
+        {d.politica.motivo ? <><b>{bloqueado ? 'IA desligada até o dia 1º.' : pausado ? 'Gasto controlado.' : ''}</b> {d.politica.motivo}</>
+          : alerta ? <><b>Atenção:</b> o gasto passou de {o.alerta_pct}% do mês. Aos {o.reserva_pct ?? 90}% param as revisões automáticas; aos 100% a IA desliga até o dia 1º.</>
+          : <>Dentro do orçamento. Modo <b>{d.politica.modo === 'economico' ? 'econômico' : 'completo'}</b>.</>}
+        {o.cota_dia_brl != null && !bloqueado && (
+          <div className="pequeno" style={{ marginTop: 6 }}>
+            Cota de hoje: <b>{reais(o.cota_dia_brl)}</b> (o que sobra do mês ÷ {o.dias_restantes ?? '—'} dia(s) que faltam) · gasto hoje {reais(o.dia_brl)}.
+          </div>
         )}
+        <div className="pequeno suave" style={{ marginTop: 4 }}>O teto do mês não pode ser liberado: para gastar mais, só aumentando o valor mensal abaixo.</div>
       </div>
+    </div>
+  );
+}
+
+function PorQueGastou() {
+  const c = useCarregar(() => porQueGastou(), []);
+  const p = c.dados;
+  if (c.erro || !p) return null;
+  const nomeCausa = (x: PorQue['causas'][number]) =>
+    `${ROTULO_ORIGEM[x.origem] ?? x.origem} · ${ROTULO_ROTA[x.rota] ?? x.rota} · ${nomeModelo(x.modelo)}`;
+  return (
+    <div className="pilha" style={{ gap: 8 }}>
+      <h3 style={{ margin: '6px 0 0' }}>Por que gastou neste mês</h3>
+      <p className="suave pequeno" style={{ margin: 0 }}>
+        {reais(p.total_brl)} em {inteiro(p.vistorias)} vistorias{p.brl_por_vistoria != null ? ` (${reais(p.brl_por_vistoria)} por vistoria)` : ''}. As maiores causas:
+      </p>
+      <div className="card-tabela" style={{ padding: 0, overflowX: 'auto' }}>
+        <table className="tabela">
+          <thead><tr><th>Uso</th><th className="num">Chamadas</th><th className="num">Gasto</th><th className="num">% do mês</th></tr></thead>
+          <tbody>
+            {p.causas.map((x, k) => (
+              <tr key={k}><td>{nomeCausa(x)}</td><td className="num">{inteiro(x.chamadas)}</td><td className="num">{reais(x.brl)}</td><td className="num">{x.pct == null ? '—' : `${x.pct.toLocaleString('pt-BR')}%`}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {p.dias.length > 0 && (
+        <p className="suave pequeno" style={{ margin: 0 }}>
+          Dias que mais gastaram: {p.dias.map((x) => `${dataBr(x.dia)} (${reais(x.brl)})`).join(' · ')}.
+        </p>
+      )}
     </div>
   );
 }
@@ -330,8 +355,8 @@ function OrcamentoForm({ pol, usdBrl, salvando, salvar }: { pol: Politica; usdBr
         {campo('Câmbio (R$ por US$)', 'usd_brl', usdBrl, 1, 50, 0.05, 'Os preços da API são em dólar.')}
       </div>
       <p className="suave" style={{ margin: 0, fontSize: '0.8rem' }}>
-        Período do mês desde {dataBr(o.inicio_mes)}; o dia vira à meia-noite de Brasília. Ao atingir 100%, a IA entra no modo mínimo
-        sozinha e volta ao normal no próximo período — ou antes, se um gestor liberar aqui.
+        Período do mês desde {dataBr(o.inicio_mes)}; o dia vira à meia-noite de Brasília. O diário é um limite extra: a cota de cada dia
+        já é calculada sozinha pelo mensal. Aos 100% do mensal a IA desliga até o dia 1º; não há liberação.
       </p>
     </div>
   );

@@ -47,7 +47,11 @@ export interface Orcamento {
   pct_dia: number | null;
   inicio_mes: string;
   inicio_dia: string;
-  estourou: 'mensal' | 'diario' | null;
+  estourou: 'mensal' | 'reserva' | 'diario' | null;
+  /** Cota de hoje = o que sobra do mês ÷ dias que faltam (28/11/2026). */
+  cota_dia_brl?: number | null;
+  dias_restantes?: number;
+  reserva_pct?: number;
   forcado: boolean;
   forcar_ate: string | null;
   forcado_por: string | null;
@@ -56,6 +60,8 @@ export interface Orcamento {
 export interface Politica {
   modo: ModoIa;
   modo_efetivo: ModoEfetivo;
+  bloqueado?: boolean;
+  automatico_pausado?: boolean;
   motivo: string | null;
   modelos: Partial<Record<RotaIa, Modelo>>;
   limiares: { nitidez_min: number; brilho_min: number; brilho_max: number };
@@ -117,6 +123,22 @@ async function rpc<T>(nome: string, args: Record<string, unknown> = {}): Promise
 export async function custoIaPainel(dias = 30): Promise<CustoPainel> {
   if (DEMO) return structuredClone(demo(dias));
   return rpc<CustoPainel>('rv_ia_custo_painel', { p_dias: dias });
+}
+
+/** "Por que gastou" (28/11/2026): o gasto do mês por origem/rota/modelo, dias e vistorias que mais pesaram. */
+export interface PorQue {
+  desde: string;
+  total_brl: number;
+  vistorias: number;
+  brl_por_vistoria: number | null;
+  causas: { origem: string; rota: string; modelo: string; chamadas: number; brl: number; pct: number | null }[];
+  dias: { dia: string; chamadas: number; brl: number }[];
+  vistorias_top: { vistoria_id: string; chamadas: number; brl: number }[];
+}
+
+export async function porQueGastou(): Promise<PorQue | null> {
+  if (DEMO) return null;
+  return rpc<PorQue>('rv_ia_por_que', {});
 }
 
 export async function salvarConfigIa(p: ConfigIa): Promise<Politica> {
