@@ -485,3 +485,5 @@ body.lw-sem-reparos .lw-sec-reparos { display: none !important; }
 /* glossário em destaque (28/11/2026): duas colunas (pintura | estado), cada termo com a figura de nível */
 .lw-cuidados.lw-glos2 > .lw-glos-col { display: flex; flex-direction: column; gap: 9px; align-items: stretch; }
 @media (max-width: 640px) { .lw-cuidados.lw-glos2 { grid-template-columns: 1fr; } }
+
+.lw-ass-papel-nome.lw-ass-pp { text-transform: none; letter-spacing: 0; }

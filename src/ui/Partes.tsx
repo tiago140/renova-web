@@ -105,7 +105,7 @@ export function partesParaSalvar(partes: Parte[]): Parte[] {
     if (p.papel === 'procurador' && p.procurador_de?.trim()) x.procurador_de = p.procurador_de.trim();
     if (p.tipo === 'pj') {
       const socios = (p.socios ?? []).filter((s) => s.nome.trim()).slice(0, MAX_SOCIOS)
-        .map((s) => ({ nome: s.nome.trim(), ...(soDigitos(s.documento) ? { documento: soDigitos(s.documento) } : {}), ...(s.cargo?.trim() ? { cargo: s.cargo.trim() } : {}), ...(s.cpf_completo && soDigitos(s.documento).length === 11 ? { cpf_completo: true } : {}) }));
+        .map((s) => ({ nome: s.nome.trim(), ...(soDigitos(s.documento) ? { documento: soDigitos(s.documento) } : {}), ...(s.cargo?.trim() && !s.pp ? { cargo: s.cargo.trim() } : {}), ...(s.pp ? { pp: true } : {}), ...(s.cpf_completo && soDigitos(s.documento).length === 11 ? { cpf_completo: true } : {}) }));
       if (socios.length) x.socios = socios;
     }
     return x;
@@ -146,9 +146,16 @@ function CampoDocumento({ valor, aoMudar, rotulo, completo, aoCompleto }: { valo
 function EditorSocio({ s, aoMudar, aoRemover, n }: { s: SocioParte; aoMudar: (s: SocioParte) => void; aoRemover: () => void; n: number }) {
   return (
     <div className="ped-socio">
-      <label className="campo ped-nome"><span>Sócio / representante {n} (opcional)</span><input value={s.nome} onChange={(e) => aoMudar({ ...s, nome: e.target.value })} placeholder="Nome completo" /></label>
-      <CampoDocumento rotulo="CPF" valor={s.documento} aoMudar={(documento) => aoMudar({ ...s, documento })} completo={s.cpf_completo} aoCompleto={(cpf_completo) => aoMudar({ ...s, cpf_completo })} />
-      <label className="campo ped-cargo"><span>Cargo</span><input value={s.cargo ?? ''} onChange={(e) => aoMudar({ ...s, cargo: e.target.value })} placeholder="Sócio" /></label>
+      {/* quem assina pela empresa: um sócio / representante OU alguém por procuração (p.p.), como a imobiliária (Tiago, 28/11/2026) */}
+      <label className="campo ped-como"><span>Assina como</span>
+        <select value={s.pp ? 'pp' : 'socio'} onChange={(e) => aoMudar({ ...s, pp: e.target.value === 'pp' })}>
+          <option value="socio">Sócio / representante</option>
+          <option value="pp">Por procuração (p.p.)</option>
+        </select>
+      </label>
+      <label className="campo ped-nome"><span>{s.pp ? `Procurador ${n}: pessoa ou empresa` : `Sócio / representante ${n} (opcional)`}</span><input value={s.nome} onChange={(e) => aoMudar({ ...s, nome: e.target.value })} placeholder={s.pp ? 'Ex.: Imobiliária Exemplo Ltda' : 'Nome completo'} /></label>
+      <CampoDocumento rotulo={s.pp ? 'CPF ou CNPJ' : 'CPF'} valor={s.documento} aoMudar={(documento) => aoMudar({ ...s, documento })} completo={s.cpf_completo} aoCompleto={(cpf_completo) => aoMudar({ ...s, cpf_completo })} />
+      {!s.pp && <label className="campo ped-cargo"><span>Cargo</span><input value={s.cargo ?? ''} onChange={(e) => aoMudar({ ...s, cargo: e.target.value })} placeholder="Sócio" /></label>}
       <button type="button" className="btn btn-fantasma btn-p ped-x" onClick={aoRemover} aria-label={`Tirar ${s.nome || 'sócio'}`} title="Tirar"><Icone nome="fechar" tam={16} /></button>
     </div>
   );

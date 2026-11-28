@@ -107,6 +107,9 @@ export interface SocioParte {
   nome: string;
   documento?: string | null; // só dígitos (CPF)
   cargo?: string | null; // ex.: "Sócio"
+  /** Assina POR PROCURAÇÃO (p.p.) pela empresa — ex.: a imobiliária pelo locador (Tiago, 28/11/2026). Aqui o nome é o do
+   *  procurador (pessoa ou empresa) e o documento pode ser CNPJ. Na folha de assinaturas: a razão social e, embaixo, "p.p. Nome". */
+  pp?: boolean;
   cpf_completo?: boolean; // laudo mostra o CPF por inteiro (padrão: mascarado)
   assinado_em?: string | null; // só leitura (laudo)
 }

@@ -2236,11 +2236,14 @@ class LinhaAssinaturas(Flowable):
             linha = unescape(b.get("linha") or "")
             papel, _, resto = linha.partition(" · ")
             tp = _f(self.TAM_PAPEL)
-            papel = _cortar(c, papel.upper(), larg, SANS_X, tp)
+            # "p.p. Fulano" (assina por procuração; Tiago, 28/11/2026) fica como foi escrito, sem caixa alta
+            pp = papel.lower().startswith("p.p.")
+            esp = 0 if pp else 0.6
+            papel = _cortar(c, papel if pp else papel.upper(), larg, SANS_X, tp)
             c.setFillColor(TEMA.destaque)
             c.setFont(SANS_X, tp)
-            c.drawString(x, y, papel, charSpace=0.6)
-            wp = c.stringWidth(papel, SANS_X, tp) + 0.6 * len(papel)
+            c.drawString(x, y, papel, charSpace=esp)
+            wp = c.stringWidth(papel, SANS_X, tp) + esp * len(papel)
             if resto:
                 c.setFillColor(CINZA)
                 c.setFont(SANS, _f(8.4))

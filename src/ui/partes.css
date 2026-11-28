@@ -11,6 +11,8 @@
 .ped-nome { flex: 1 1 220px; }
 .ped-doc { flex: 0 1 170px; }
 .ped-cargo { flex: 0 1 120px; }
+.ped-como { flex: 0 1 190px; }
+.ped-socio .campo select { min-height: 36px; padding-top: 6px; padding-bottom: 6px; font-size: 14px; }
 .ped-de { flex: 1 1 260px; }
 .ped-email { flex: 1 1 220px; }
 .ped-whats { flex: 0 1 170px; }

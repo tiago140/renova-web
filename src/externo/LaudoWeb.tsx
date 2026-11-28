@@ -803,7 +803,8 @@ function PapelAssinatura({ linha }: { linha?: string | null }) {
   const [papel, ...resto] = String(linha ?? '').split(' · ');
   return (
     <div className="lw-ass-papel">
-      <b className="lw-ass-papel-nome">{papel}</b>
+      {/* "p.p. Fulano" (por procuração) fica como foi escrito, sem caixa alta */}
+      <b className={`lw-ass-papel-nome${/^p\.p\./i.test(papel) ? ' lw-ass-pp' : ''}`}>{papel}</b>
       {resto.length > 0 && <span> · {resto.join(' · ')}</span>}
     </div>
   );

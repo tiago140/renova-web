@@ -40,7 +40,7 @@ Entradas:
   garantia locatícia: ela vai no cartão como "Garantia" (fianca → "Seguro fiança", caucao → "Caução", fiador →
   "Fiador", titulo → "Título de capitalização", sem → "Sem garantia"). m2 é a metragem quando o app não informou.
 - partes: partes do contrato (painel-laudo-dados `partes`: rv_vistoria_partes — sem cadastro de pessoas):
-  [{papel, papel_livre?, tipo: "pf"|"pj", nome, documento?, procurador_de?, socios?: [{nome, documento?, cargo?}],
+  [{papel, papel_livre?, tipo: "pf"|"pj", nome, documento?, procurador_de?, socios?: [{nome, documento?, cargo?, pp?}],
   assinado_em?}]. Vão para laudo["assinaturas"] (assinaturas_do_laudo): a folha final ASSINATURAS do PDF e o mesmo
   bloco na versão web, com o CPF mascarado (***.456.789-**) e o CNPJ por inteiro. Sem partes, a folha sai com
   linhas em branco para o locador e o locatário.
@@ -64,7 +64,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 33   # 33: selos novos da saída, reparos por responsável e nome de quem assina pela Renova; 32: dois códigos — o da Renova (REVIST) no título e no rodapé, e o código do contrato (da imobiliária) no cartão; 31: assinaturas sempre em folha nova, empresa junto dos sócios; 30: medidor sem foto não mostra o quadro "FOTO NÃO ENVIADA"; 29: assinatura desenhada do vistoriador e da Renova na folha de assinaturas; 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
+VERSAO_CONVERSOR = 34   # 34: empresa assinando por procuração (p.p.); 33: selos novos da saída, reparos por responsável e nome de quem assina pela Renova; 32: dois códigos — o da Renova (REVIST) no título e no rodapé, e o código do contrato (da imobiliária) no cartão; 31: assinaturas sempre em folha nova, empresa junto dos sócios; 30: medidor sem foto não mostra o quadro "FOTO NÃO ENVIADA"; 29: assinatura desenhada do vistoriador e da Renova na folha de assinaturas; 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
 #                         numa página; 14: textos do corpo 7% maiores, "Cuide" com fundo branco
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
@@ -812,12 +812,21 @@ def assinaturas_do_laudo(partes):
             doc = rotulo_documento(p.get("documento"), p.get("cpf_completo") is True)
             socios = [s for s in (p.get("socios") or []) if isinstance(s, dict) and _txt(s.get("nome"))]
             if _sem_acento(p.get("tipo")) == "pj" and socios:
-                texto = "Pessoa jurídica, representada pelos sócios abaixo"
+                # Por procuração (Tiago, 28/11/2026): quem assina pela empresa pode ser um sócio OU um procurador
+                # ("pp": a imobiliária, por exemplo). No p.p. a linha traz a RAZÃO SOCIAL e, embaixo, "p.p. Procurador".
+                n_pp = sum(1 for s in socios if s.get("pp") is True)
+                como = ("por procuração, conforme abaixo" if n_pp == len(socios)
+                        else "pelos sócios e por procuração, conforme abaixo" if n_pp else "pelos sócios abaixo")
+                texto = f"Pessoa jurídica, representada {como}"
                 if not chave:
-                    texto = f"{papel} · pessoa jurídica, representada pelos sócios abaixo"
+                    texto = f"{papel} · pessoa jurídica, representada {como}"
                 itens.append({"tipo": "empresa", "titulo": " · ".join(x for x in [nome.upper(), doc] if x),
                               "texto": texto, "assinado": _assinado(p.get("assinado_em")),
-                              "socios": [_pessoa(_txt(s.get("nome")),
+                              "socios": [_pessoa(nome.upper(),
+                                                 " · ".join(x for x in ["p.p. " + _txt(s.get("nome")),
+                                                                        rotulo_documento(s.get("documento"), s.get("cpf_completo") is True)] if x),
+                                                 s.get("assinado_em")) if s.get("pp") is True else
+                                         _pessoa(_txt(s.get("nome")),
                                                  " · ".join(x for x in [_txt(s.get("cargo")) or "Sócio",
                                                                         rotulo_documento(s.get("documento"), s.get("cpf_completo") is True)] if x),
                                                  s.get("assinado_em")) for s in socios]})
