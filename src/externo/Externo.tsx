@@ -254,6 +254,9 @@ function Contestar({ d, token, recarregar }: { d: DadosPublicos; token: string; 
 
   return (
     <>
+      {/* Computador: tela cheia, com a identificação e o passo a passo fixos à esquerda e os ambientes à direita. */}
+      <div className="ext-cont">
+      <aside className="ext-lado">
       <div className="card linha-entre" style={{ marginTop: 16, gap: 10, flexWrap: 'wrap' }}>
         <span className="pequeno"><Icone nome="ok" tam={14} /> Contestando como <b>{ident.nome}</b> · CPF {ident.cpf_mascarado ?? formatarDocumento(ident.cpf)} · {ident.email}</span>
         <button className="btn btn-p btn-fantasma" onClick={() => guardarIdent(null)}>Corrigir meus dados</button>
@@ -267,6 +270,8 @@ function Contestar({ d, token, recarregar }: { d: DadosPublicos; token: string; 
           <li>Você recebe no e-mail o comprovante e, depois, as respostas. Acompanhe também por este link, com o seu CPF.</li>
         </ol>
       </div>
+      </aside>
+      <div className="ext-ambs">
       <Ambientes d={d} extra={(i, a) => {
         const r = rasc[i.id];
         if (!r && abrirItem !== i.id) {
@@ -281,6 +286,8 @@ function Contestar({ d, token, recarregar }: { d: DadosPublicos; token: string; 
           />
         );
       }} />
+      </div>
+      </div>
       <div className="ext-barra">
         <div>
           <span className="cresce pequeno">{itensContestados.length ? <><b>{itensContestados.length}</b> {itensContestados.length === 1 ? 'item contestado' : 'itens contestados'}</> : 'Nenhum item contestado ainda'}</span>
@@ -447,13 +454,27 @@ function Identificacao({ d, token, aoIdentificar, outraParte, aoConsultar }: { d
     }
   }
   return (
-    <div className="card" style={{ marginTop: 16 }}>
+    <div className="ext-ident">
+    {/* Computador: a tela é larga, então o passo a passo fica ao lado do formulário (Tiago, 28/11/2026). No celular some. */}
+    <aside className="ext-passos card">
+      <span className="ext-passos-rot">COMO FUNCIONA</span>
+      <h2>Contestar leva poucos minutos</h2>
+      <ol>
+        <li><b>Identifique-se</b><span>Diga se é locador ou locatário e informe nome, CPF e e-mail.</span></li>
+        <li><b>Confira o laudo</b><span>Abra os ambientes e veja o texto e as fotos de cada item.</span></li>
+        <li><b>Conteste o item</b><span>Explique o que não está certo e junte de {MIN_FOTOS} a {d.limites?.fotos_por_apontamento ?? MAX_FOTOS} fotos.</span></li>
+        <li><b>Envie e acompanhe</b><span>O comprovante vai para o seu e-mail e a resposta aparece neste mesmo link.</span></li>
+      </ol>
+      {!d.link.vencido && <div className="ext-passos-prazo"><Icone nome="relogio" tam={16} /><span>Prazo para contestar: <b>{prazoRestante(d.link.expira_em)}</b></span></div>}
+    </aside>
+    <div className="card ext-form">
       <h2 style={{ fontSize: '1.05rem' }}>Antes de começar, identifique-se</h2>
       <p className="suave pequeno" style={{ marginTop: 4 }}>
         Locador e locatário contestam por este mesmo link, cada um com a sua contestação. No e-mail chegam o comprovante do que você enviar e,
         depois, as respostas da Renova. O andamento também fica neste link: é só informar o seu CPF.
       </p>
       <div className="pilha-p" style={{ marginTop: 12 }}>
+        <div className="ext-campos">
         <label className="campo"><span>Você é</span>
           <select value={parte} onChange={(e) => setParte(e.target.value as '' | 'locador' | 'locatario')}>
             <option value="">Escolha…</option><option value="locatario">Locatário (inquilino)</option><option value="locador">Locador (proprietário)</option>
@@ -461,6 +482,7 @@ function Identificacao({ d, token, aoIdentificar, outraParte, aoConsultar }: { d
         <label className="campo"><span>Nome completo</span><input value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" maxLength={120} /></label>
         <label className="campo"><span>CPF</span><input value={cpf} onChange={(e) => setCpf(formatarDocumento(e.target.value))} inputMode="numeric" autoComplete="off" placeholder="000.000.000-00" maxLength={14} /></label>
         <label className="campo"><span>E-mail</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" maxLength={200} /></label>
+        </div>
         <label className="check">
           <input type="checkbox" checked={declaro} onChange={(e) => setDeclaro(e.target.checked)} />
           <span>Declaro que os dados são verdadeiros e que sou a pessoa que vai contestar este laudo.</span>
@@ -470,6 +492,7 @@ function Identificacao({ d, token, aoIdentificar, outraParte, aoConsultar }: { d
         <span className="suave mini">Seus dados ficam só com a Renova e a imobiliária deste imóvel; na tela aparece o CPF mascarado. O CPF é conferido com as partes do laudo.</span>
         {aoConsultar && <button type="button" className="btn btn-fantasma" style={{ whiteSpace: 'normal', height: 'auto', padding: '8px 12px' }} onClick={aoConsultar}>Já enviei a minha contestação: acompanhar pelo CPF</button>}
       </div>
+    </div>
     </div>
   );
 }

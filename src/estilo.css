@@ -607,6 +607,48 @@ nav.side .sel-imob option { color: #000; }
   background: #fff4ec; color: #8a3a0a; font: 500 14px var(--corpo); text-align: left; cursor: pointer; }
 .ext-ajuda:hover { background: #ffe7d6; }
 .ext-ajuda b { letter-spacing: .04em; }
+/* Identificação: formulário e, no computador, o passo a passo ao lado */
+.ext-ident { margin-top: 16px; }
+.ext-campos { display: grid; gap: 12px; }
+.ext-passos { display: none; }
+/* Computador (tela larga): o link ocupa a tela inteira. No celular fica a coluna estreita de sempre. */
+@media (min-width: 1000px) {
+  .ext, .ext-topo .ext-inner, .ext-barra > div { max-width: 1720px; }
+  .ext { padding: 0 40px 120px; }
+  .ext-topo { padding: 30px 0 34px; }
+  .ext-topo .ext-inner, .ext-barra > div { padding-left: 40px; padding-right: 40px; }
+  .ext-topo h1 { font-size: 2rem; margin-top: 10px; }
+  .ext-topo p { font-size: 1.1rem; }
+  .ext-prazo { font-size: 1rem; padding: 8px 16px; }
+  .ext-barra { padding-left: 0; padding-right: 0; }
+  .ext-ajuda { padding: 16px 20px; font-size: 16px; margin-top: 20px; }
+  .ext .card h2 { font-size: 1.25rem; }
+  .ext-ident { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px; align-items: stretch; margin-top: 20px; }
+  .ext-ident > .card { margin: 0; }
+  .ext-form { padding: 34px 38px; }
+  .ext-form h2 { font-size: 1.6rem !important; }
+  .ext-form > p { font-size: 1.02rem !important; }
+  .ext-form .campo input, .ext-form .campo select { height: 50px; font-size: 1.05rem; }
+  .ext-form .btn-primario { height: 54px; font-size: 1.1rem; }
+  .ext-form .check span { font-size: 1.02rem; }
+  .ext-campos { grid-template-columns: 1fr 1fr; gap: 18px 20px; }
+  .ext-passos { display: flex; flex-direction: column; gap: 8px; padding: 34px 38px; background: var(--marinho); color: #fff; border: 0; }
+  .ext-passos-rot { font: 700 13px var(--mono, monospace); letter-spacing: .14em; color: #9fb5ff; }
+  .ext-passos h2 { color: #fff !important; font-size: 1.8rem !important; line-height: 1.2; margin: 2px 0 14px; }
+  .ext-passos ol { list-style: none; counter-reset: p; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 22px; flex: 1; }
+  .ext-passos li { counter-increment: p; display: grid; grid-template-columns: 46px 1fr; column-gap: 16px; align-items: start; }
+  .ext-passos li::before { content: counter(p); grid-row: 1 / span 2; width: 46px; height: 46px; border-radius: 50%; background: #e8590c; color: #fff; font-weight: 800; font-size: 1.15rem; display: grid; place-items: center; }
+  .ext-passos li b { font-size: 1.2rem; }
+  .ext-passos li span { color: #cdd3f2; font-size: 1.02rem; line-height: 1.45; }
+  .ext-passos-prazo { display: flex; gap: 8px; align-items: center; margin-top: 18px; padding: 12px 16px; border-radius: 10px; background: rgba(255, 255, 255, .1); font-size: 1.02rem; }
+  /* contestando: passo a passo fixo à esquerda, ambientes à direita */
+  .ext-cont { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .ext-lado { position: sticky; top: 16px; }
+  .ext-lado .passos { padding-left: 20px; }
+  .ext-lado .passos li { margin-bottom: 8px; }
+  .ext-ambs { padding-top: 4px; }
+  .ext .foto { max-width: 190px; width: calc((100% - 48px) / 6); }
+}
 .ext-prazo { display: inline-flex; gap: 6px; align-items: center; margin-top: 12px; background: rgba(255, 255, 255, 0.1); color: #fff; border-radius: 99px; padding: 5px 12px; font-size: 0.85rem; }
 .num-amb { width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--azul-claro); color: var(--azul); display: grid; place-items: center; font-size: 0.85rem; flex: none; }
 .passos { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
