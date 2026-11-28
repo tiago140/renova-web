@@ -333,6 +333,14 @@ function CartoesVistoria({ laudo, parte }: { laudo: LaudoWebDados; parte: 'fotos
   );
 }
 
+/** Cor do número e do nome do ambiente (e do nº dos itens). Vem do servidor (cor_titulo); sem ela, a do tipo:
+ *  entrada verde escuro, constatação azul escuro; saída e revistoria dependem das pendências (só o servidor sabe). */
+function corDoAmbiente(a: AmbienteWeb, laudo: LaudoWebDados): string | undefined {
+  if (a.cor_titulo) return a.cor_titulo;
+  const t = (laudo.tipo || '').toLowerCase();
+  return t.startsWith('entrada') ? '#0E5E35' : t.startsWith('constata') ? '#1C4BA6' : undefined;
+}
+
 function BarraAmbiente({ numero, nome, resumo, cor }: { numero: string | number; nome: string; resumo?: string; cor?: string }) {
   const n = String(numero);
   return (
@@ -346,8 +354,8 @@ function BarraAmbiente({ numero, nome, resumo, cor }: { numero: string | number;
 
 function AmbienteLaudo({ a, laudo, abrir }: { a: AmbienteWeb; laudo: LaudoWebDados; abrir: AbrirFotos }) {
   return (
-    <section className="lw-ambiente" style={a.cor_titulo ? ({ '--numero': a.cor_titulo } as CSSProperties) : undefined}>
-      <BarraAmbiente numero={a.numero} nome={a.nome} resumo={a.resumo} cor={a.cor_titulo} />
+    <section className="lw-ambiente" style={{ '--numero': corDoAmbiente(a, laudo) } as CSSProperties}>
+      <BarraAmbiente numero={a.numero} nome={a.nome} resumo={a.resumo} cor={corDoAmbiente(a, laudo)} />
       {(a.itens as ItemLaudoWeb[]).map((i) => (
         <p key={i.numero} className={`lw-corrido${i.nivel >= 2 ? ' lw-sub' : ''}`}>
           <span className="lw-num">{i.numero}</span> <b>{i.nome}:</b> {i.texto}
@@ -365,8 +373,8 @@ function AmbienteSaida({ a, laudo, abrir }: { a: AmbienteWeb; laudo: LaudoWebDad
   const itens = a.itens.filter(ehItemSaida).filter((i) => !(i.faxina && !i.fotos.length));
   if (!itens.length) return null;
   return (
-    <section className="lw-ambiente" style={a.cor_titulo ? ({ '--numero': a.cor_titulo } as CSSProperties) : undefined}>
-      <BarraAmbiente numero={a.numero} nome={a.nome} resumo={a.resumo} cor={a.cor_titulo} />
+    <section className="lw-ambiente" style={{ '--numero': corDoAmbiente(a, laudo) } as CSSProperties}>
+      <BarraAmbiente numero={a.numero} nome={a.nome} resumo={a.resumo} cor={corDoAmbiente(a, laudo)} />
       {itens.map((i) => <QuadroSaida key={i.numero + i.nome} i={i} a={a} laudo={laudo} abrir={abrir} />)}
     </section>
   );
@@ -531,8 +539,9 @@ function Galeria({ laudo, abrir, inicial }: { laudo: LaudoWebDados; abrir: Abrir
           <button disabled={sel >= grupos.length - 1} onClick={() => setSel(sel + 1)} aria-label="Próximo ambiente"><Icone nome="avancar" tam={16} /></button>
         </div>
       </div>
-      <h3 className="lw-gal-amb">{g.amb.numero} - {g.amb.nome}</h3>
-      <div className="lw-gal-itens">
+      {/* número e nome do ambiente, e nº dos itens, na cor do ambiente (igual ao laudo) */}
+      <h3 className="lw-gal-amb" style={{ color: corDoAmbiente(g.amb, laudo) }}>{g.amb.numero} - {g.amb.nome}</h3>
+      <div className="lw-gal-itens" style={{ '--numero': corDoAmbiente(g.amb, laudo) } as CSSProperties}>
         {g.amb.itens.map((it, k) => (
           <p key={k}><b>{it.numero}</b> - {it.nome}: {ehItemSaida(it) ? (it.atual || it.anterior || '') : (it as ItemLaudoWeb).texto}</p>
         ))}
