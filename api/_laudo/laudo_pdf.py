@@ -154,7 +154,11 @@ TOPO = 15 * mm           # cabeçalho fino das demais páginas
 BASE = 15 * mm           # rodapé
 ESPACO = 3 * mm          # entre cartões de foto
 LEGENDA_H = 5 * mm
-RESPIRO_LINHA = 2.4 * mm  # entre linhas de fotos
+RESPIRO_LINHA = 2.6 * mm  # entre linhas de fotos
+# Ritmo único do ambiente (Tiago, 28/11/2026: "espaçamentos fora de padrão, um maior que o outro"): filete da barra → 1º
+# item, item → item, último item → fotos e linha → linha de fotos ficam todos em ~3,5 mm. Medido no PDF (t_esp3).
+RESPIRO_TOPO = 1.55 * mm   # depois da barra do ambiente
+RESPIRO_FOTOS = 1.3 * mm   # entre o último item e a 1ª linha de fotos
 LADO_MAX_PX = 700        # lado maior da foto com 3 colunas (~58 mm): nítido impresso, PDF leve
 QUALIDADE = 68
 
@@ -3017,8 +3021,8 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
         if fotos_no_pdf:
             linhas = [LinhaDeFotos(cartoes[i:i + colunas], tipo, amb["nome"], colunas, prontas)
                       for i in range(0, len(cartoes), colunas)]
-        cabeca = [barra, Spacer(1, 3 * mm)]
-        topo_h = BarraAmbiente.ALTURA + 3 * mm
+        cabeca = [barra, Spacer(1, RESPIRO_TOPO)]
+        topo_h = BarraAmbiente.ALTURA + RESPIRO_TOPO
         if itens and estilo_itens == "tabela":
             tabela = _tabela_itens(itens, cor_titulo_ambiente(laudo))
             _, alt_tab = tabela.wrap(LARGURA_UTIL, A4[1])
@@ -3032,7 +3036,7 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
             pars = _itens_texto(itens, cor_titulo_ambiente(laudo))
             # barra presa aos 2 primeiros itens; o resto corre livre (parágrafo pode quebrar)
             story += [CondPageBreak(topo_h + 30 * mm), KeepTogether(cabeca + pars[:2])] + pars[2:]
-            story.append(Spacer(1, 1.5 * mm))
+            story.append(Spacer(1, RESPIRO_FOTOS))
         else:
             story.append(CondPageBreak(topo_h + (linhas[0].wrap()[1] if linhas else 0) + 1))
             story += cabeca

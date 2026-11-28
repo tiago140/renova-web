@@ -104,6 +104,10 @@ from laudo_pdf import (AZUL, BASE, CINZA, ESCURO, FUNDO_CLARO, LADO_MAX_PX,  # n
                        pagina_assinaturas, valor_medidor, _f)
 
 from laudo_pdf import VERDE_AMBIENTE  # noqa: E402
+
+# Ritmo único na saída/revistoria (Tiago, 28/11/2026): filete da barra → 1º item, fim de um item → próximo item e
+# reparo → fotos ficam no mesmo espaço (~5,3 mm, medido no PDF com tools/../t_esp_sai).
+RESPIRO_BLOCO_SAIDA = 5.3 * mm
 from laudo_pdf import frase_chaves, posse_chaves  # noqa: E402  (mesmo texto das chaves da entrada)
 from laudo_pdf import Foto, NUMERO, cartao_contestacao, cartao_fotos, cartoes_da_vistoria, link_fotos  # noqa: E402,F401  (reexportado: from saida_pdf import Foto)
 from laudo_pdf import Video, _como_video, cartao_video  # noqa: E402,F401  (vídeos dos apontamentos)
@@ -517,7 +521,8 @@ def _quadro_item(it, cor_tipo, rot_ant="Entrada", rot_atual="Saída", mostrar_an
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
         ("TOPPADDING", (0, 0), (-1, -1), 0.9 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 0.9 * mm),
-        ("TOPPADDING", (0, 0), (-1, 0), 2.4 * mm), ("BOTTOMPADDING", (0, -1), (-1, -1), 2.6 * mm),
+        # ritmo único (28/11/2026): sem folga extra no topo do quadro; o espaço entre blocos fica nos Spacers do ambiente
+        ("TOPPADDING", (0, 0), (-1, 0), 0.5 * mm), ("BOTTOMPADDING", (0, -1), (-1, -1), 2.6 * mm),
         ("TOPPADDING", (0, -1), (-1, -1), 1.6 * mm),
     ]))
     return t
@@ -863,11 +868,11 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
                       for i in range(0, len(cartoes), colunas)]
             quadro = _quadro_item(it, cor, rot_ant, tipo, mostrar_anterior=not somente_reparo,
                                   cor_num=cor_titulo_ambiente([x for x, _ in lista], revistoria))
-            cabeca = [barra, Spacer(1, 3 * mm)] if primeiro else []
+            cabeca = [barra, Spacer(1, RESPIRO_BLOCO_SAIDA - 2.45 * mm)] if primeiro else []
             primeiro = False
             # quadro preso à barra (1º item) e à 1ª linha de fotos; o resto corre livre
             story += juntos(cabeca + [quadro, Spacer(1, 2 * mm)] + linhas[:1], minimo=50 * mm)
-            story += linhas[1:] + [Spacer(1, 2.5 * mm)]
+            story += linhas[1:] + ([Spacer(1, RESPIRO_BLOCO_SAIDA - 5.3 * mm)] if RESPIRO_BLOCO_SAIDA > 5.3 * mm else [])
         story.append(Spacer(1, 2.5 * mm))
     if faxinas:
         story += _quadro_faxinas(faxinas, cor) + [Spacer(1, 4 * mm)]
