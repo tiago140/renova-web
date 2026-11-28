@@ -128,6 +128,7 @@ from reportlab.pdfgen import canvas as rl_canvas
 from reportlab.platypus import (BaseDocTemplate, CondPageBreak, Flowable, Frame, KeepTogether, PageBreak,
                                 PageBreakIfNotEmpty,
                                 PageTemplate, Paragraph, Spacer, Table, TableStyle)
+from reportlab.platypus.doctemplate import ActionFlowable
 
 sys.path.insert(0, str(Path(__file__).parent))
 import personalizacao_laudo as PL  # noqa: E402  (white-label: docs/WHITE_LABEL.md)
@@ -820,10 +821,25 @@ def cartao_video(v, numero, chaves, link_externo, tipo=None):
 
 # ---------------------------------------------------------------- blocos
 
+class ComecarNaPagina(ActionFlowable):
+    """Os ambientes começam sempre na página 3 (Tiago, 28/11/2026): a 1 e a 2 ficam para o cabeçalho e as dicas.
+    Cada instância pula no máximo uma página; use n-1 seguidas. Já na página n ou depois: não faz nada."""
+
+    def __init__(self, n):
+        ActionFlowable.__init__(self)
+        self.n = n
+
+    def apply(self, doc):
+        # página ainda vazia não é pulada: nunca sobra folha em branco no meio do laudo
+        if doc.page < self.n and not getattr(doc.frame, "_atTop", True):
+            doc.handle_pageBreak()
+
+
 class BarraAmbiente(Flowable):
     """Faixa clara do ambiente: número (monoespaçado, na cor do tipo) + nome em caixa alta + resumo à direita."""
 
     ALTURA = 8 * mm
+    COR_NOME = None   # None = ESCURO (padrão)
 
     def __init__(self, numero, nome, resumo="", cor=None):
         super().__init__()
@@ -844,7 +860,7 @@ class BarraAmbiente(Flowable):
         c.drawString(0, 2.6 * mm, num)
         xn = c.stringWidth(num, MONO_B, _f(11.5)) + 3 * mm
         larg_res = c.stringWidth(self.resumo, SANS, _f(7.6)) + 6 * mm if self.resumo else 0
-        c.setFillColor(ESCURO)
+        c.setFillColor(self.COR_NOME or ESCURO)
         c.setFont(SANS_X, _f(11))
         c.drawString(xn, 2.6 * mm, _cortar(c, self.nome.upper(), LARGURA_UTIL - xn - larg_res, SANS_X, _f(11)),
                      charSpace=0.3)
@@ -2959,6 +2975,8 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
 
     # ambientes (descritivo + fotos)
     # sem a linha antes do 1º ambiente (Tiago, 30/10/2026): a barra do ambiente já separa
+    if not eh_constatacao(laudo):   # entrada: páginas 1 e 2 para o cabeçalho e as dicas; ambientes a partir da 3
+        story += [ComecarNaPagina(3), ComecarNaPagina(3)]
     story += [Spacer(1, 5 * mm), CondPageBreak(42 * mm), TituloSecao("Ambientes", filete=False), Spacer(1, 3 * mm)]
     seq = seq_inicial
     seq_por_id = {}   # id(Foto) -> nº "#0001" no PDF (fotos agrupadas apontam para a representante)
@@ -3009,7 +3027,7 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
             story.append(CondPageBreak(topo_h + (linhas[0].wrap()[1] if linhas else 0) + 1))
             story += cabeca
         story += linhas
-        story.append(Spacer(1, 5 * mm))
+        story.append(Spacer(1, 9 * mm))   # respiro maior entre a última linha de fotos e o próximo ambiente
 
     # sugestão de reparos: logo após os ambientes (de onde vêm os nº de item e de foto citados), como um
     # "ambiente" extra; vazia, documenta que nenhum defeito foi constatado. A imobiliária pode ocultar a seção
