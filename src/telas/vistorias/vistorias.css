@@ -315,3 +315,10 @@
 .selo.vtt-tipo.selo-tipo-saida { background: var(--tipo-saida); color: #fff; } .selo.vtt-tipo.selo-tipo-saida::before { content: "←"; }
 .selo.vtt-tipo.selo-tipo-revistoria { background: var(--tipo-revistoria-texto); color: #fff; } .selo.vtt-tipo.selo-tipo-revistoria::before { content: "↻"; }
 .selo.vtt-tipo.selo-tipo-constatacao { background: var(--tipo-constatacao); color: #fff; } .selo.vtt-tipo.selo-tipo-constatacao::before { content: "✓"; }
+
+/* acesso rápido da linha: PDF, ZIP e links */
+.vtt-rapido { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.vtt-rap { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 6px; border: 1px solid var(--borda); background: var(--card); color: var(--marinho);
+  font: 600 11.5px var(--corpo); text-decoration: none; cursor: pointer; }
+.vtt-rap:hover { background: var(--marinho); color: #fff; border-color: var(--marinho); }
+.vtt-rap:disabled { opacity: .6; cursor: progress; }

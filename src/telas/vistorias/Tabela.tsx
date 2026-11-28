@@ -11,7 +11,7 @@ import { ModalApagarVistoria, useSouDono } from '../../ui/ApagarVistoria';
 import { copiar, useAviso } from '../../ui/comum';
 import { sb } from '../../dados/supabase';
 import { rotuloEtapa, type EtapaV, type LinhaV, type PainelV } from '../../dados/painelVistorias';
-import { corDoTipo, corTipo, diaLongo, hojeIso, rotuloTipo, somarDias } from '../../util';
+import { corDoTipo, corTipo, diaLongo, hojeIso, rotuloTipo, somarDias, urlDoLink } from '../../util';
 import { SegVisao, destinoLinha, haQuanto, imobPodeEditar, textoFotos, type VisaoLista } from './Lista';
 import { iniciais, nomeImob, nomeLugar } from './rotulos';
 
@@ -69,6 +69,39 @@ function Andamento({ l, imob }: { l: LinhaV; imob: boolean }) {
       </div>
       <div className="vtt-and-rot">{rotulo}</div>
       {nota && <div className={`vtt-and-nota${nota.alerta ? ' alerta' : ''}`}>{nota.t}</div>}
+    </div>
+  );
+}
+
+/** Acesso rápido da linha (Tiago, 28/11/2026): baixar o laudo, o ZIP das fotos e copiar os links de fotos e de
+ *  contestação sem abrir a vistoria. PDF e ZIP abrem a vistoria já baixando; os links são lidos na hora e copiados. */
+function AcessoRapido({ v, laudoPronto }: { v: string; laudoPronto: boolean }) {
+  const aviso = useAviso();
+  const [lendo, setLendo] = useState<string | null>(null);
+  async function copiarLink(tipo: 'fotos' | 'contestacao') {
+    setLendo(tipo);
+    try {
+      const r = await sb().from('rv_links').select('token, expira_em, cancelado_em').eq('vistoria_id', v).eq('tipo', tipo).is('cancelado_em', null)
+        .order('criado_em', { ascending: false }).limit(1);
+      if (r.error) throw new Error(r.error.message);
+      const l = (r.data ?? [])[0] as { token: string; expira_em: string } | undefined;
+      const nome = tipo === 'fotos' ? 'link de fotos' : 'link de contestação';
+      if (!l) return aviso(`Esta vistoria ainda não tem ${nome}. Ele é criado quando o laudo é liberado.`, true);
+      const vencido = new Date(l.expira_em).getTime() <= Date.now();
+      const ok = await copiar(urlDoLink(l.token));
+      aviso(!ok ? 'Não foi possível copiar.' : vencido ? `Copiado, mas o ${nome} já venceu. Para reabrir, abra a vistoria › Links.` : `${nome[0].toUpperCase()}${nome.slice(1)} copiado.`, !ok || vencido);
+    } catch (e) {
+      aviso(`Não foi possível ler o link: ${e instanceof Error ? e.message : String(e)}`, true);
+    } finally {
+      setLendo(null);
+    }
+  }
+  return (
+    <div className="vtt-rapido" aria-label="Acesso rápido">
+      {laudoPronto && <Link className="vtt-rap" to={`/vistorias/${v}/laudo`} title="Abrir o laudo para baixar o PDF ou imprimir">PDF</Link>}
+      <Link className="vtt-rap" to={`/vistorias/${v}?acao=zip`} title="Baixar todas as fotos em ZIP (abre a vistoria e já começa a baixar)">ZIP</Link>
+      <button type="button" className="vtt-rap" disabled={lendo === 'fotos'} onClick={() => copiarLink('fotos')} title="Copiar o link externo das fotos">Link de fotos</button>
+      {laudoPronto && <button type="button" className="vtt-rap" disabled={lendo === 'contestacao'} onClick={() => copiarLink('contestacao')} title="Copiar o link de contestação">Link de contestação</button>}
     </div>
   );
 }
@@ -163,6 +196,7 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
           {l.cidade ? nomeLugar(l.cidade) : 'Sem cidade'}
         </div>
         {l.obs && <div className="vtt-obs" title={l.obs}><Icone nome="info" tam={12} />{l.obs}</div>}
+        {!imob && v && <AcessoRapido v={v} laudoPronto={laudoPronto} />}
       </td>
       <td className="vtt-c-quem" data-rot={imob ? 'Vistoriador' : 'Imobiliária e vistoriador'}>
         {!imob && <div className="vtt-imob">{nomeImob(l.imobiliaria)}</div>}

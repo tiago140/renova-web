@@ -1,6 +1,6 @@
 // "Baixar fotos (ZIP)" (Tiago 13/11/2026): todas as fotos e vídeos da vistoria num ZIP, em pastas por ambiente,
 // item e subitem (dados/zipFotos.ts). O ZIP é montado no navegador: nada novo no servidor.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { dados } from '../dados';
 import type { Laudo } from '../dados/tipos';
 import { ZipSimples } from '../dados/zip';
@@ -99,6 +99,14 @@ export function BotaoZipFotos({ laudo, codigo }: { laudo: Laudo; codigo: string 
     }
   }
 
+  // Acesso rápido da lista (Tiago, 28/11/2026): /vistorias/:id?acao=zip abre a vistoria e já começa a baixar o ZIP.
+  const jaAuto = useRef(false);
+  useEffect(() => {
+    if (jaAuto.current || new URLSearchParams(window.location.search).get('acao') !== 'zip') return;
+    jaAuto.current = true;
+    void baixar();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   return (
     <button className="btn" onClick={baixar} disabled={andamento !== null} aria-busy={andamento !== null}
       title="Baixa todas as fotos e vídeos desta vistoria num ZIP, em pastas por ambiente, item e subitem">
