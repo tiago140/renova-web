@@ -151,7 +151,7 @@ function lerIdentidade(chave: string): Identidade | null {
   }
 }
 
-/** AJUDA do link de contestação (Tiago, 28/11/2026): vídeo narrado e guia rápido de como contestar, sem sair do link.
+/** AJUDA do link de contestação (Tiago, 28/11/2026): vídeo e guia rápido de como contestar, sem sair do link.
  *  O link reconhece o aparelho: no celular toca o vídeo em pé; no computador, o vídeo deitado (paisagem), numa janela larga. */
 function useTelaLarga(minimo = 900) {
   const ler = () => typeof window !== 'undefined' && window.innerWidth >= minimo && window.innerWidth > window.innerHeight;
@@ -180,8 +180,8 @@ function AjudaContestacao() {
         <Modal titulo="Como contestar a vistoria" aoFechar={() => setAberto(false)} largura={larga ? 980 : 460}>
           <div className="pilha-p">
             <video key={video} src={`${base}${video}.mp4`} poster={`${base}${video}.jpg`} controls playsInline preload="metadata"
-              style={{ width: '100%', aspectRatio: larga ? '16 / 9' : '9 / 16', maxHeight: larga ? '70vh' : '62vh', borderRadius: 10, background: '#fff', border: '1px solid var(--borda)' }} />
-            <span className="suave pequeno">Vídeo de 2 minutos, com narração e o passo a passo escrito na tela.</span>
+              style={{ width: '100%', aspectRatio: larga ? '16 / 9' : '9 / 16', maxHeight: larga ? '70vh' : '62vh', borderRadius: 10, background: '#0f1f36' }} />
+            <span className="suave pequeno">Vídeo de 1 minuto, com música de fundo e o passo a passo escrito na tela.</span>
             <a className="btn btn-primario" href={`${base}guia-como-contestar.pdf`} target="_blank" rel="noreferrer"><Icone nome="baixo" tam={16} />Abrir o guia rápido (PDF)</a>
           </div>
         </Modal>
