@@ -478,14 +478,14 @@ class Selo(Flowable):
             self.p.drawOn(c, self.sw + 2.5 * mm, y)
 
 
-def _quadro_item(it, cor_tipo, rot_ant="Entrada", rot_atual="Saída", mostrar_anterior=True):
+def _quadro_item(it, cor_tipo, rot_ant="Entrada", rot_atual="Saída", mostrar_anterior=True, cor_num=None):
     """Quadro do apontamento na saída: nº + nome, ENTRADA (cinza), SAÍDA e REPARO NECESSÁRIO (vermelho;
     desgaste natural em cinza e estrutura do locador em azul). Revistoria: SAÍDA (cinza), REVISTORIA e o selo
     APROVADO (verde) / REPROVADO (vermelho)."""
     num = it.get("numero", "")
     novo = it.get("situacao") == "novo"
     rev = SELO_REVISTORIA.get(it.get("situacao") or "")
-    titulo = (f'<font name="{MONO_B}" color="{_hex(NUMERO)}" size="{_f(12)}">{_txt(num)}</font>&nbsp;&nbsp;'
+    titulo = (f'<font name="{MONO_B}" color="{_hex(cor_num or NUMERO)}" size="{_f(12)}">{_txt(num)}</font>&nbsp;&nbsp;'
               f'<b>{_txt(it.get("nome"))}</b>')
     if novo:
         titulo += f'&nbsp;&nbsp;<font name="{SANS_X}" size="{_f(6.8)}" color="{_hex(CINZA)}">ITEM NOVO</font>'
@@ -861,7 +861,8 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
                 cartoes += anteriores
             linhas = [LinhaDeFotos(cartoes[i:i + colunas], tipo, amb["nome"], colunas, prontas)
                       for i in range(0, len(cartoes), colunas)]
-            quadro = _quadro_item(it, cor, rot_ant, tipo, mostrar_anterior=not somente_reparo)
+            quadro = _quadro_item(it, cor, rot_ant, tipo, mostrar_anterior=not somente_reparo,
+                                  cor_num=cor_titulo_ambiente([x for x, _ in lista], revistoria))
             cabeca = [barra, Spacer(1, 3 * mm)] if primeiro else []
             primeiro = False
             # quadro preso à barra (1º item) e à 1ª linha de fotos; o resto corre livre

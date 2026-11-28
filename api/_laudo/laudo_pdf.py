@@ -880,12 +880,12 @@ class BarraAmbiente(Flowable):
             c.drawRightString(LARGURA_UTIL, 2.9 * mm, self.resumo)
 
 
-def _tabela_itens(itens):
+def _tabela_itens(itens, cor=None):
     """Tabela ITEM | DESCRIÇÃO (nº do item em monoespaçada)."""
     dados = [[Paragraph("ITEM", estilo_cab), Paragraph("DESCRIÇÃO", estilo_cab)]]
     for it in itens:
         dados.append([
-            Paragraph(f'<font name="{MONO_B}" color="{_hex(NUMERO)}" size="{_f(8.5)}">{it["numero"]}</font>'
+            Paragraph(f'<font name="{MONO_B}" color="{_hex(cor or NUMERO)}" size="{_f(8.5)}">{it["numero"]}</font>'
                       f'<br/>{it["nome"]}',
                       estilo_item),
             Paragraph(it.get("texto") or "—", estilo_desc),
@@ -2394,13 +2394,13 @@ def pagina_assinaturas(laudo, abertura=None):
     return story
 
 
-def _itens_texto(itens):
+def _itens_texto(itens, cor=None):   # cor: a do ambiente (nº do item na mesma cor do título)
     """Itens em texto corrido: "1.1 - Teto: ..." (nº mono azul, nome em negrito); nível 2 recuado."""
     saida = []
     for it in itens:
         num = str(it["numero"])
         nivel = it.get("nivel") or (2 if num.count(".") >= 2 else 1)
-        txt = (f'<font name="{MONO_B}" color="{_hex(NUMERO)}" size="{_f(11.5)}">{num}</font>&nbsp;&nbsp;'
+        txt = (f'<font name="{MONO_B}" color="{_hex(cor or NUMERO)}" size="{_f(11.5)}">{num}</font>&nbsp;&nbsp;'
                f'<b>{it["nome"]}:</b> {it.get("texto") or "—"}')
         saida.append(Paragraph(txt, estilo_subitem if nivel >= 2 else estilo_item_txt))
     return saida
@@ -3020,7 +3020,7 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
         cabeca = [barra, Spacer(1, 3 * mm)]
         topo_h = BarraAmbiente.ALTURA + 3 * mm
         if itens and estilo_itens == "tabela":
-            tabela = _tabela_itens(itens)
+            tabela = _tabela_itens(itens, cor_titulo_ambiente(laudo))
             _, alt_tab = tabela.wrap(LARGURA_UTIL, A4[1])
             if alt_tab < 110 * mm:
                 story += [CondPageBreak(topo_h + alt_tab + 1), KeepTogether(cabeca + [tabela])]
@@ -3029,7 +3029,7 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
                 story += [CondPageBreak(topo_h + sum(tabela._rowHeights[:3]) + 1)] + cabeca + [tabela]
             story.append(Spacer(1, 2 * mm))
         elif itens:
-            pars = _itens_texto(itens)
+            pars = _itens_texto(itens, cor_titulo_ambiente(laudo))
             # barra presa aos 2 primeiros itens; o resto corre livre (parágrafo pode quebrar)
             story += [CondPageBreak(topo_h + 30 * mm), KeepTogether(cabeca + pars[:2])] + pars[2:]
             story.append(Spacer(1, 1.5 * mm))

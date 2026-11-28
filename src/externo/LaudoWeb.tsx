@@ -346,7 +346,7 @@ function BarraAmbiente({ numero, nome, resumo, cor }: { numero: string | number;
 
 function AmbienteLaudo({ a, laudo, abrir }: { a: AmbienteWeb; laudo: LaudoWebDados; abrir: AbrirFotos }) {
   return (
-    <section className="lw-ambiente">
+    <section className="lw-ambiente" style={a.cor_titulo ? ({ '--numero': a.cor_titulo } as CSSProperties) : undefined}>
       <BarraAmbiente numero={a.numero} nome={a.nome} resumo={a.resumo} cor={a.cor_titulo} />
       {(a.itens as ItemLaudoWeb[]).map((i) => (
         <p key={i.numero} className={`lw-corrido${i.nivel >= 2 ? ' lw-sub' : ''}`}>
@@ -365,7 +365,7 @@ function AmbienteSaida({ a, laudo, abrir }: { a: AmbienteWeb; laudo: LaudoWebDad
   const itens = a.itens.filter(ehItemSaida).filter((i) => !(i.faxina && !i.fotos.length));
   if (!itens.length) return null;
   return (
-    <section className="lw-ambiente">
+    <section className="lw-ambiente" style={a.cor_titulo ? ({ '--numero': a.cor_titulo } as CSSProperties) : undefined}>
       <BarraAmbiente numero={a.numero} nome={a.nome} resumo={a.resumo} cor={a.cor_titulo} />
       {itens.map((i) => <QuadroSaida key={i.numero + i.nome} i={i} a={a} laudo={laudo} abrir={abrir} />)}
     </section>
