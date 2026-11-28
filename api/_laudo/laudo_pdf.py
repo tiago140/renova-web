@@ -2354,7 +2354,7 @@ def _medidores(medidores):
     t = Table(dados, colWidths=larg, repeatRows=1)
     t.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), FUNDO_CLARO),
-        ("LINEBELOW", (0, 0), (-1, -1), 0.5, LINHA),
+        # sem linhas entre as linhas (Tiago, 27/11/2026): limpo como o texto dos ambientes
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING", (0, 0), (-1, -1), 1.8 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.8 * mm),
         ("LEFTPADDING", (0, 0), (-1, -1), 2.5 * mm), ("RIGHTPADDING", (0, 0), (-1, -1), 2.5 * mm),
@@ -2651,7 +2651,7 @@ def _glossario(laudo):
              for t, d in (laudo.get("glossario") or GLOSSARIO)]
     t = Table(dados, colWidths=[48 * mm, LARGURA_UTIL - 48 * mm])
     t.setStyle(TableStyle([
-        ("LINEBELOW", (0, 0), (-1, -1), 0.5, LINHA),
+        # sem linhas (Tiago, 27/11/2026)
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
         ("TOPPADDING", (0, 0), (-1, -1), 1.5 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5 * mm),
         ("LEFTPADDING", (0, 0), (-1, -1), 3 * mm), ("RIGHTPADDING", (0, 0), (-1, -1), 2.5 * mm),

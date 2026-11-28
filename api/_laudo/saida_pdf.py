@@ -544,7 +544,7 @@ def tabela_medidores(medidores):
     t = Table(dados, colWidths=larg, repeatRows=1)
     t.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, 0), FUNDO_CLARO),
-        ("LINEBELOW", (0, 0), (-1, -1), 0.5, LINHA),
+        # medidores sem linhas (Tiago, 27/11/2026)
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
         ("TOPPADDING", (0, 0), (-1, -1), 1.8 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.8 * mm),
         ("LEFTPADDING", (0, 0), (-1, -1), 2.2 * mm), ("RIGHTPADDING", (0, 0), (-1, -1), 2.2 * mm),

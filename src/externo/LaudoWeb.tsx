@@ -148,7 +148,7 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
         {laudo.glossario && (
           <>
             <div className="lw-subtitulo">GLOSSÁRIO</div>
-            <table className="lw-tab lw-glossario"><tbody>{laudo.glossario.map(([t, d]) => <tr key={t}><td>{t}</td><td>{d}</td></tr>)}</tbody></table>
+            <table className="lw-tab lw-glossario lw-semlinha"><tbody>{laudo.glossario.map(([t, d]) => <tr key={t}><td>{t}</td><td>{d}</td></tr>)}</tbody></table>
             <div style={{ height: 12 }} />
           </>
         )}
@@ -739,7 +739,7 @@ function Medidores({ laudo }: { laudo: LaudoWebDados }) {
   const saida = !!laudo.medidores_saida;
   const cor = (m: LaudoWebDados['medidores'][number]) => (m.ligado == null ? 'var(--cinza)' : m.ligado ? 'var(--verde)' : 'var(--laranja)');
   return (
-    <table className="lw-tab">
+    <table className="lw-tab lw-semlinha">
       <thead>
         <tr><th>MEDIDOR</th><th>SITUAÇÃO</th><th>Nº DO MEDIDOR</th>{saida ? <><th>LEITURA ENTRADA</th><th>LEITURA SAÍDA</th><th>CONSUMO</th></> : <th>ÚLTIMA LEITURA</th>}</tr>
       </thead>

@@ -258,6 +258,8 @@
 .lw-tab td { padding: 8px 9px; border-bottom: 1px solid var(--linha); vertical-align: top; }
 .lw-tab td.f { font-weight: 500; color: var(--escuro); }
 .lw-tab .mono { font-family: var(--mono); font-weight: 700; }
+/* medidores e glossário sem linhas (Tiago, 27/11/2026): limpos como o texto dos ambientes */
+.lw-semlinha th, .lw-semlinha td { border-bottom: 0; }
 .lw-tab .lw-num { white-space: nowrap; }
 .lw-tab .lw-ni { font-family: var(--sans); font-weight: 400; font-size: 12.5px; color: var(--cinza-claro); }
 .lw-reparos th { background: var(--reparo-fundo); }
@@ -337,6 +339,7 @@
   .lw-tab td { border-bottom: 0; padding: 4px 10px; }
   .lw-tab td:first-child { padding-top: 8px; }
   .lw-tab td:last-child { padding-bottom: 9px; }
+  .lw-semlinha tr { border: 0; border-radius: 0; margin-bottom: 4px; }
   .lw-tab td[data-r]::before { content: attr(data-r); display: block; font-family: var(--sans); font-size: 9.5px; font-weight: 700; letter-spacing: .08em; color: var(--cinza); text-transform: uppercase; }
   .lw-glossario td:first-child { width: 100%; }
 }
