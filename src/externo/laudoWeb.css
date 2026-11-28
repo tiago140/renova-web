@@ -7,7 +7,7 @@
   /* padrão aprovado (docs/PADRAO_LAUDO_IMPRESSO.md): fundo branco, texto preto forte, só os numerais em azul-escuro,
      azul de destaque só na contestação, REPARO NECESSÁRIO em vermelho com "!" */
   --escuro: #141518; --azul: #255ec9; --laranja: #d9480f; --verde: #2f9e44; --texto: #141518; --cinza: #2e3036;
-  --cinza-claro: #8a8e96; --linha: #d4d7dc; --fundo-claro: #fff; --fundo-foto: #fff; --reparo: #b42318;
+  --cinza-claro: #8a8e96; --linha: #4b4f57; --linha-ui: #d4d7dc; /* filetes do laudo quase pretos (Tiago, 27/11/2026); botões e campos ficam claros */ --fundo-claro: #fff; --fundo-foto: #fff; --reparo: #b42318;
   --reparo-fundo: #fff; --numero: #182f50; --sans: 'Poppins', system-ui, -apple-system, 'Segoe UI', sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
   --margem: 52px;
@@ -419,7 +419,7 @@ body.lw-sem-assinaturas .lw-assinaturas { display: none; }
 @media print { .lw-foto:has(.lw-video) { display: none; } }
 
 /* Laudo completo | Fotos e vídeos (página externa e painel) */
-.lw-modos { display: flex; gap: 4px; margin: 14px var(--margem, 24px) 0; border-bottom: 1px solid var(--linha); }
+.lw-modos { display: flex; gap: 4px; margin: 14px var(--margem, 24px) 0; border-bottom: 1px solid var(--linha-ui); }
 .lw-modos button { font: inherit; font-size: 14px; font-weight: 500; color: var(--cinza); background: none; border: 0; border-bottom: 2.5px solid transparent; padding: 9px 14px; margin-bottom: -1px; cursor: pointer; }
 .lw-modos button.on { color: var(--escuro); font-weight: 600; border-bottom-color: var(--azul); }
 .lw-modos button span { font-size: 12px; background: #eef0f3; border-radius: 999px; padding: 1px 8px; margin-left: 4px; }
@@ -428,9 +428,9 @@ body.lw-sem-assinaturas .lw-assinaturas { display: none; }
 .lw-gal-topo { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 14px; }
 .lw-gal-sel { display: flex; flex-direction: column; gap: 4px; flex: 1 1 260px; max-width: 520px; }
 .lw-gal-sel span { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--cinza); }
-.lw-gal-sel select { font: inherit; font-size: 15px; padding: 9px 12px; border: 1px solid var(--linha); border-radius: 8px; background: #fff; }
+.lw-gal-sel select { font: inherit; font-size: 15px; padding: 9px 12px; border: 1px solid var(--linha-ui); border-radius: 8px; background: #fff; }
 .lw-gal-nav { display: flex; gap: 6px; }
-.lw-gal-nav button { width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--linha); background: #fff; cursor: pointer; display: grid; place-items: center; }
+.lw-gal-nav button { width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--linha-ui); background: #fff; cursor: pointer; display: grid; place-items: center; }
 .lw-gal-nav button:disabled { opacity: .35; cursor: default; }
 .lw-gal-amb { font-size: 16px; font-weight: 600; margin: 4px 0 8px; }
 .lw-gal-itens p { margin: 0 0 8px; font-size: 14px; line-height: 1.5; }
@@ -446,7 +446,7 @@ body.lw-sem-assinaturas .lw-assinaturas { display: none; }
 .lw-share-qr svg { width: 100%; height: auto; display: block; }
 
 /* Cartões da 1ª página (iguais ao PDF): Fotos e vídeos (QR VISTORIA + FOTOS) e Contestação */
-.lw-cartlink { display: flex; gap: 16px; align-items: center; border: 1px solid var(--linha); border-radius: 12px; padding: 14px 16px; margin: 12px 0; background: #fff; break-inside: avoid; }
+.lw-cartlink { display: flex; gap: 16px; align-items: center; border: 1px solid var(--linha-ui); border-radius: 12px; padding: 14px 16px; margin: 12px 0; background: #fff; break-inside: avoid; }
 .lw-cartlink.destaque { border-color: #2f5fb3; background: #f3f7ff; }
 .lw-cart-tx { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 .lw-cart-tit { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 15px; }
@@ -467,13 +467,13 @@ body.lw-sem-reparos .lw-sec-reparos { display: none !important; }
 .lw-video-vazio { position: absolute; inset: 0; background: #202227; }
 
 /* Saída: reparos por responsável */
-.lw-resp-h { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid #d4d7dc; }
+.lw-resp-h { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; margin: 0 0 10px; padding-bottom: 6px; border-bottom: 1px solid var(--linha); }
 .lw-resp-grupo { margin: 0 0 14px; break-inside: avoid; }
 .lw-resp-tit { font-size: 14px; margin-bottom: 6px; }
 .lw-resp-tit span { color: #5b6472; font-size: 12px; }
 .lw-resp-tab { width: 100%; border-collapse: collapse; font-size: 13px; border-left: 2px solid var(--cor); }
 .lw-resp-tab th { text-align: left; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: #2e3036; font-weight: 600; }
-.lw-resp-tab th, .lw-resp-tab td { padding: 6px 9px; border-bottom: 1px solid #d4d7dc; vertical-align: top; }
+.lw-resp-tab th, .lw-resp-tab td { padding: 6px 9px; border-bottom: 1px solid var(--linha); vertical-align: top; }
 .lw-resp-tab td.n { font-family: ui-monospace, monospace; font-weight: 700; width: 3.5em; }
 .lw-resp-tab td.l { font-weight: 600; width: 36%; }
 .lw-resp-nota { font-style: italic; color: #2e3036; font-size: 12.5px; margin: 4px 0 0; }
