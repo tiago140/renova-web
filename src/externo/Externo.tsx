@@ -139,7 +139,7 @@ interface Rascunho {
   fotos: { blob: Blob; url: string }[];
 }
 
-interface Identidade { nome: string; cpf: string; email: string; cpf_mascarado?: string }
+interface Identidade { nome: string; cpf: string; email: string; cpf_mascarado?: string; parte?: string | null }
 
 function lerIdentidade(chave: string): Identidade | null {
   try {
@@ -173,6 +173,14 @@ function Contestar({ d, token, recarregar }: { d: DadosPublicos; token: string; 
   });
   const [abrirItem, setAbrirItem] = useState<string | null>(null);
   const [enviar, setEnviar] = useState(false);
+  // Locador e locatário pelo mesmo link (Tiago, 28/11/2026): cada um com a sua contestação. 'outra' = a outra parte quer
+  // contestar num laudo que já tem contestação enviada; 'consulta' = já enviei e quero acompanhar pelo CPF.
+  const chaveEnv = `rv_env_${token.slice(0, 16)}`;
+  const ler = (k: string) => { try { return sessionStorage.getItem(k); } catch { return null; } };
+  const gravar = (k: string, v: string | null) => { try { if (v) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k); } catch { /* sem armazenamento */ } };
+  const [enviei, setEnviei] = useState(() => ler(chaveEnv) === '1');
+  const [modo, setModoBruto] = useState<'auto' | 'outra' | 'consulta'>(() => (ler(`${chaveEnv}_m`) === 'outra' ? 'outra' : 'auto'));
+  const setModo = (m: 'auto' | 'outra' | 'consulta') => { gravar(`${chaveEnv}_m`, m === 'outra' ? 'outra' : null); setModoBruto(m); };
   const maxFotos = d.limites?.fotos_por_apontamento ?? MAX_FOTOS;
   const enviada = d.contestacao?.enviada_em;
   const nomesItens = useMemo(() => {
@@ -189,8 +197,12 @@ function Contestar({ d, token, recarregar }: { d: DadosPublicos; token: string; 
     }
   }, [rasc, chave]);
 
-  if (enviada && d.contestacao) return <ConsultaContestacao d={d} token={token} cpfSalvo={ident?.cpf} />;
-  if (!ident) return <Identificacao d={d} token={token} aoIdentificar={guardarIdent} />;
+  if (modo === 'consulta' || (modo === 'auto' && (enviei || (enviada && d.contestacao)))) {
+    return <ConsultaContestacao d={d} token={token} cpfSalvo={ident?.cpf}
+      aoVoltar={modo === 'consulta' && !enviada ? () => setModo('auto') : undefined}
+      aoOutraParte={() => { guardarIdent(null); gravar(chaveEnv, null); setEnviei(false); setModo('outra'); }} />;
+  }
+  if (!ident) return <Identificacao d={d} token={token} aoIdentificar={guardarIdent} outraParte={modo === 'outra'} aoConsultar={() => setModo('consulta')} />;
 
   const itensContestados = Object.entries(rasc).filter(([, r]) => r.texto.trim().length > 0 || r.fotos.length > 0);
   const atualizar = (id: string, r: Rascunho | null) => setRasc((x) => {
@@ -241,6 +253,9 @@ function Contestar({ d, token, recarregar }: { d: DadosPublicos; token: string; 
           aoEnviar={() => {
             try { localStorage.removeItem(chave); } catch { /* sem armazenamento */ }
             setEnviar(false);
+            gravar(chaveEnv, '1');
+            setEnviei(true);
+            setModo('auto');
             recarregar();
           }}
         />
@@ -320,7 +335,7 @@ function EnviarContestacao({ token, d, ident, itens, nomes, aoFechar, aoEnviar }
       for (const [itemId, r] of itens) {
         const caminhos: string[] = [];
         if (r.fotos.length) {
-          const prep = await api.prepararFotos(token, r.fotos.length);
+          const prep = await api.prepararFotos(token, r.fotos.length, ident.cpf);
           for (let k = 0; k < r.fotos.length; k++) {
             setEtapa(`Enviando fotos: ${++enviadas} de ${total}`);
             await api.enviarFoto(prep.uploads[k].url_assinada_upload, r.fotos[k].blob);
@@ -363,8 +378,9 @@ function EnviarContestacao({ token, d, ident, itens, nomes, aoFechar, aoEnviar }
 const EMAIL_OK = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 /** Antes de contestar: nome completo, CPF e e-mail de quem contesta (o CPF libera a consulta depois). */
-function Identificacao({ d, token, aoIdentificar }: { d: DadosPublicos; token: string; aoIdentificar: (i: Identidade) => void }) {
-  const [nome, setNome] = useState(d.contestacao?.nome ?? '');
+function Identificacao({ d, token, aoIdentificar, outraParte, aoConsultar }: { d: DadosPublicos; token: string; aoIdentificar: (i: Identidade) => void; outraParte?: boolean; aoConsultar?: () => void }) {
+  const [nome, setNome] = useState(outraParte || d.contestacao?.enviada_em ? '' : d.contestacao?.nome ?? '');
+  const [parte, setParte] = useState<'' | 'locador' | 'locatario'>('');
   const [cpf, setCpf] = useState('');
   const [email, setEmail] = useState('');
   const [declaro, setDeclaro] = useState(false);
@@ -377,12 +393,13 @@ function Identificacao({ d, token, aoIdentificar }: { d: DadosPublicos; token: s
     const e = email.trim().toLowerCase();
     if (n.split(' ').length < 2) return setErro('Escreva seu nome completo (nome e sobrenome).');
     if (dig.length !== 11 || !cpfValido(dig)) return setErro('Confira o CPF: os números não batem.');
+    if (!parte) return setErro('Diga se você é o locador ou o locatário.');
     if (!EMAIL_OK.test(e)) return setErro('Confira o e-mail.');
     if (!declaro) return setErro('Marque a declaração para continuar.');
     setEnviando(true);
     try {
-      const r = await (await publico(token)).identificar(token, n, dig, e);
-      aoIdentificar({ nome: n, cpf: dig, email: e, cpf_mascarado: r.cpf_mascarado });
+      const r = await (await publico(token)).identificar(token, n, dig, e, parte);
+      aoIdentificar({ nome: n, cpf: dig, email: e, cpf_mascarado: r.cpf_mascarado, parte: r.parte ?? parte });
     } catch (x) {
       setErro(mensagemErro(x));
     } finally {
@@ -393,10 +410,14 @@ function Identificacao({ d, token, aoIdentificar }: { d: DadosPublicos; token: s
     <div className="card" style={{ marginTop: 16 }}>
       <h2 style={{ fontSize: '1.05rem' }}>Antes de começar, identifique-se</h2>
       <p className="suave pequeno" style={{ marginTop: 4 }}>
-        Você contesta como <b>{ROTULO_PAPEL[d.link.papel]?.toLowerCase()}</b>. No e-mail chegam o comprovante do que você enviar e,
+        Locador e locatário contestam por este mesmo link, cada um com a sua contestação. No e-mail chegam o comprovante do que você enviar e,
         depois, as respostas da Renova. O andamento também fica neste link: é só informar o seu CPF.
       </p>
       <div className="pilha-p" style={{ marginTop: 12 }}>
+        <label className="campo"><span>Você é</span>
+          <select value={parte} onChange={(e) => setParte(e.target.value as '' | 'locador' | 'locatario')}>
+            <option value="">Escolha…</option><option value="locatario">Locatário (inquilino)</option><option value="locador">Locador (proprietário)</option>
+          </select></label>
         <label className="campo"><span>Nome completo</span><input value={nome} onChange={(e) => setNome(e.target.value)} autoComplete="name" maxLength={120} /></label>
         <label className="campo"><span>CPF</span><input value={cpf} onChange={(e) => setCpf(formatarDocumento(e.target.value))} inputMode="numeric" autoComplete="off" placeholder="000.000.000-00" maxLength={14} /></label>
         <label className="campo"><span>E-mail</span><input type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" maxLength={200} /></label>
@@ -406,7 +427,8 @@ function Identificacao({ d, token, aoIdentificar }: { d: DadosPublicos; token: s
         </label>
         {erro && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{erro}</span></div>}
         <button className="btn btn-primario" disabled={enviando} onClick={continuar}>{enviando ? 'Conferindo…' : 'Começar a contestação'}</button>
-        <span className="suave mini">Seus dados ficam só com a Renova e a imobiliária deste imóvel; na tela aparece o CPF mascarado.</span>
+        <span className="suave mini">Seus dados ficam só com a Renova e a imobiliária deste imóvel; na tela aparece o CPF mascarado. O CPF é conferido com as partes do laudo.</span>
+        {aoConsultar && <button type="button" className="btn btn-fantasma" onClick={aoConsultar}>Já enviei a minha contestação: acompanhar pelo CPF</button>}
       </div>
     </div>
   );
@@ -417,8 +439,8 @@ const SIT_CONSULTA: Record<string, [string, string]> = {
 };
 
 /** Depois de enviada: o mesmo link só consulta. Itens e respostas aparecem com o CPF de quem enviou. */
-function ConsultaContestacao({ d, token, cpfSalvo }: { d: DadosPublicos; token: string; cpfSalvo?: string }) {
-  const resumo = d.contestacao!;
+/** Cada parte vê só a própria: nada do resumo do link (nome, CPF mascarado de quem enviou primeiro) aparece aqui. */
+function ConsultaContestacao({ d, token, cpfSalvo, aoOutraParte, aoVoltar }: { d: DadosPublicos; token: string; cpfSalvo?: string; aoOutraParte?: () => void; aoVoltar?: () => void }) {
   const [cpf, setCpf] = useState(cpfSalvo ? formatarDocumento(cpfSalvo) : '');
   const [c, setC] = useState<NonNullable<DadosPublicos['contestacao']> | null>(null);
   const [erro, setErro] = useState('');
@@ -440,17 +462,16 @@ function ConsultaContestacao({ d, token, cpfSalvo }: { d: DadosPublicos; token: 
     if (cpfSalvo) void consultar(cpfSalvo);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const atual = c ?? resumo;
-  const [rot, cor] = SIT_CONSULTA[atual.situacao] ?? [atual.situacao, ''];
+  const [rot, cor] = c ? SIT_CONSULTA[c.situacao] ?? [c.situacao, ''] : ['', ''];
   const respondidos = c ? c.apontamentos.filter((a) => a.resposta_situacao).length : 0;
   return (
     <div className="pilha" style={{ marginTop: 16 }}>
       <div className="card pilha-p">
         <div className="linha-entre" style={{ gap: 8, flexWrap: 'wrap' }}>
-          <b>Contestação enviada{resumo.enviada_em ? ` em ${dataHoraBr(resumo.enviada_em)}` : ''}</b>
-          <span className={`selo ${cor}`}>{rot}</span>
+          <b>{c ? `Contestação enviada${c.enviada_em ? ` em ${dataHoraBr(c.enviada_em)}` : ''}` : 'Acompanhar a contestação'}</b>
+          {c && <span className={`selo ${cor}`}>{rot}</span>}
         </div>
-        <span className="suave pequeno">{resumo.nome ? `Por ${resumo.nome}` : ''}{resumo.cpf_mascarado ? ` · CPF ${resumo.cpf_mascarado}` : ''}. Este link agora é só para consulta.</span>
+        <span className="suave pequeno">{c ? `${c.nome ? `Por ${c.nome}` : ''}${c.cpf_mascarado ? ` · CPF ${c.cpf_mascarado}` : ''}. ` : ''}Locador e locatário acompanham por este mesmo link, cada um com o seu CPF.</span>
         {c && <span className="pequeno"><b>{respondidos}</b> de <b>{c.apontamentos.length}</b> {c.apontamentos.length === 1 ? 'item respondido' : 'itens respondidos'}</span>}
       </div>
       {!c ? (
@@ -460,6 +481,8 @@ function ConsultaContestacao({ d, token, cpfSalvo }: { d: DadosPublicos; token: 
           <label className="campo"><span>CPF</span><input value={cpf} onChange={(e) => setCpf(formatarDocumento(e.target.value))} inputMode="numeric" placeholder="000.000.000-00" maxLength={14} onKeyDown={(e) => e.key === 'Enter' && consultar(cpf)} /></label>
           {erro && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{erro}</span></div>}
           <button className="btn btn-primario" disabled={buscando} onClick={() => consultar(cpf)}>{buscando ? 'Consultando…' : 'Ver andamento'}</button>
+          {aoVoltar && <button type="button" className="btn btn-fantasma" onClick={aoVoltar}>Voltar</button>}
+          {aoOutraParte && !aoVoltar && !d.link.vencido && <button type="button" className="btn btn-fantasma" onClick={aoOutraParte}>Ainda não contestei: sou a outra parte (locador ou locatário)</button>}
         </div>
       ) : c.apontamentos.map((a) => (
         <div key={a.id} className="card pilha-p">

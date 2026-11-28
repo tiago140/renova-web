@@ -10,8 +10,9 @@ import { MenuMais, type ItemMenu } from '../../ui/MenuMais';
 import { ModalApagarVistoria, useSouDono } from '../../ui/ApagarVistoria';
 import { copiar, Modal, useAviso } from '../../ui/comum';
 import { sb } from '../../dados/supabase';
+import { abrirLaudoContestacao, baixar } from '../../externo/laudoWebApi';
 import { rotuloEtapa, type EtapaV, type LinhaV, type PainelV } from '../../dados/painelVistorias';
-import { corDoTipo, corTipo, diaLongo, hojeIso, HORARIOS, rotuloTipo, somarDias, urlDoLink } from '../../util';
+import { corDoTipo, corTipo, diaLongo, hojeIso, HORARIOS, mensagemErro, rotuloTipo, somarDias, urlDoLink } from '../../util';
 import { SegVisao, destinoLinha, haQuanto, imobPodeEditar, textoFotos, type VisaoLista } from './Lista';
 import { iniciais, nomeImob, nomeLugar } from './rotulos';
 
@@ -75,14 +76,15 @@ function Andamento({ l, imob }: { l: LinhaV; imob: boolean }) {
 
 /** Acesso rápido da linha (Tiago, 28/11/2026): baixar o laudo, o ZIP das fotos e copiar os links de fotos e de
  *  contestação sem abrir a vistoria. PDF e ZIP abrem a vistoria já baixando; os links são lidos na hora e copiados. */
-function AcessoRapido({ v, laudoPronto }: { v: string; laudoPronto: boolean }) {
+function AcessoRapido({ v, laudoPronto, saida }: { v: string; laudoPronto: boolean; saida: boolean }) {
   const aviso = useAviso();
+  const navegar = useNavigate();
   const { master } = useConta();
   const [lendo, setLendo] = useState<string | null>(null);
   async function copiarLink(tipo: 'fotos' | 'contestacao') {
     setLendo(tipo);
     try {
-      const r = await sb().from('rv_links').select('id, token, expira_em, cancelado_em').eq('vistoria_id', v).eq('tipo', tipo).is('cancelado_em', null)
+      const r = await sb().from('rv_links').select('id, token, expira_em, cancelado_em').eq('vistoria_id', v).eq('tipo', tipo).is('cancelado_em', null).is('link_mae', null)
         .order('criado_em', { ascending: false }).limit(1);
       if (r.error) throw new Error(r.error.message);
       const l = (r.data ?? [])[0] as { id: string; token: string; expira_em: string } | undefined;
@@ -110,12 +112,42 @@ function AcessoRapido({ v, laudoPronto }: { v: string; laudoPronto: boolean }) {
       setLendo(null);
     }
   }
+  async function rodar(rotulo: string, f: () => Promise<void>) {
+    setLendo(rotulo);
+    try { await f(); } catch (e) { aviso(mensagemErro(e), true); } finally { setLendo(null); }
+  }
+  /** Laudo de contestação salvo (PDF): baixa direto. Sem laudo salvo, leva para a vistoria, onde ele é gerado. */
+  const pdfContestacao = () => rodar('cpdf', async () => {
+    const s = await sb().rpc('rv_contestacao_laudo_situacao', { p_vistoria: v });
+    const salvo = (s.data as { salvo?: { id: string } | null } | null)?.salvo;
+    if (!salvo) { aviso('Ainda não há laudo de contestação salvo. Ele é gerado na vistoria, depois de responder todos os itens.', true); return; }
+    baixar((await abrirLaudoContestacao(v, salvo.id)).url);
+  });
+  /** Vistoria inicial (a de entrada) do mesmo imóvel, para conferir na saída. */
+  const vistoriaInicial = () => rodar('ini', async () => {
+    const r = await sb().from('app_vistorias').select('entrada_id').eq('id', v).maybeSingle();
+    const e = (r.data as { entrada_id?: string | null } | null)?.entrada_id;
+    if (!e) { aviso('Esta saída não tem a vistoria de entrada vinculada.', true); return; }
+    navegar(`/vistorias/${e}/laudo`);
+  });
+  /** Pré-orçamento desta vistoria (tabela da FixIn). */
+  const orcamento = () => rodar('orc', async () => {
+    const r = await sb().rpc('rv_orcamentos_painel');
+    if (r.error) throw new Error(r.error.message);
+    const o = ((r.data as { pre_orcamentos?: { vistoria_id: string | null; total: number; situacao: string }[] } | null)?.pre_orcamentos ?? []).find((x) => x.vistoria_id === v);
+    aviso(o ? `Pré-orçamento ${o.situacao === 'enviado' ? 'enviado' : 'em rascunho'}: ${(o.total ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.`
+      : 'Esta vistoria ainda não tem pré-orçamento. Crie em Pré-orçamentos › Rescisões.', !o);
+    navegar('/orcamentos');
+  });
   return (
     <div className="vtt-rapido" aria-label="Acesso rápido">
       {laudoPronto && <Link className="vtt-rap" to={`/vistorias/${v}/laudo`} title="Abrir o laudo para baixar o PDF ou imprimir">PDF</Link>}
       <Link className="vtt-rap" to={`/vistorias/${v}?acao=zip`} title="Baixar todas as fotos em ZIP (abre a vistoria e já começa a baixar)">ZIP</Link>
       <button type="button" className="vtt-rap" disabled={lendo === 'fotos'} onClick={() => copiarLink('fotos')} title="Copiar o link externo das fotos">Link de fotos</button>
       {laudoPronto && <button type="button" className="vtt-rap" disabled={lendo === 'contestacao'} onClick={() => copiarLink('contestacao')} title="Copiar o link de contestação">Link de contestação</button>}
+      {laudoPronto && <button type="button" className="vtt-rap" disabled={lendo === 'cpdf'} onClick={pdfContestacao} title="Baixar o laudo de contestação (PDF) já salvo">Contestação (PDF)</button>}
+      {saida && <button type="button" className="vtt-rap" disabled={lendo === 'ini'} onClick={vistoriaInicial} title="Abrir o laudo da vistoria de entrada deste imóvel">Vistoria inicial</button>}
+      {saida && <button type="button" className="vtt-rap" disabled={lendo === 'orc'} onClick={orcamento} title="Pré-orçamento desta vistoria (tabela da FixIn)">Orçamento</button>}
     </div>
   );
 }
@@ -264,7 +296,7 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
           {l.cidade ? nomeLugar(l.cidade) : 'Sem cidade'}
         </div>
         {l.obs && <div className="vtt-obs" title={l.obs}><Icone nome="info" tam={12} />{l.obs}</div>}
-        {!imob && v && <AcessoRapido v={v} laudoPronto={laudoPronto} />}
+        {!imob && v && <AcessoRapido v={v} laudoPronto={laudoPronto} saida={/sa[ií]da/i.test(l.tipo ?? '')} />}
       </td>
       <td className="vtt-c-quem" data-rot={imob ? 'Vistoriador' : 'Imobiliária e vistoriador'}>
         {!imob && <div className="vtt-imob">{nomeImob(l.imobiliaria)}</div>}

@@ -607,7 +607,7 @@ export const real: Dados = {
       sb().from('rv_correcoes').select('*').eq('vistoria_id', id).order('em'),
       gestor ? sb().from('rv_refazer').select('*').eq('vistoria_id', id).order('em') : vazio<Refazer>(),
       gestor
-        ? sb().from('rv_links').select('*').eq('vistoria_id', id).order('criado_em', { ascending: false })
+        ? sb().from('rv_links').select('*').eq('vistoria_id', id).is('link_mae', null).order('criado_em', { ascending: false })
         : sb().rpc('rv_imob_links', { vistoria_id: id }),
       sb().from('rv_assinaturas').select('id,nome,documento,papel,aceite_em,hash_snapshot').eq('vistoria_id', id).order('aceite_em'),
       gestor ? sb().from('rv_ia_achados').select('*').eq('vistoria_id', id).is('substituido_em', null).order('criado_em') : vazio<LinhaAchado>(),

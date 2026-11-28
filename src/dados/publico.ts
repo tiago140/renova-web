@@ -43,10 +43,11 @@ export interface PreparoFotos {
 
 export interface Publico {
   carregar(token: string): Promise<DadosPublicos>;
-  prepararFotos(token: string, quantidade: number): Promise<PreparoFotos>;
+  /** cpf: de quem se identificou — o servidor usa para achar a contestação desta parte (locador ou locatário). */
+  prepararFotos(token: string, quantidade: number, cpf?: string): Promise<PreparoFotos>;
   enviarFoto(url: string, foto: Blob): Promise<void>;
   /** Quem vai contestar (nome completo, CPF e e-mail): obrigatório antes de começar. */
-  identificar(token: string, nome: string, cpf: string, email: string): Promise<{ cpf_mascarado: string; email_mascarado: string }>;
+  identificar(token: string, nome: string, cpf: string, email: string, parte?: 'locador' | 'locatario'): Promise<{ parte?: string | null; cpf_mascarado: string; email_mascarado: string }>;
   contestar(token: string, nome: string, cpf: string, apontamentos: ApontamentoPublico[]): Promise<void>;
   /** Depois de enviada: a contestação com as respostas (só leitura), conferindo o CPF de quem enviou. */
   consultar(token: string, cpf: string): Promise<NonNullable<DadosPublicos['contestacao']>>;
@@ -58,13 +59,13 @@ const real: Publico = {
     const r = await fetch(`${URL_FUNCAO_PUBLICA}?token=${encodeURIComponent(token)}`, { headers: cabecalhos() });
     return resposta<DadosPublicos>(r);
   },
-  prepararFotos: (token, quantidade) => post<PreparoFotos>({ acao: 'preparar_fotos', token, quantidade }),
+  prepararFotos: (token, quantidade, cpf) => post<PreparoFotos>({ acao: 'preparar_fotos', token, quantidade, cpf }),
   async enviarFoto(url, foto) {
     // PUT na url_assinada_upload (o token já vai na própria URL), Content-Type image/jpeg.
     const r = await fetch(url, { method: 'PUT', headers: { 'Content-Type': 'image/jpeg' }, body: foto });
     if (!r.ok) throw new ErroPublico('Uma foto não subiu. Confira a internet e tente de novo.', r.status);
   },
-  identificar: (token, nome, cpf, email) => post<{ cpf_mascarado: string; email_mascarado: string }>({ acao: 'identificar', token, nome, cpf, email }),
+  identificar: (token, nome, cpf, email, parte) => post<{ cpf_mascarado: string; email_mascarado: string; parte?: string | null }>({ acao: 'identificar', token, nome, cpf, email, parte }),
   async contestar(token, nome, cpf, apontamentos) {
     await post({ acao: 'contestar', token, nome, cpf, apontamentos });
   },
