@@ -2737,18 +2737,82 @@ def _bloco_reparos(reparos, seq_por_id):
     return [t]
 
 
+def nivel_do_termo(termo):
+    """Termo do glossário → (barras cheias, total) da figura de nível; None = termo fora da escala.
+    Pintura: nova 3/3, em bom estado 2/3, velha 1/3. Estado: novo 4/4, bom 3/4, desgastes 2/4, danificado 1/4."""
+    t = "".join(c for c in unicodedata.normalize("NFD", str(termo or "").lower()) if unicodedata.category(c) != "Mn")
+    if "pintura" in t:
+        return (3, 3) if "nova" in t else (2, 3) if "bom" in t else (1, 3) if "velha" in t else None
+    return (4, 4) if t.startswith("nov") else (3, 4) if "bom estado" in t else (2, 4) if "desgaste" in t else \
+        (1, 4) if "danificad" in t else None
+
+
+class IconeNivel(Flowable):
+    """Figura de nível do glossário: barras em escada; as cheias na cor de destaque, as outras em cinza claro."""
+
+    def __init__(self, cheias, total, cor, tam=4.6 * mm):
+        super().__init__()
+        self.cheias, self.total, self.cor, self.tam = cheias, total, cor, tam
+        self.width = self.height = tam
+
+    def wrap(self, *_):
+        return self.tam, self.tam
+
+    def draw(self):
+        c, n = self.canv, self.total
+        vao = self.tam * 0.09
+        larg = (self.tam - vao * (n - 1)) / n
+        c.saveState()
+        for k in range(n):
+            alt = self.tam * (0.35 + 0.65 * (k + 1) / n) * 0.82
+            c.setFillColor(self.cor if k < self.cheias else colors.HexColor("#D4D9E1"))
+            c.roundRect(k * (larg + vao), self.tam * 0.08, larg, alt, min(0.5 * mm, larg / 3), stroke=0, fill=1)
+        c.restoreState()
+
+
 def _glossario(laudo):
-    dados = [[Paragraph(t.upper(), estilo_termo), Paragraph(d, estilo_def)]
-             for t, d in (laudo.get("glossario") or GLOSSARIO)]
-    # coluna do termo larga o bastante para nenhum termo quebrar ("PINTURA EM BOM ESTADO" numa linha só): espaços iguais
-    t = Table(dados, colWidths=[64 * mm, LARGURA_UTIL - 64 * mm])
-    t.setStyle(TableStyle([
-        # sem linhas (Tiago, 27/11/2026)
-        ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("TOPPADDING", (0, 0), (-1, -1), 1.6 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.6 * mm),
-        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 2.5 * mm),
-    ]))
-    return t
+    """Glossário em destaque, no mesmo visual das "Dicas para uma locação tranquila" (Tiago, 28/11/2026): filete na cor
+    de destaque, título e termos coloridos, uma figura de nível por termo; pintura numa coluna, estado na outra."""
+    itens = list(laudo.get("glossario") or GLOSSARIO)
+    cor = TEMA.destaque
+    hexa = "#" + cor.hexval()[2:]
+    borda, fig = 5 * mm, 6.6 * mm
+    meia = (LARGURA_UTIL - 2 * borda - 1.5 * mm) / 2
+
+    def coluna(lista):
+        linhas = []
+        for termo, definicao in lista:
+            nv = nivel_do_termo(termo)
+            ico = IconeNivel(nv[0], nv[1], cor) if nv else IconeDica("certo", cor)
+            linhas.append([ico, Paragraph(f'<font name="{SANS_X}" color="{hexa}">{termo}:</font> {definicao}', estilo_cuidado)])
+        if not linhas:
+            return ""
+        t = Table(linhas, colWidths=[fig, meia - fig - 4 * mm])
+        t.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
+                               ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                               ("TOPPADDING", (0, 0), (-1, -1), 0.6 * mm), ("TOPPADDING", (0, 0), (0, -1), 1.1 * mm),
+                               ("BOTTOMPADDING", (0, 0), (-1, -1), 2.2 * mm)]))
+        return t
+
+    pint = [x for x in itens if "pintura" in str(x[0]).lower()]
+    resto = [x for x in itens if x not in pint]
+    if not pint or not resto:   # glossário próprio sem os dois grupos: metade em cada coluna
+        m = (len(itens) + 1) // 2
+        pint, resto = itens[:m], itens[m:]
+    corpo = Table([[coluna(pint), coluna(resto)]], colWidths=[meia, meia])
+    corpo.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                               ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0),
+                               ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
+    titulo = Paragraph(f'<font color="{hexa}">GLOSSÁRIO: O QUE CADA TERMO SIGNIFICA</font>',
+                       ParagraphStyle("glo_t", parent=estilo_subtitulo, fontName=SANS_X, fontSize=_f(11.5), leading=_f(15),
+                                      textColor=cor, spaceBefore=0, spaceAfter=0))
+    quadro = Table([[titulo], [corpo]], colWidths=[LARGURA_UTIL])
+    quadro.setStyle(TableStyle([
+        ("LINEBEFORE", (0, 0), (0, -1), 3, cor),
+        ("LEFTPADDING", (0, 0), (-1, -1), borda), ("RIGHTPADDING", (0, 0), (-1, -1), borda),
+        ("TOPPADDING", (0, 0), (0, 0), 3.6 * mm), ("BOTTOMPADDING", (0, 0), (0, 0), 2.4 * mm),
+        ("TOPPADDING", (0, 1), (0, 1), 0), ("BOTTOMPADDING", (0, 1), (0, 1), 1.0 * mm)]))
+    return quadro
 
 
 # ---------------------------------------------------------------- montagem
@@ -2954,7 +3018,7 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
     # considerações finais
     # título + glossário num bloco só: o glossário nunca quebra entre páginas (pedido do Tiago, 29/10/2026)
     story += [KeepTogether([TituloSecao("Considerações finais"), Spacer(1, 1.5 * mm),
-                            Paragraph("GLOSSÁRIO", estilo_subtitulo), _glossario(laudo)]), Spacer(1, 4 * mm)]
+                            Spacer(1, 1.5 * mm), _glossario(laudo)]), Spacer(1, 4 * mm)]
     if laudo.get("texto_legal"):   # legado: texto legal explícito
         story.append(Paragraph(laudo["texto_legal"], estilo_corrido))
     else:   # texto editável da imobiliária + parágrafo legal fixo (Lei 8.245/91)

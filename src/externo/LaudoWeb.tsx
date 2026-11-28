@@ -148,8 +148,7 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
         <TituloSecao>Considerações finais</TituloSecao>
         {laudo.glossario && (
           <>
-            <div className="lw-subtitulo">GLOSSÁRIO</div>
-            <table className="lw-tab lw-glossario lw-semlinha"><tbody>{laudo.glossario.map(([t, d]) => <tr key={t}><td>{t}</td><td>{d}</td></tr>)}</tbody></table>
+            <Glossario itens={laudo.glossario} />
             <div style={{ height: 12 }} />
           </>
         )}
@@ -1050,5 +1049,40 @@ function IconeDica({ nome }: { nome: string }) {
           : f[0] === 'r' ? <rect key={i} x={f[1]} y={f[2]} width={f[3]} height={f[4]} rx={1.2} />
             : <path key={i} d={`M${f[1].map((q) => q.join(',')).join('L')}${f[2] ? 'Z' : ''}`} />))}
     </svg>
+  );
+}
+
+/** Termo do glossário → [barras cheias, total] da figura de nível (igual a nivel_do_termo em tools/laudo_pdf.py). */
+function nivelDoTermo(termo: string): [number, number] | null {
+  const t = String(termo ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  if (t.includes('pintura')) return t.includes('nova') ? [3, 3] : t.includes('bom') ? [2, 3] : t.includes('velha') ? [1, 3] : null;
+  return t.startsWith('nov') ? [4, 4] : t.includes('bom estado') ? [3, 4] : t.includes('desgaste') ? [2, 4] : t.includes('danificad') ? [1, 4] : null;
+}
+/** Glossário em destaque, no visual das "Dicas para uma locação tranquila" (Tiago, 28/11/2026): figura de nível por termo. */
+function Glossario({ itens }: { itens: [string, string][] }) {
+  let a = itens.filter(([t]) => t.toLowerCase().includes('pintura'));
+  let b = itens.filter((x) => !a.includes(x));
+  if (!a.length || !b.length) { const m = Math.ceil(itens.length / 2); a = itens.slice(0, m); b = itens.slice(m); }
+  const linha = ([t, d]: [string, string]) => {
+    const nv = nivelDoTermo(t);
+    return (
+      <div key={t}>
+        {nv ? (
+          <svg className="lw-dica-ico" viewBox="0 0 24 24" width="20" height="20" aria-hidden>
+            {Array.from({ length: nv[1] }, (_, k) => {
+              const vao = 2.2, larg = (24 - vao * (nv[1] - 1)) / nv[1], alt = 20 * (0.35 + (0.65 * (k + 1)) / nv[1]);
+              return <rect key={k} x={k * (larg + vao)} y={22 - alt} width={larg} height={alt} rx={1.4} fill={k < nv[0] ? 'currentColor' : '#D4D9E1'} />;
+            })}
+          </svg>
+        ) : <IconeDica nome="certo" />}
+        <span><b>{t}:</b> {d}</span>
+      </div>
+    );
+  };
+  return (
+    <section className="lw-cuide" aria-label="Glossário">
+      <div className="lw-cuide-tit">GLOSSÁRIO: O QUE CADA TERMO SIGNIFICA</div>
+      <div className="lw-cuidados lw-glos2"><div className="lw-glos-col">{a.map(linha)}</div><div className="lw-glos-col">{b.map(linha)}</div></div>
+    </section>
   );
 }
