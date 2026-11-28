@@ -8,10 +8,10 @@ import { useConta } from '../../conta';
 import { Icone } from '../../ui/Icone';
 import { MenuMais, type ItemMenu } from '../../ui/MenuMais';
 import { ModalApagarVistoria, useSouDono } from '../../ui/ApagarVistoria';
-import { copiar, useAviso } from '../../ui/comum';
+import { copiar, Modal, useAviso } from '../../ui/comum';
 import { sb } from '../../dados/supabase';
 import { rotuloEtapa, type EtapaV, type LinhaV, type PainelV } from '../../dados/painelVistorias';
-import { corDoTipo, corTipo, diaLongo, hojeIso, rotuloTipo, somarDias, urlDoLink } from '../../util';
+import { corDoTipo, corTipo, diaLongo, hojeIso, HORARIOS, rotuloTipo, somarDias, urlDoLink } from '../../util';
 import { SegVisao, destinoLinha, haQuanto, imobPodeEditar, textoFotos, type VisaoLista } from './Lista';
 import { iniciais, nomeImob, nomeLugar } from './rotulos';
 
@@ -77,17 +77,31 @@ function Andamento({ l, imob }: { l: LinhaV; imob: boolean }) {
  *  contestação sem abrir a vistoria. PDF e ZIP abrem a vistoria já baixando; os links são lidos na hora e copiados. */
 function AcessoRapido({ v, laudoPronto }: { v: string; laudoPronto: boolean }) {
   const aviso = useAviso();
+  const { master } = useConta();
   const [lendo, setLendo] = useState<string | null>(null);
   async function copiarLink(tipo: 'fotos' | 'contestacao') {
     setLendo(tipo);
     try {
-      const r = await sb().from('rv_links').select('token, expira_em, cancelado_em').eq('vistoria_id', v).eq('tipo', tipo).is('cancelado_em', null)
+      const r = await sb().from('rv_links').select('id, token, expira_em, cancelado_em').eq('vistoria_id', v).eq('tipo', tipo).is('cancelado_em', null)
         .order('criado_em', { ascending: false }).limit(1);
       if (r.error) throw new Error(r.error.message);
-      const l = (r.data ?? [])[0] as { token: string; expira_em: string } | undefined;
+      const l = (r.data ?? [])[0] as { id: string; token: string; expira_em: string } | undefined;
       const nome = tipo === 'fotos' ? 'link de fotos' : 'link de contestação';
       if (!l) return aviso(`Esta vistoria ainda não tem ${nome}. Ele é criado quando o laudo é liberado.`, true);
-      const vencido = new Date(l.expira_em).getTime() <= Date.now();
+      let vencido = new Date(l.expira_em).getTime() <= Date.now();
+      // prazo acabou: o Master (ou Administrativo) reabre o MESMO link daqui, com 5, 10 ou 15 dias e o motivo
+      if (vencido && tipo === 'contestacao' && master) {
+        const dias = window.prompt('O prazo de contestação acabou. Reabrir o mesmo link por quantos dias? (5, 10 ou 15)', '5');
+        if (dias && ['5', '10', '15'].includes(dias.trim())) {
+          const motivo = window.prompt('Motivo da reabertura (fica registrado):', '');
+          if (motivo && motivo.trim().length >= 3) {
+            const x = await sb().rpc('rv_link_reabrir', { p_link: l.id, p_dias: Number(dias.trim()), p_motivo: motivo.trim() });
+            if (x.error) throw new Error(x.error.message);
+            vencido = false;
+            aviso(`Contestação reaberta por ${dias.trim()} dias.`);
+          }
+        }
+      }
       const ok = await copiar(urlDoLink(l.token));
       aviso(!ok ? 'Não foi possível copiar.' : vencido ? `Copiado, mas o ${nome} já venceu. Para reabrir, abra a vistoria › Links.` : `${nome[0].toUpperCase()}${nome.slice(1)} copiado.`, !ok || vencido);
     } catch (e) {
@@ -106,12 +120,64 @@ function AcessoRapido({ v, laudoPronto }: { v: string; laudoPronto: boolean }) {
   );
 }
 
+/** Replicar vistoria: novo agendamento do mesmo imóvel, só com dia, horário, tipo e vistoriador (sem os nomes das assinaturas). */
+function ModalReplicar({ agendaId, tipo, endereco, aoFechar }: { agendaId: string; tipo: string | null; endereco: string; aoFechar: () => void }) {
+  const aviso = useAviso();
+  const navegar = useNavigate();
+  const [dia, setDia] = useState(hojeIso());
+  const [hora, setHora] = useState(HORARIOS[0]);
+  const [tp, setTp] = useState((tipo ?? 'ENTRADA').toUpperCase());
+  const [vist, setVist] = useState('');
+  const [lista, setLista] = useState<{ email: string; nome: string }[]>([]);
+  const [salvando, setSalvando] = useState(false);
+  useEffect(() => {
+    void sb().from('portal_membros').select('email, nome').eq('ativo', true).eq('papel', 'vistoriador').order('nome')
+      .then(({ data }) => setLista((data ?? []) as { email: string; nome: string }[]));
+  }, []);
+  async function criar() {
+    setSalvando(true);
+    const r = await sb().rpc('rv_replicar_agendamento', { p_agenda: agendaId, p_dia: dia, p_inicio: hora, p_vistoriador_email: vist || null, p_tipo: tp });
+    setSalvando(false);
+    if (r.error) return aviso('Não foi possível replicar: ' + r.error.message, true);
+    const novo = r.data as { id: string; codigo_rv: string };
+    aviso(`Agendamento ${novo.codigo_rv} criado${vist ? ' e enviado ao vistoriador' : ' (sem vistoriador)'}.`);
+    aoFechar();
+    navegar(`/agenda/${encodeURIComponent(novo.id)}`);
+  }
+  return (
+    <Modal titulo="Replicar vistoria" aoFechar={aoFechar} largura={520}>
+      <div className="pilha">
+        <div className="suave pequeno">{endereco}<br />Mesmo imóvel, imobiliária, metragem, mobília e chaves. Os nomes das assinaturas não são copiados.</div>
+        <div className="linha">
+          <label className="campo"><span>Tipo</span>
+            <select className="entrada" value={tp} onChange={(e) => setTp(e.target.value)}>
+              <option value="ENTRADA">Entrada</option><option value="SAIDA">Saída</option><option value="REVISTORIA">Revistoria</option><option value="CONSTATACAO">Constatação</option>
+            </select></label>
+          <label className="campo"><span>Dia</span><input className="entrada" type="date" min={hojeIso()} value={dia} onChange={(e) => e.target.value && setDia(e.target.value)} /></label>
+          <label className="campo"><span>Horário</span><input className="entrada" type="time" list="rep-horas" value={hora} onChange={(e) => e.target.value && setHora(e.target.value)} />
+            <datalist id="rep-horas">{HORARIOS.map((h) => <option key={h} value={h} />)}</datalist></label>
+        </div>
+        <label className="campo"><span>Vistoriador</span>
+          <select className="entrada" value={vist} onChange={(e) => setVist(e.target.value)}>
+            <option value="">Sem vistoriador (definir depois)</option>
+            {lista.map((m) => <option key={m.email} value={m.email}>{m.nome}</option>)}
+          </select></label>
+        <div className="linha" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn btn-fantasma" onClick={aoFechar}>Cancelar</button>
+          <button type="button" className="btn btn-primario" disabled={salvando} onClick={criar}>{salvando ? 'Criando…' : 'Criar agendamento'}</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; aoLiberar: (l: LinhaV) => void; liberando: boolean }) {
   const navegar = useNavigate();
   const aviso = useAviso();
   const { master } = useConta();
   const souDono = useSouDono();
   const [apagar, setApagar] = useState(false);
+  const [replicar, setReplicar] = useState(false);
   const destino = destinoLinha(l, imob);
   const laudoPronto = l.etapa === 'liberada' || l.etapa === 'contestacao';
   // Código do contrato (o da imobiliária, ex.: CA0028): fica embaixo do REVIST e vai no cartão do laudo. A própria
@@ -161,6 +227,8 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
   if (!imob && v && l.alerta !== 'prontas' && ['recebida', 'revisao', 'ajustes'].includes(l.etapa)) {
     menu.push({ rotulo: 'Liberar mesmo com pendências', ic: 'ok', ao: () => aoLiberar(l) });
   }
+  // Replicar (Tiago, 28/11/2026): agendamento novo com o mesmo imóvel, só escolhendo dia, horário e vistoriador
+  if (!imob && l.agenda_id && !l.cancelada) menu.push({ rotulo: 'Replicar vistoria (novo agendamento)', ic: 'copiar', ao: () => setReplicar(true) });
   if (souDono && v) menu.push({ rotulo: 'Apagar vistoria de teste', ic: 'lixo', ao: () => setApagar(true) });
   menu.push({
     rotulo: 'Copiar código', ic: 'copiar',
@@ -215,6 +283,7 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
       </td>
       <td className="vtt-c-and" data-rot="Andamento"><Andamento l={l} imob={imob} /></td>
       <td className="vtt-c-acao"><div>{principal}<MenuMais itens={menu} /></div>
+        {replicar && l.agenda_id && <ModalReplicar agendaId={l.agenda_id} tipo={l.tipo} endereco={l.endereco ?? ''} aoFechar={() => setReplicar(false)} />}
         {apagar && v && <ModalApagarVistoria vistoriaId={v} aoFechar={() => setApagar(false)} aoApagar={() => { setApagar(false); window.location.reload(); }} />}</td>
     </tr>
   );
