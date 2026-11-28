@@ -50,6 +50,7 @@ export default function Externo() {
       </header>
       <main className="ext">
         {d.link.tipo === 'fotos' && <Ambientes d={d} />}
+        {d.link.tipo === 'contestacao' && <AjudaContestacao />}
         {d.link.tipo === 'contestacao' && <Contestar d={d} token={token} recarregar={carregar} />}
         {d.link.tipo === 'assinatura' && <Assinar d={d} token={token} />}
         <p className="suave mini" style={{ textAlign: 'center', marginTop: 28 }}>Renova Vistorias · suporte@renovavistoria.com.br</p>
@@ -148,6 +149,29 @@ function lerIdentidade(chave: string): Identidade | null {
   } catch {
     return null;
   }
+}
+
+/** AJUDA do link de contestação (Tiago, 28/11/2026): vídeo curto e guia rápido de como contestar, sem sair do link. */
+function AjudaContestacao() {
+  const [aberto, setAberto] = useState(false);
+  const base = `${import.meta.env.BASE_URL}ajuda/`;
+  return (
+    <>
+      <button type="button" className="ext-ajuda" onClick={() => setAberto(true)}>
+        <Icone nome="info" tam={18} /><span><b>AJUDA</b> · Clique aqui: vídeo e guia de como contestar</span>
+      </button>
+      {aberto && (
+        <Modal titulo="Como contestar a vistoria" aoFechar={() => setAberto(false)} largura={460}>
+          <div className="pilha-p">
+            <video src={`${base}como-contestar.mp4`} poster={`${base}como-contestar-capa.jpg`} controls playsInline preload="metadata"
+              style={{ width: '100%', maxHeight: '62vh', borderRadius: 10, background: '#1b2e4f' }} />
+            <span className="suave pequeno">Vídeo de 1 minuto, sem som: o passo a passo aparece escrito na tela.</span>
+            <a className="btn btn-primario" href={`${base}guia-como-contestar.pdf`} target="_blank" rel="noreferrer"><Icone nome="baixo" tam={16} />Abrir o guia rápido (PDF)</a>
+          </div>
+        </Modal>
+      )}
+    </>
+  );
 }
 
 function Contestar({ d, token, recarregar }: { d: DadosPublicos; token: string; recarregar: () => void }) {
@@ -428,7 +452,7 @@ function Identificacao({ d, token, aoIdentificar, outraParte, aoConsultar }: { d
         {erro && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{erro}</span></div>}
         <button className="btn btn-primario" disabled={enviando} onClick={continuar}>{enviando ? 'Conferindo…' : 'Começar a contestação'}</button>
         <span className="suave mini">Seus dados ficam só com a Renova e a imobiliária deste imóvel; na tela aparece o CPF mascarado. O CPF é conferido com as partes do laudo.</span>
-        {aoConsultar && <button type="button" className="btn btn-fantasma" onClick={aoConsultar}>Já enviei a minha contestação: acompanhar pelo CPF</button>}
+        {aoConsultar && <button type="button" className="btn btn-fantasma" style={{ whiteSpace: 'normal', height: 'auto', padding: '8px 12px' }} onClick={aoConsultar}>Já enviei a minha contestação: acompanhar pelo CPF</button>}
       </div>
     </div>
   );
@@ -482,7 +506,7 @@ function ConsultaContestacao({ d, token, cpfSalvo, aoOutraParte, aoVoltar }: { d
           {erro && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{erro}</span></div>}
           <button className="btn btn-primario" disabled={buscando} onClick={() => consultar(cpf)}>{buscando ? 'Consultando…' : 'Ver andamento'}</button>
           {aoVoltar && <button type="button" className="btn btn-fantasma" onClick={aoVoltar}>Voltar</button>}
-          {aoOutraParte && !aoVoltar && !d.link.vencido && <button type="button" className="btn btn-fantasma" onClick={aoOutraParte}>Ainda não contestei: sou a outra parte (locador ou locatário)</button>}
+          {aoOutraParte && !aoVoltar && !d.link.vencido && <button type="button" className="btn btn-fantasma" style={{ whiteSpace: 'normal', height: 'auto', padding: '8px 12px' }} onClick={aoOutraParte}>Ainda não contestei: sou a outra parte (locador ou locatário)</button>}
         </div>
       ) : c.apontamentos.map((a) => (
         <div key={a.id} className="card pilha-p">

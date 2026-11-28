@@ -602,6 +602,11 @@ nav.side .sel-imob option { color: #000; }
 .chave-liga input:focus-visible + span { outline: 3px solid rgba(37, 94, 201, 0.45); outline-offset: 2px; }
 
 /* página externa: extras */
+/* AJUDA do link de contestação: botão em destaque logo abaixo do cabeçalho */
+.ext-ajuda { display: flex; align-items: center; gap: 10px; width: 100%; margin-top: 14px; padding: 12px 14px; border-radius: 12px; border: 1px solid #f26b1d;
+  background: #fff4ec; color: #8a3a0a; font: 500 14px var(--corpo); text-align: left; cursor: pointer; }
+.ext-ajuda:hover { background: #ffe7d6; }
+.ext-ajuda b { letter-spacing: .04em; }
 .ext-prazo { display: inline-flex; gap: 6px; align-items: center; margin-top: 12px; background: rgba(255, 255, 255, 0.1); color: #fff; border-radius: 99px; padding: 5px 12px; font-size: 0.85rem; }
 .num-amb { width: 32px; height: 32px; border-radius: 50%; border: 3px solid var(--azul-claro); color: var(--azul); display: grid; place-items: center; font-size: 0.85rem; flex: none; }
 .passos { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
