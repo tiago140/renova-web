@@ -1,5 +1,4 @@
 // Revisão da vistoria (gestor) e leitura da vistoria liberada (imobiliária).
-import { descricaoForaDoPadrao } from '../dados/descricaoForaDoPadrao';
 import { BotaoConcluirCorrecao, FaixaCorrecao, useCorrecaoNaRevisao } from '../ui/CorrecaoNaRevisao';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -1632,7 +1631,8 @@ function ModalCorrigir({ rc, a, i, aoFechar, aoSalvar }: { rc: RevisaoCompleta; 
   const travado = assinado && !conta.gestor;
   // Regra (Tiago, 28/11/2026): só o ADM master, e só com a descrição salva vazia ou muito fora do padrão.
   // O servidor confere as duas coisas de novo (painel-ia, descrever_item).
-  const podeDescrever = conta.master && !descrito && descricaoForaDoPadrao(i.texto);
+  // 28/11/2026 (16h49): o Tiago pediu o botão de volta em todo item — segue só para o ADM master e uma vez por item.
+  const podeDescrever = conta.master && !descrito;
   async function salvar() {
     if (travado) return;
     if (texto.trim() === i.texto.trim()) return aoFechar();
