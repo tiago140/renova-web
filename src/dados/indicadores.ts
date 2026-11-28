@@ -1,4 +1,6 @@
 // Indicadores (Tiago, 28/11/2026): um lugar só para os números da empresa, no formato de painel executivo.
+// Regra (Tiago): entrada e saída são a BASE (o ticket médio e o piso valem só para elas); móveis e planejados são
+// adicionais cobrados à parte; revistoria é complemento; constatação é serviço extra. O faturado soma tudo.
 // 1ª aba: Fechamentos — ticket médio contra o piso (R$ 120; rv_ajustes 'ticket_minimo'), quem precisa de reajuste,
 // por que o ticket está baixo e as divergências do cadastro. RPC em backend/supabase/sql/indicadores.sql.
 // Só Master, Financeiro e Administrativo, com o código do celular. Na demonstração, dados fictícios.
@@ -16,6 +18,8 @@ export interface Fechamentos {
     receita: number; receita_ant: number; vistorias: number; vistorias_ant: number; ticket: number | null; ticket_ant: number | null;
     frustradas: number; sem_valor: number; sem_m2: number; abaixo: number; imobs: number; falta: number;
   };
+  /** De onde vem o faturamento: base (entrada e saída), adicionais (móveis e planejados), revistoria, constatação. */
+  composicao: { nome: string; valor: number; n: number }[];
   serie: { mes: string; receita: number; n: number; ticket: number | null; frustradas: number }[];
   imobs: ImobFech[];
   tipos: { tipo: string; n: number; ticket: number; receita: number }[];
@@ -46,7 +50,8 @@ function demo(de: string, ate: string): Fechamentos {
     resumo: { receita: rec, receita_ant: rec * 0.93, vistorias: tot, vistorias_ant: Math.round(tot * 0.95), ticket: rec / tot, ticket_ant: (rec / tot) * 1.02, frustradas: 64, sem_valor: 12, sem_m2: 310, abaixo: abaixo.length, imobs: imobs.length, falta: abaixo.reduce((a, x) => a + (120 - (x.ticket ?? 0)) * x.n, 0) },
     serie: meses.map((mes) => { const n = Math.round(tot / meses.length * (0.85 + r() * 0.3)), t = rec / tot * (0.93 + r() * 0.14); return { mes, n, ticket: t, receita: Math.round(n * t), frustradas: Math.round(r() * 20) }; }),
     imobs,
-    tipos: [{ tipo: 'ENTRADA', n: Math.round(tot * 0.6), ticket: 131, receita: rec * 0.63 }, { tipo: 'SAIDA', n: Math.round(tot * 0.32), ticket: 127, receita: rec * 0.33 }, { tipo: 'REVISTORIA', n: Math.round(tot * 0.06), ticket: 83, receita: rec * 0.03 }, { tipo: 'CONSTATACAO', n: Math.round(tot * 0.02), ticket: 70, receita: rec * 0.01 }],
+    composicao: [{ nome: 'Entrada e saída (base)', valor: rec * 0.82, n: tot }, { nome: 'Móveis e planejados (adicional)', valor: rec * 0.15, n: Math.round(tot * 0.4) }, { nome: 'Revistoria (complemento)', valor: rec * 0.025, n: Math.round(tot * 0.05) }, { nome: 'Constatação (serviço extra)', valor: rec * 0.005, n: Math.round(tot * 0.01) }],
+    tipos: [{ tipo: 'ENTRADA', n: Math.round(tot * 0.6), ticket: 131, receita: rec * 0.63 }, { tipo: 'SAIDA', n: Math.round(tot * 0.32), ticket: 127, receita: rec * 0.33 }],
     faixas: [['até 40 m²', 105], ['41 a 70 m²', 104], ['71 a 100 m²', 108], ['101 a 150 m²', 125], ['acima de 150 m²', 243], ['sem m²', 106]].map(([faixa, ticket], i) => ({ faixa: String(faixa), ticket: Number(ticket), n: [90, 600, 430, 310, 380, 560][i] })),
     mobilia: [{ vistoria_id: 'demo-1', codigo: 'REVIST-2026-00210', dia: `${ate}-12`, imob: nomes[1], endereco: 'Rua das Flores, 120, Centro', itens: 4, exemplos: 'Eletrodomésticos, Moveis, Sofá' }],
   };

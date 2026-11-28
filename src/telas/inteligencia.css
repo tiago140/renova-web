@@ -174,3 +174,7 @@
 .intel-kpi-n small { color: var(--suave); font-weight: 600; }
 @media (max-width: 1000px) { .ind-porque { grid-template-columns: minmax(0, 1fr); } .ind-div.intel-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .ind-ticket-l, .ind-ticket-l.curto { grid-template-columns: minmax(0, 1fr) 84px; } .ind-ticket-l .ind-ticket-b { grid-column: 1 / -1; grid-row: 2; } }
+
+.ind-comp { display: flex; flex-direction: column; gap: 6px; }
+.ind-comp-l { display: grid; grid-template-columns: minmax(150px, 280px) minmax(0, 1fr) 170px; gap: 10px; align-items: center; font-size: 13px; }
+@media (max-width: 560px) { .ind-comp-l { grid-template-columns: minmax(0, 1fr) 150px; } .ind-comp-l .ind-ticket-b { grid-column: 1 / -1; grid-row: 2; } }

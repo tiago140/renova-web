@@ -55,7 +55,6 @@ export default function Indicadores() {
 function motivo(i: ImobFech, d: Fechamentos): string {
   const m: string[] = [];
   if (i.com_m2 >= 5 && i.pequenos / i.com_m2 >= 0.5) m.push(`${Math.round((100 * i.pequenos) / i.com_m2)}% dos imóveis até 50 m²`);
-  if (i.n && i.outros_tipos / i.n >= 0.12) m.push(`${Math.round((100 * i.outros_tipos) / i.n)}% de revistorias e constatações`);
   if (i.n && i.sem_m2 / i.n >= 0.25) m.push(`${Math.round((100 * i.sem_m2) / i.n)}% sem m² cadastrado (cobrado pela menor faixa?)`);
   if (!m.length) m.push(i.m2_medio && i.m2_medio > 70 ? 'tabela de preços abaixo da média para o tamanho dos imóveis' : 'tabela de preços baixa');
   void d;
@@ -70,15 +69,14 @@ function AbaFechamentos({ d }: { d: Fechamentos }) {
   const ranking = d.imobs.filter((i) => i.n >= 3 && i.ticket != null).slice(0, 18);
   const maxT = Math.max(piso * 1.3, ...ranking.map((i) => i.ticket as number));
   const pior = [...d.faixas].filter((f) => f.n >= 20).sort((a, b) => a.ticket - b.ticket)[0];
-  const tipoBaixo = d.tipos.filter((t) => t.ticket < piso && t.n >= 10);
   const nMeses = Math.max(1, fechados.length);
   const destaques = [
     r.ticket == null ? 'Sem vistorias com valor no período.' : r.ticket >= piso
-      ? `O ticket médio geral está em ${brl(r.ticket, 2)} — acima do piso de ${brl(piso)}, mas ${r.abaixo} de ${r.imobs} imobiliárias estão abaixo dele.`
-      : `O ticket médio geral está em ${brl(r.ticket, 2)} — abaixo do piso de ${brl(piso)}.`,
+      ? `O ticket médio de entrada e saída está em ${brl(r.ticket, 2)} — acima do piso de ${brl(piso)}, mas ${r.abaixo} de ${r.imobs} imobiliárias estão abaixo dele.`
+      : `O ticket médio de entrada e saída está em ${brl(r.ticket, 2)} — abaixo do piso de ${brl(piso)}.`,
     baixos.length ? `Levar as ${baixos.length} imobiliárias abaixo do piso até ${brl(piso)} traria cerca de ${brl(r.falta / nMeses)} a mais por mês. As 3 maiores: ${baixos.slice(0, 3).map((i) => i.nome).join(', ')}.`
       : 'Nenhuma imobiliária com volume está abaixo do piso no período.',
-    pior ? `Onde o ticket mais pesa para baixo: imóveis "${pior.faixa}" (${brl(pior.ticket)} em ${pior.n} vistorias)${tipoBaixo.length ? ` e ${tipoBaixo.map((t) => `${ROT_TIPO[t.tipo] ?? t.tipo} (${brl(t.ticket)})`).join(', ')}` : ''}.` : 'Ainda sem base para apontar a faixa de metragem que mais pesa.',
+    pior ? `Onde o ticket mais pesa para baixo: imóveis "${pior.faixa}" (${brl(pior.ticket)} em ${pior.n} entradas e saídas).` : 'Ainda sem base para apontar a faixa de metragem que mais pesa.',
   ];
   return (
     <div className="pilha intel-corpo">
@@ -87,9 +85,9 @@ function AbaFechamentos({ d }: { d: Fechamentos }) {
       <div className="intel-kpis">
         <div className="card intel-kpi"><div className="intel-kpi-r">Faturado</div><div className="intel-kpi-n">{brl(r.receita)}</div>
           <div className="pequeno"><Var agora={r.receita} antes={r.receita_ant} /></div><Mini v={fechados.map((s) => s.receita)} /></div>
-        <div className="card intel-kpi"><div className="intel-kpi-r">Vistorias cobradas</div><div className="intel-kpi-n">{r.vistorias.toLocaleString('pt-BR')}</div>
+        <div className="card intel-kpi"><div className="intel-kpi-r">Entradas e saídas</div><div className="intel-kpi-n">{r.vistorias.toLocaleString('pt-BR')}</div>
           <div className="pequeno"><Var agora={r.vistorias} antes={r.vistorias_ant} /></div><Mini v={fechados.map((s) => s.n)} /></div>
-        <div className="card intel-kpi"><div className="intel-kpi-r">Ticket médio</div>
+        <div className="card intel-kpi"><div className="intel-kpi-r">Ticket médio (base)</div>
           <div className="intel-kpi-n">{brl(r.ticket, 2)}</div>
           <div className="pequeno"><span className={`intel-farol ${r.ticket != null && r.ticket >= piso ? 'verde' : 'vermelho'}`} />piso {brl(piso)} · <Var agora={r.ticket} antes={r.ticket_ant} /></div>
           <Mini v={fechados.map((s) => s.ticket ?? 0)} /></div>
@@ -101,7 +99,7 @@ function AbaFechamentos({ d }: { d: Fechamentos }) {
 
       <div className="intel-grade2">
         <section className="card pilha">
-          <div className="intel-h"><h2>Ticket médio por imobiliária</h2><span className="suave pequeno">as de maior faturamento · linha tracejada = piso de {brl(piso)} · vermelho = abaixo</span></div>
+          <div className="intel-h"><h2>Ticket médio por imobiliária</h2><span className="suave pequeno">só entrada e saída (a base) · as de maior faturamento · linha tracejada = piso de {brl(piso)} · vermelho = abaixo</span></div>
           <div className="ind-ticket">
             {ranking.map((i) => {
               const t = i.ticket as number;
@@ -118,13 +116,29 @@ function AbaFechamentos({ d }: { d: Fechamentos }) {
         <section className="card pilha">
           <div className="intel-h"><h2>Ticket médio mês a mês</h2><span className="suave pequeno">contra o piso de {brl(piso)}</span></div>
           <TicketMes d={d} />
-          <div className="intel-h" style={{ marginTop: 6 }}><h2>Por que o ticket está baixo</h2><span className="suave pequeno">ticket por tipo de vistoria e por metragem (entrada e saída)</span></div>
+          <div className="intel-h" style={{ marginTop: 6 }}><h2>Por que o ticket está baixo</h2><span className="suave pequeno">ticket da base (entrada e saída) por tipo e por metragem</span></div>
           <div className="ind-porque">
             <BarrasPiso piso={piso} linhas={d.tipos.map((t) => ({ nome: ROT_TIPO[t.tipo] ?? t.tipo, v: t.ticket, n: t.n }))} />
             <BarrasPiso piso={piso} linhas={d.faixas.map((f) => ({ nome: f.faixa, v: f.ticket, n: f.n }))} />
           </div>
         </section>
       </div>
+
+      <section className="card pilha">
+        <div className="intel-h"><h2>De onde vem o faturamento</h2><span className="suave pequeno">entrada e saída são a base · móveis e planejados são adicionais · revistoria é complemento · constatação é serviço extra</span></div>
+        <div className="ind-comp">
+          {d.composicao.filter((c) => c.valor > 0).map((c) => {
+            const tot = d.composicao.reduce((a, x) => a + x.valor, 0) || 1, pc = Math.round((100 * c.valor) / tot);
+            return (
+              <div key={c.nome} className="ind-comp-l" title={`${c.nome}: ${brl(c.valor)} em ${c.n} lançamentos`}>
+                <span className="ind-ticket-n">{c.nome}</span>
+                <span className="ind-ticket-b"><span className="ok" style={{ width: `${pc}%` }} /></span>
+                <span className="ind-ticket-v"><b>{brl(c.valor)}</b> <span className="suave pequeno">{pc}% · {c.n}</span></span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
 
       <section className="card pilha">
         <div className="intel-h"><h2>Quem precisa de reajuste</h2><span className="suave pequeno">imobiliárias abaixo do piso, da que mais pesa para a que menos · reajuste = quanto o ticket precisa subir para chegar em {brl(piso)}</span></div>
