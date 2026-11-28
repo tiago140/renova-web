@@ -1,4 +1,5 @@
 // Revisão da vistoria (gestor) e leitura da vistoria liberada (imobiliária).
+import { descricaoForaDoPadrao } from '../dados/descricaoForaDoPadrao';
 import { BotaoConcluirCorrecao, FaixaCorrecao, useCorrecaoNaRevisao } from '../ui/CorrecaoNaRevisao';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
@@ -1609,6 +1610,7 @@ function ModalCorrigir({ rc, a, i, aoFechar, aoSalvar }: { rc: RevisaoCompleta; 
   const [salvando, setSalvando] = useState(false);
   const [descrevendo, setDescrevendo] = useState(false);
   const [avisosIa, setAvisosIa] = useState<string[]>([]);
+  const [descrito, setDescrito] = useState(false);
   // "Descrever com IA" (Tiago, 27/11/2026): a NOVA escreve o item do zero pelas fotos; o texto vem para a caixa e só
   // vale depois de "Salvar correção".
   async function descrever() {
@@ -1616,6 +1618,7 @@ function ModalCorrigir({ rc, a, i, aoFechar, aoSalvar }: { rc: RevisaoCompleta; 
     try {
       const r = await dados.iaDescreverItem(rc.resumo.id, i.id);
       setTexto(r.texto);
+      setDescrito(true);
       setAvisosIa([...(r.cor_locador ? [`Usou a cor do locador: ${r.cor_locador}.`] : []), ...r.avisos]);
     } catch (e) {
       aviso(mensagemErro(e), true);
@@ -1627,6 +1630,9 @@ function ModalCorrigir({ rc, a, i, aoFechar, aoSalvar }: { rc: RevisaoCompleta; 
   // A equipe Renova corrige mesmo assim (Tiago, 23/11/2026; o banco registra em rv_master_acoes).
   const assinado = rc.assinaturas.length > 0 && rc.revisao.situacao !== 'em_revisao';
   const travado = assinado && !conta.gestor;
+  // Regra (Tiago, 28/11/2026): só o ADM master, e só com a descrição salva vazia ou muito fora do padrão.
+  // O servidor confere as duas coisas de novo (painel-ia, descrever_item).
+  const podeDescrever = conta.master && !descrito && descricaoForaDoPadrao(i.texto);
   async function salvar() {
     if (travado) return;
     if (texto.trim() === i.texto.trim()) return aoFechar();
@@ -1654,12 +1660,12 @@ function ModalCorrigir({ rc, a, i, aoFechar, aoSalvar }: { rc: RevisaoCompleta; 
         <span>Texto do item no laudo</span>
         <textarea rows={7} value={texto} onChange={(e) => setTexto(e.target.value)} autoFocus={!travado} readOnly={travado} />
       </label>
-      {!travado && conta.gestor && (
+      {!travado && podeDescrever && (
         <div className="linha" style={{ gap: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn btn-p" disabled={descrevendo || salvando} onClick={descrever}>
             <Icone nome="ia" tam={16} />{descrevendo ? 'Descrevendo pelas fotos…' : 'Descrever com IA (pelas fotos)'}
           </button>
-          <span className="suave pequeno">Troca o texto da caixa pelo que a IA vê nas fotos. Confira antes de salvar.</span>
+          <span className="suave pequeno">Uma vez por item: a IA escreve pelo que vê nas fotos. Confira e ajuste à mão antes de salvar.</span>
         </div>
       )}
       {avisosIa.length > 0 && (
