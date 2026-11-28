@@ -1,0 +1,102 @@
+/* Inteligência de dados */
+.intel-barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.intel-barra select.entrada { width: auto; min-width: 150px; max-width: 220px; }
+.intel-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center; }
+.intel-visao { display: inline-flex; align-items: center; gap: 2px; }
+.intel-x { border: 0; background: transparent; color: var(--suave); cursor: pointer; padding: 4px; border-radius: 6px; }
+.intel-x:hover { background: var(--soft); color: var(--texto); }
+.intel-status { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; }
+.intel-status > span { display: inline-flex; gap: 6px; align-items: center; }
+.selo-azul { background: var(--info-soft); color: var(--info); }
+.intel-vazio { display: flex; gap: 12px; align-items: flex-start; }
+.intel-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.intel-h h2 { margin: 0; font-size: 17px; }
+.intel-kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.intel-kpi { display: flex; flex-direction: column; gap: 4px; }
+.intel-kpi-r { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--suave); }
+.intel-kpi-n { font-size: 34px; font-weight: 700; color: var(--texto); line-height: 1.1; font-variant-numeric: tabular-nums; }
+.intel-kpi-n small { font-size: 18px; margin-left: 2px; }
+.intel-delta { font-weight: 600; }
+.intel-delta.pior, .intel-mini.pior { color: var(--pendente); }
+.intel-delta.melhor, .intel-mini.melhor { color: var(--ok); }
+.intel-delta.neutro { color: var(--suave); font-weight: 500; }
+.intel-mini { font-size: 11px; font-weight: 700; margin-left: 4px; }
+.intel-grade2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.intel-grade2 > .card { min-width: 0; }
+
+/* barras horizontais (categorias) */
+.intel-barras { display: flex; flex-direction: column; gap: 2px; }
+.intel-barra-l { display: grid; grid-template-columns: minmax(130px, 210px) minmax(0, 1fr) 92px; gap: 10px; align-items: center; border: 0; background: transparent;
+  padding: 6px 8px; border-radius: 8px; text-align: left; font: inherit; color: var(--texto); cursor: pointer; }
+.intel-barra-l:hover { background: var(--soft); }
+.intel-barra-l.sel { background: var(--info-soft); }
+.intel-barra-nome { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 500; min-width: 0; }
+.intel-barra-nome i, .intel-legenda i, .intel-tag i, .intel-tip i, .intel-probs i { width: 10px; height: 10px; border-radius: 3px; flex: none; display: inline-block; }
+.intel-barra-trilho { height: 12px; background: var(--soft); border-radius: 4px; overflow: hidden; }
+.intel-barra-trilho > span { display: block; height: 100%; border-radius: 0 4px 4px 0; min-width: 2px; }
+.intel-barra-v { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* entrada × saída */
+.intel-legenda { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+.intel-legenda > span { display: inline-flex; gap: 6px; align-items: center; }
+.intel-legenda i.es-e, .intel-es-b .es-e { background: var(--tipo-entrada, #2F9E44); }
+.intel-legenda i.es-s, .intel-es-b .es-s { background: var(--tipo-saida, #B42318); }
+.intel-es { display: flex; flex-direction: column; gap: 8px; }
+.intel-es-l { display: grid; grid-template-columns: minmax(130px, 210px) minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 10px; row-gap: 2px; align-items: center; }
+.intel-es-l .intel-barra-nome { grid-row: span 2; }
+.intel-es-b { display: flex; align-items: center; gap: 6px; height: 12px; }
+.intel-es-b > span:first-child { display: block; height: 9px; border-radius: 0 4px 4px 0; min-width: 2px; }
+
+/* linha do tempo */
+.intel-graf { position: relative; overflow-x: auto; }
+.intel-graf svg { width: 100%; min-width: 520px; height: auto; display: block; }
+.intel-graf .grade { stroke: var(--borda); stroke-width: 1; }
+.intel-graf .eixo { fill: var(--suave); font-size: 11px; font-family: var(--corpo); }
+.intel-graf .poucos { fill: var(--soft); opacity: .8; }
+.intel-graf .cruz { stroke: var(--suave); stroke-width: 1; stroke-dasharray: 3 3; }
+.intel-tip { position: absolute; top: 8px; transform: translateX(-50%); background: var(--card); border: 1px solid var(--borda); box-shadow: 0 4px 16px rgba(24, 47, 80, .14);
+  border-radius: 8px; padding: 8px 10px; font-size: 12.5px; pointer-events: none; white-space: nowrap; z-index: 2; }
+.intel-tip div { display: flex; gap: 6px; align-items: center; margin-top: 2px; }
+
+/* ranking das camadas */
+.intel-ranking { display: flex; flex-direction: column; gap: 2px; }
+.intel-rank-l { display: grid; grid-template-columns: minmax(180px, 1.3fr) minmax(80px, 1fr) 86px minmax(0, 1.6fr); gap: 12px; align-items: center; border: 0;
+  background: transparent; padding: 8px; border-radius: 8px; text-align: left; font: inherit; color: var(--texto); cursor: pointer; }
+.intel-rank-l:hover { background: var(--soft); }
+.intel-rank-l + .intel-rank-l { border-top: 1px solid var(--soft); }
+.intel-rank-nome { min-width: 0; font-size: 13.5px; }
+.intel-rank-barra { height: 10px; background: var(--soft); border-radius: 4px; overflow: hidden; }
+.intel-rank-barra > span { display: block; height: 100%; background: var(--marinho); border-radius: 0 4px 4px 0; min-width: 2px; }
+.intel-rank-v { font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.intel-rank-top { display: flex; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.intel-tag { display: inline-flex; gap: 5px; align-items: center; font-size: 12px; color: var(--texto); background: var(--soft); border-radius: 999px; padding: 2px 9px; }
+.intel-tag.grande { font-size: 13px; padding: 4px 11px; }
+.intel-tag b { font-variant-numeric: tabular-nums; }
+.intel-poucos { margin-left: 6px; background: var(--soft); color: var(--suave); font-size: 10.5px; }
+
+.intel-mapa { height: 420px; border-radius: 10px; overflow: hidden; border: 1px solid var(--borda); position: relative; z-index: 0; }
+
+/* ficha */
+.intel-ficha-v { border-top: 1px solid var(--borda); padding-top: 10px; display: flex; flex-direction: column; gap: 4px; }
+.intel-probs { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.intel-probs li { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.intel-ok { color: var(--ok); }
+
+/* sugestões */
+.intel-sug { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border-top: 1px solid var(--soft); padding-top: 10px; }
+
+@media (max-width: 1000px) {
+  .intel-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .intel-grade2 { grid-template-columns: minmax(0, 1fr); }
+  .intel-rank-l { grid-template-columns: minmax(0, 1fr) 86px; }
+  .intel-rank-barra { display: none; }
+  .intel-rank-top { grid-column: 1 / -1; }
+}
+@media (max-width: 560px) {
+  .intel-barra-l { grid-template-columns: minmax(0, 1fr) 80px; }
+  .intel-es-l { grid-template-columns: minmax(0, 1fr); }
+  .intel-es-l .intel-barra-nome { grid-row: auto; }
+  .intel-barra-l .intel-barra-trilho { grid-column: 1 / -1; grid-row: 2; }
+  .intel-kpi-n { font-size: 28px; }
+  .intel-barra select.entrada { min-width: 0; flex: 1 1 140px; }
+}

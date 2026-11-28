@@ -40,6 +40,8 @@ export const MENU_GESTOR: ItemMenu[] = [
   // Equipe ("Mapa ao vivo" saiu: era a mesma tela da Operação; "Ranking" e "Visão geral" saíram: o portal tem um
   // ranking só e Relatórios › Indicadores › Operação, que abrem /operacao?aba=ranking e ?aba=visao — as rotas continuam)
   { para: '/operacao?aba=metas', nome: 'Metas', icone: 'flag' },
+  // Relatórios
+  { para: '/inteligencia', nome: 'Inteligência de dados', icone: 'chart-pie' },
   // Configurações
   { para: '/ajustes', nome: 'Ajustes das vistorias', icone: 'adjustments' },
 ];
@@ -248,7 +250,7 @@ function BuscaGlobal() {
 
 const ICONE_ROTA: Record<string, NomeIconePortal> = {
   operacao: 'map', agenda: 'calendar', vistorias: 'checklist', correcao: 'file-check', rescisoes: 'key', imoveis: 'home', contestacoes: 'message-report',
-  pessoas: 'users', imobiliarias: 'building-community', ajustes: 'settings', personalizacao: 'settings', busca: 'search',
+  pessoas: 'users', imobiliarias: 'building-community', ajustes: 'settings', personalizacao: 'settings', busca: 'search', inteligencia: 'chart-pie',
 };
 
 /** Cabeçalho de página no padrão do portal (cartão branco, ícone marinho, faixa em degradê).

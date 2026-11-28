@@ -11,7 +11,7 @@ import { DEMO } from '../config';
 export type ModoIa = 'economico' | 'completo';
 export type ModoEfetivo = ModoIa | 'minimo';
 export type Origem = 'app' | 'painel' | 'api';
-export type RotaIa = 'corrigir' | 'descrever' | 'comparar' | 'comparar_texto' | 'ler_laudo' | 'painel_texto' | 'painel_foto' | 'painel_critico' | 'painel_geral';
+export type RotaIa = 'corrigir' | 'descrever' | 'comparar' | 'comparar_texto' | 'ler_laudo' | 'painel_texto' | 'painel_foto' | 'painel_critico' | 'painel_geral' | 'intel';
 export type Modelo = 'claude-haiku-5-5' | 'claude-sonnet-5-5' | 'claude-opus-5-5';
 
 export const MODELOS: { id: Modelo; rotulo: string; ajuda: string }[] = [
@@ -32,6 +32,7 @@ export const ROTAS: { id: RotaIa; origem: Origem; rotulo: string; ajuda: string 
   { id: 'painel_foto', origem: 'painel', rotulo: 'Revisão: foto', ajuda: 'nível 2, ~512 px por foto' },
   { id: 'painel_critico', origem: 'painel', rotulo: 'Revisão: item crítico', ajuda: 'nível 3, ~1024 px, estrutura/umidade/medidor/chaves' },
   { id: 'painel_geral', origem: 'painel', rotulo: 'Revisão geral', ajuda: 'uma passada no laudo inteiro' },
+  { id: 'intel', origem: 'painel', rotulo: 'Inteligência de dados', ajuda: 'lê cada vistoria liberada e marca os problemas (só texto)' },
 ];
 export const ROTULO_ROTA: Record<string, string> = Object.fromEntries(ROTAS.map((r) => [r.id, r.rotulo]));
 export const ROTULO_ORIGEM: Record<string, string> = { app: 'App do vistoriador', painel: 'Revisão no painel', api: 'API da Nova' };
