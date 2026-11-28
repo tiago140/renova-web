@@ -900,6 +900,18 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
                                             for i in range(0, len(cartoes_chv), FotosMini.COLUNAS)]
         story += [KeepTogether(bloco), Spacer(1, 6 * mm)]
 
+    # contestação feita na vistoria de entrada: acompanha o laudo de saída (Tiago, 28/11/2026)
+    cont = [c for c in (v.get("contestacao_entrada") or []) if isinstance(c, dict)]
+    if cont:
+        story += [TituloSecao("Contestação da vistoria de entrada"), Spacer(1, 1.5 * mm),
+                  Paragraph("Itens contestados na vistoria de entrada e a resposta da Renova. Valem como parte do "
+                            "registro da entrada na comparação desta saída.", estilo_corrido)]
+        for n, c in enumerate(cont, 1):
+            resp = f' <b>Resposta da Renova ({escape(str(c.get("situacao") or ""))}):</b> {escape(str(c.get("resposta") or "—"))}'
+            story.append(Paragraph(f'<b>{n}. {escape(str(c.get("local") or ""))}</b> · {escape(str(c.get("parte") or ""))}: '
+                                   f'{escape(str(c.get("texto") or ""))}{resp}', estilo_corrido))
+        story.append(Spacer(1, 4 * mm))
+
     # considerações finais (prazo vem dos dados)
     fin = v.get("consideracoes_finais")
     # None: texto da imobiliária + parágrafos legais fixos (prazo, Lei 8.245/91, liberação pela revistoria)

@@ -34,7 +34,8 @@ const INICIAL_ENTRADA =
   'O locatário é responsável por testar todas as tomadas do imóvel antes de ligar qualquer aparelho elétrico, eximindo o locador e a administradora de qualquer responsabilidade por danos causados pelo uso indevido da eletricidade. Também cabe ao locatário trocar os segredos das fechaduras principais, para maior segurança, eximindo o locador e a administradora de qualquer responsabilidade.';
 export const INICIAIS_PADRAO: Record<TipoLaudo, string> = {
   entrada: INICIAL_ENTRADA,
-  constatacao: INICIAL_ENTRADA,
+  constatacao:
+    'A vistoria de constatação verifica e documenta as condições atuais do imóvel durante a locação, registrando manutenções, benfeitorias, reformas, renovação de contrato e quaisquer alterações realizadas. Este laudo serve de referência para conferências futuras e eventuais negociações entre as partes.\n\n' + INICIAL_ENTRADA,
   saida:
     'Este laudo registra as condições do imóvel na devolução, comparadas item a item com a vistoria de entrada. Constam apenas os itens com alteração e as faxinas necessárias; os demais foram devolvidos conforme a entrada. Os reparos devem usar materiais de boa qualidade, mantendo as cores e os acabamentos do início da locação. Devem ser devolvidas as mesmas chaves recebidas na entrada, inclusive as cópias. A rescisão do contrato e a entrega das chaves só ocorrem após a conclusão dos reparos descritos neste laudo, se houver.',
   revistoria:
@@ -51,7 +52,7 @@ const FINAIS_SAIDA =
 const LIBERACAO =
   'Os apontamentos só serão liberados após revistoria feita por um vistoriador da Renova, que confirma os reparos em relação à vistoria de entrada; a Renova não se responsabiliza por liberação feita sem essa análise.';
 /** Parágrafos LEGAIS fixos: sempre acrescentados depois do texto editável; não podem ser editados nem removidos. */
-export const LEGAL_INICIAIS: Record<TipoLaudo, string> = { entrada: LEGAL_PRAZO_ENTRADA, constatacao: LEGAL_PRAZO_ENTRADA, saida: '', revistoria: '' };
+export const LEGAL_INICIAIS: Record<TipoLaudo, string> = { entrada: LEGAL_PRAZO_ENTRADA, constatacao: '', saida: '', revistoria: '' };
 export const LEGAL_FINAIS: Record<TipoLaudo, string> = { entrada: LEI, constatacao: LEI, saida: `${FINAIS_SAIDA}\n\n${LIBERACAO}`, revistoria: FINAIS_SAIDA };
 
 // ---------------------------------------------------------------- tipos

@@ -1422,8 +1422,10 @@ def _destaques(laudo, n_amb, n_itens, n_midias, pers=None):
         "imobiliaria": {"nome": PL.nome_imobiliaria(nome_imob)} if nome_imob else None,
         "cor": _cor_tipo(laudo.get("tipo") or "Entrada"),
         "linhas": linhas,
-        "prazo": f"{dias} {'dia' if dias == 1 else 'dias'}" if dias else "",
-        "prazo_obs": laudo.get("prazo_obs", "corridos, a contar da posse do imóvel"),
+        # constatação não tem contestação (Tiago, 28/11/2026): sem prazo, sem link e sem QR
+        "prazo": "Não se aplica" if eh_constatacao(laudo) else f"{dias} {'dia' if dias == 1 else 'dias'}" if dias else "",
+        "prazo_obs": "a constatação não tem contestação" if eh_constatacao(laudo)
+                     else laudo.get("prazo_obs", "corridos, a contar da posse do imóvel"),
         # a duração da vistoria é só interna (Tiago, 30/10/2026): fica no painel, não vai ao laudo
         "numeros": [("Ambientes", _num(n_amb)), ("Itens", _num(n_itens)), ("Fotos/vídeos", _num(n_midias))],
         "faxinado": laudo.get("faxinado"),
@@ -1957,6 +1959,21 @@ GLOSSARIO = [   # termos oficiais (docs/PADRAO_IA_v1.md)
     ("Com desgastes", "com desgaste visível pelo uso (riscos, lascas, descascados), ainda em condições de uso."),
     ("Danificado", "sem condições de uso ou com defeito muito aparente, descrito no próprio item."),
 ]
+GLOSSARIO_CONSTATACAO = [   # só no laudo de constatação (Tiago, 28/11/2026)
+    ("Manutenção", "avaliação da qualidade ou da necessidade de reparos durante a locação."),
+    ("Benfeitorias", "melhorias ou adequações feitas no imóvel para aprimorar a funcionalidade, o conforto ou a estética."),
+    ("Renovação de contrato", "registro das condições atuais do imóvel, usado como base para prorrogar o contrato de "
+                              "locação vigente."),
+    ("Sugestão de reparos", "indicação de melhorias ou correções necessárias para manter o imóvel em condições "
+                            "adequadas de uso e habitabilidade."),
+]
+TITULO_GLOSSARIO_CONSTATACAO = "NA CONSTATAÇÃO: O QUE CADA TERMO SIGNIFICA"
+
+
+def eh_constatacao(laudo):
+    return "constata" in str((laudo or {}).get("tipo") or "").lower()
+
+
 TEXTO_LEGAL_PADRAO = (
     "Este laudo foi elaborado nos termos da Lei nº 8.245/91 (Lei do Inquilinato), art. 22, inciso V, e art. 23, "
     "inciso III. Tem caráter estético e de acabamento: registra o estado aparente do imóvel no momento da vistoria, "
@@ -2376,6 +2393,9 @@ def _consideracoes_iniciais(laudo, dias, txt=None):
         texto = CONSIDERACOES_PADRAO
     if texto:
         story.append(Paragraph(texto.replace("{prazo}", prazo), estilo_corrido))
+    if eh_constatacao(laudo):   # glossário próprio da constatação, logo abaixo do texto de abertura
+        story += [Spacer(1, 3 * mm), KeepTogether([_glossario(laudo, GLOSSARIO_CONSTATACAO, TITULO_GLOSSARIO_CONSTATACAO)]),
+                  Spacer(1, 3 * mm)]
     cuidados = laudo.get("cuidados")
     cuidados = CUIDADOS_PADRAO if cuidados is None else cuidados
     if cuidados:
@@ -2773,10 +2793,10 @@ class IconeNivel(Flowable):
         c.restoreState()
 
 
-def _glossario(laudo):
+def _glossario(laudo, itens=None, titulo_txt="GLOSSÁRIO: O QUE CADA TERMO SIGNIFICA"):
     """Glossário em destaque, no mesmo visual das "Dicas para uma locação tranquila" (Tiago, 28/11/2026): filete na cor
     de destaque, título e termos coloridos, uma figura de nível por termo; pintura numa coluna, estado na outra."""
-    itens = list(laudo.get("glossario") or GLOSSARIO)
+    itens = list(itens or laudo.get("glossario") or GLOSSARIO)
     cor = TEMA.destaque
     hexa = "#" + cor.hexval()[2:]
     borda, fig = 5 * mm, 6.6 * mm
@@ -2806,7 +2826,7 @@ def _glossario(laudo):
     corpo.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                                ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("TOPPADDING", (0, 0), (-1, -1), 0),
                                ("BOTTOMPADDING", (0, 0), (-1, -1), 0)]))
-    titulo = Paragraph(f'<font color="{hexa}">GLOSSÁRIO: O QUE CADA TERMO SIGNIFICA</font>',
+    titulo = Paragraph(f'<font color="{hexa}">{titulo_txt}</font>',
                        ParagraphStyle("glo_t", parent=estilo_subtitulo, fontName=SANS_X, fontSize=_f(11.5), leading=_f(15),
                                       textColor=cor, spaceBefore=0, spaceAfter=0))
     quadro = Table([[titulo], [corpo]], colWidths=[LARGURA_UTIL])

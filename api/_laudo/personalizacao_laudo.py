@@ -49,6 +49,7 @@ INICIAIS_PADRAO = {
         "eletricidade. Também cabe ao locatário trocar os segredos das fechaduras principais, para maior segurança, "
         "eximindo o locador e a administradora de qualquer responsabilidade."),
     "constatacao": (
+        "A vistoria de constatação verifica e documenta as condições atuais do imóvel durante a locação, registrando manutenções, benfeitorias, reformas, renovação de contrato e quaisquer alterações realizadas. Este laudo serve de referência para conferências futuras e eventuais negociações entre as partes.\n\n"
         "O locatário é responsável por testar todas as tomadas do imóvel antes de ligar qualquer aparelho elétrico, "
         "eximindo o locador e a administradora de qualquer responsabilidade por danos causados pelo uso indevido da "
         "eletricidade. Também cabe ao locatário trocar os segredos das fechaduras principais, para maior segurança, "
@@ -77,7 +78,7 @@ LEGAL_INICIAIS = {
     "saida": "",
     "revistoria": "",
 }
-LEGAL_INICIAIS["constatacao"] = LEGAL_INICIAIS["entrada"]
+LEGAL_INICIAIS["constatacao"] = ""   # constatação não tem contestação (Tiago, 28/11/2026)
 _LEI = ("Este laudo foi elaborado nos termos da Lei nº 8.245/91 (Lei do Inquilinato), art. 22, inciso V, e art. 23, "
         "inciso III. Tem caráter estético e de acabamento: registra o estado aparente do imóvel no momento da "
         "vistoria, sem avaliar estrutura, fundações, instalações embutidas ou vícios ocultos.")

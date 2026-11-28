@@ -10,7 +10,9 @@ import { MenuMais, type ItemMenu } from '../../ui/MenuMais';
 import { ModalApagarVistoria, useSouDono } from '../../ui/ApagarVistoria';
 import { copiar, Modal, useAviso } from '../../ui/comum';
 import { sb } from '../../dados/supabase';
-import { abrirLaudoContestacao, baixar } from '../../externo/laudoWebApi';
+import { abrirLaudoContestacao, baixar, pdfDoLaudo } from '../../externo/laudoWebApi';
+import { dados } from '../../dados';
+import { baixarZipFotos } from '../../ui/ZipFotos';
 import { rotuloEtapa, type EtapaV, type LinhaV, type PainelV } from '../../dados/painelVistorias';
 import { corDoTipo, corTipo, diaLongo, hojeIso, HORARIOS, mensagemErro, rotuloTipo, somarDias, urlDoLink } from '../../util';
 import { SegVisao, destinoLinha, haQuanto, imobPodeEditar, textoFotos, type VisaoLista } from './Lista';
@@ -76,11 +78,69 @@ function Andamento({ l, imob }: { l: LinhaV; imob: boolean }) {
 
 /** Acesso rápido da linha (Tiago, 28/11/2026): baixar o laudo, o ZIP das fotos e copiar os links de fotos e de
  *  contestação sem abrir a vistoria. PDF e ZIP abrem a vistoria já baixando; os links são lidos na hora e copiados. */
-function AcessoRapido({ v, laudoPronto, saida }: { v: string; laudoPronto: boolean; saida: boolean }) {
+interface FixinV { id?: string; numero?: string | number; status?: string; status_txt?: string; total?: number | null; pdf_url?: string | null; prazo_dias?: number | null; erro?: string; pedido_em?: string }
+const brl = (n: number | null | undefined) => (n ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+/** Orçamento da FixIn ligado à vistoria: pede (uma vez) e mostra o que voltou, sem sair da lista. */
+function ModalOrcamentoFixin({ v, endereco, aoFechar }: { v: string; endereco: string; aoFechar: () => void }) {
   const aviso = useAviso();
-  const navegar = useNavigate();
-  const { master } = useConta();
+  const [d, setD] = useState<{ fixin: FixinV | null; reparos: number; itens: number } | null>(null);
+  const [erro, setErro] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  async function chamar(acao: 'fixin_vistoria' | 'fixin_vistoria_pedir') {
+    setOcupado(true); setErro('');
+    try {
+      const r = await sb().functions.invoke('devolucao', { body: { acao, vistoria_id: v } });
+      const j = r.data as { ok?: boolean; motivo?: string; fixin?: FixinV | null; reparos?: number; itens?: number } | null;
+      if (r.error || !j?.ok) throw new Error(j?.motivo ?? r.error?.message ?? 'A FixIn não respondeu.');
+      setD((x) => ({ fixin: j.fixin ?? null, reparos: j.reparos ?? x?.reparos ?? j.itens ?? 0, itens: j.itens ?? 0 }));
+      if (acao === 'fixin_vistoria_pedir') aviso(j.fixin?.erro ? `FixIn: ${j.fixin.erro}` : `Pedido enviado à FixIn (nº ${j.fixin?.numero ?? '—'}).`, !!j.fixin?.erro);
+    } catch (e) { setErro(mensagemErro(e)); } finally { setOcupado(false); }
+  }
+  useEffect(() => { void chamar('fixin_vistoria'); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [v]);
+  const f = d?.fixin;
+  const pronto = f?.total != null;
+  return (
+    <Modal titulo="Orçamento · FixIn" aoFechar={aoFechar} largura={480}>
+      <div className="pilha-p">
+        <div className="suave pequeno">{endereco}</div>
+        {!d && !erro && <div className="suave">Consultando a FixIn…</div>}
+        {erro && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{erro}</span></div>}
+        {d && !f?.id && (
+          <>
+            <div>{d.reparos ? <>Esta vistoria tem <b>{d.reparos}</b> {d.reparos === 1 ? 'reparo apontado' : 'reparos apontados'}. O pedido leva o endereço, os reparos e o link do laudo (sem nome nem CPF).</> : 'Esta vistoria não tem reparos apontados para orçar.'}</div>
+            {f?.erro && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>Não foi para a FixIn: {f.erro}</span></div>}
+            <button className="btn btn-primario" disabled={ocupado || !d.reparos} onClick={() => chamar('fixin_vistoria_pedir')}><Icone nome="ferramenta" tam={16} />{ocupado ? 'Enviando…' : 'Pedir orçamento à FixIn'}</button>
+          </>
+        )}
+        {d && f?.id && (
+          <>
+            <div className="linha-entre" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <b>FixIn nº {String(f.numero ?? '—')}</b>
+              <span className={`selo ${pronto ? 'selo-verde' : 'selo-aviso'}`}>{f.status_txt ?? (pronto ? 'Orçado' : 'Recebido pela FixIn')}</span>
+            </div>
+            {pronto
+              ? <div style={{ fontSize: '1.5rem', fontWeight: 800 }}>{brl(f.total)}{f.prazo_dias ? <span className="suave pequeno" style={{ fontWeight: 500 }}> · execução em {f.prazo_dias} dia(s)</span> : null}</div>
+              : <div className="suave pequeno">A FixIn ainda não publicou o orçamento. Ele aparece aqui sozinho quando ela publicar.</div>}
+            <div className="linha" style={{ gap: 8, flexWrap: 'wrap' }}>
+              {f.pdf_url && <a className="btn btn-primario" href={f.pdf_url} target="_blank" rel="noreferrer"><Icone nome="baixo" tam={16} />Abrir o orçamento (PDF)</a>}
+              <button className="btn" disabled={ocupado} onClick={() => chamar('fixin_vistoria')}><Icone nome="refazer" tam={14} />{ocupado ? 'Consultando…' : 'Atualizar'}</button>
+            </div>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
+/** Acesso rápido da linha (Tiago, 28/11/2026): tudo acontece AQUI, sem sair da lista. Cada atalho tem a sua cor e o seu ícone. */
+function AcessoRapido({ v, laudoPronto, saida, contesta, codigo, endereco }: { v: string; laudoPronto: boolean; saida: boolean; contesta: boolean; codigo: string | null; endereco: string }) {
+  const aviso = useAviso();
+  const conta = useConta();
+  const { master } = conta;
   const [lendo, setLendo] = useState<string | null>(null);
+  const [andamento, setAndamento] = useState<string | null>(null);
+  const [orc, setOrc] = useState(false);
   async function copiarLink(tipo: 'fotos' | 'contestacao') {
     setLendo(tipo);
     try {
@@ -105,7 +165,7 @@ function AcessoRapido({ v, laudoPronto, saida }: { v: string; laudoPronto: boole
         }
       }
       const ok = await copiar(urlDoLink(l.token));
-      aviso(!ok ? 'Não foi possível copiar.' : vencido ? `Copiado, mas o ${nome} já venceu. Para reabrir, abra a vistoria › Links.` : `${nome[0].toUpperCase()}${nome.slice(1)} copiado.`, !ok || vencido);
+      aviso(!ok ? 'Não foi possível copiar.' : vencido ? `Copiado, mas o ${nome} já venceu. Só o Master reabre o prazo.` : `${nome[0].toUpperCase()}${nome.slice(1)} copiado.`, !ok || vencido);
     } catch (e) {
       aviso(`Não foi possível ler o link: ${e instanceof Error ? e.message : String(e)}`, true);
     } finally {
@@ -113,41 +173,47 @@ function AcessoRapido({ v, laudoPronto, saida }: { v: string; laudoPronto: boole
     }
   }
   async function rodar(rotulo: string, f: () => Promise<void>) {
+    if (lendo) return;
     setLendo(rotulo);
     try { await f(); } catch (e) { aviso(mensagemErro(e), true); } finally { setLendo(null); }
   }
-  /** Laudo de contestação salvo (PDF): baixa direto. Sem laudo salvo, leva para a vistoria, onde ele é gerado. */
+  const pdfLaudo = (id: string, nome: string) => async () => {
+    baixar((await pdfDoLaudo({ vistoriaId: id })).url);
+    aviso(`${nome} baixando.`);
+  };
+  const zip = () => rodar('zip', async () => {
+    const rc = await dados.revisao(v, conta.escopo);
+    await baixarZipFotos(rc.laudo, codigo, aviso, setAndamento);
+  });
+  /** Laudo de contestação salvo (PDF): baixa direto. */
   const pdfContestacao = () => rodar('cpdf', async () => {
     const s = await sb().rpc('rv_contestacao_laudo_situacao', { p_vistoria: v });
     const salvo = (s.data as { salvo?: { id: string } | null } | null)?.salvo;
     if (!salvo) { aviso('Ainda não há laudo de contestação salvo. Ele é gerado na vistoria, depois de responder todos os itens.', true); return; }
     baixar((await abrirLaudoContestacao(v, salvo.id)).url);
   });
-  /** Vistoria inicial (a de entrada) do mesmo imóvel, para conferir na saída. */
+  /** Vistoria inicial (a de entrada) do mesmo imóvel: baixa o PDF dela. */
   const vistoriaInicial = () => rodar('ini', async () => {
     const r = await sb().from('app_vistorias').select('entrada_id').eq('id', v).maybeSingle();
     const e = (r.data as { entrada_id?: string | null } | null)?.entrada_id;
     if (!e) { aviso('Esta saída não tem a vistoria de entrada vinculada.', true); return; }
-    navegar(`/vistorias/${e}/laudo`);
+    await pdfLaudo(e, 'Laudo da vistoria inicial')();
   });
-  /** Pré-orçamento desta vistoria (tabela da FixIn). */
-  const orcamento = () => rodar('orc', async () => {
-    const r = await sb().rpc('rv_orcamentos_painel');
-    if (r.error) throw new Error(r.error.message);
-    const o = ((r.data as { pre_orcamentos?: { vistoria_id: string | null; total: number; situacao: string }[] } | null)?.pre_orcamentos ?? []).find((x) => x.vistoria_id === v);
-    aviso(o ? `Pré-orçamento ${o.situacao === 'enviado' ? 'enviado' : 'em rascunho'}: ${(o.total ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}.`
-      : 'Esta vistoria ainda não tem pré-orçamento. Crie em Pré-orçamentos › Rescisões.', !o);
-    navegar('/orcamentos');
-  });
+  const Rap = ({ k, cor, ico, rot, dica, acao }: { k: string; cor: string; ico: Parameters<typeof Icone>[0]['nome']; rot: string; dica: string; acao: () => void }) => (
+    <button type="button" className={`vtt-rap vtt-rap-${cor}`} disabled={lendo !== null} aria-busy={lendo === k} onClick={acao} title={dica}>
+      <Icone nome={ico} tam={13} />{lendo === k ? (k === 'zip' && andamento ? andamento : 'Aguarde…') : rot}
+    </button>
+  );
   return (
     <div className="vtt-rapido" aria-label="Acesso rápido">
-      {laudoPronto && <Link className="vtt-rap" to={`/vistorias/${v}/laudo`} title="Abrir o laudo para baixar o PDF ou imprimir">PDF</Link>}
-      <Link className="vtt-rap" to={`/vistorias/${v}?acao=zip`} title="Baixar todas as fotos em ZIP (abre a vistoria e já começa a baixar)">ZIP</Link>
-      <button type="button" className="vtt-rap" disabled={lendo === 'fotos'} onClick={() => copiarLink('fotos')} title="Copiar o link externo das fotos">Link de fotos</button>
-      {laudoPronto && <button type="button" className="vtt-rap" disabled={lendo === 'contestacao'} onClick={() => copiarLink('contestacao')} title="Copiar o link de contestação">Link de contestação</button>}
-      {laudoPronto && <button type="button" className="vtt-rap" disabled={lendo === 'cpdf'} onClick={pdfContestacao} title="Baixar o laudo de contestação (PDF) já salvo">Contestação (PDF)</button>}
-      {saida && <button type="button" className="vtt-rap" disabled={lendo === 'ini'} onClick={vistoriaInicial} title="Abrir o laudo da vistoria de entrada deste imóvel">Vistoria inicial</button>}
-      {saida && <button type="button" className="vtt-rap" disabled={lendo === 'orc'} onClick={orcamento} title="Pré-orçamento desta vistoria (tabela da FixIn)">Orçamento</button>}
+      {laudoPronto && <Rap k="pdf" cor="vermelho" ico="imprimir" rot="PDF" dica="Baixar o PDF do laudo" acao={() => rodar('pdf', pdfLaudo(v, 'PDF do laudo'))} />}
+      <Rap k="zip" cor="azul" ico="foto" rot="ZIP" dica="Baixar todas as fotos em ZIP" acao={zip} />
+      <Rap k="fotos" cor="verde" ico="link" rot="Link de fotos" dica="Copiar o link externo das fotos" acao={() => copiarLink('fotos')} />
+      {laudoPronto && contesta && <Rap k="contestacao" cor="laranja" ico="copiar" rot="Link de contestação" dica="Copiar o link de contestação" acao={() => copiarLink('contestacao')} />}
+      {laudoPronto && contesta && <Rap k="cpdf" cor="roxo" ico="contestacao" rot="Contestação (PDF)" dica="Baixar o laudo de contestação já salvo" acao={pdfContestacao} />}
+      {saida && <Rap k="ini" cor="petroleo" ico="vistoria" rot="Vistoria inicial" dica="Baixar o laudo da vistoria de entrada deste imóvel" acao={vistoriaInicial} />}
+      {saida && <Rap k="orc" cor="ambar" ico="ferramenta" rot="Orçamento" dica="Pedir e acompanhar o orçamento da FixIn" acao={() => setOrc(true)} />}
+      {orc && <ModalOrcamentoFixin v={v} endereco={endereco} aoFechar={() => setOrc(false)} />}
     </div>
   );
 }
@@ -296,7 +362,7 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
           {l.cidade ? nomeLugar(l.cidade) : 'Sem cidade'}
         </div>
         {l.obs && <div className="vtt-obs" title={l.obs}><Icone nome="info" tam={12} />{l.obs}</div>}
-        {!imob && v && <AcessoRapido v={v} laudoPronto={laudoPronto} saida={/sa[ií]da/i.test(l.tipo ?? '')} />}
+        {!imob && v && <AcessoRapido v={v} laudoPronto={laudoPronto} saida={/sa[ií]da/i.test(l.tipo ?? '')} contesta={!/constata/i.test(l.tipo ?? '')} codigo={l.codigo_rv ?? null} endereco={l.endereco ?? ''} />}
       </td>
       <td className="vtt-c-quem" data-rot={imob ? 'Vistoriador' : 'Imobiliária e vistoriador'}>
         {!imob && <div className="vtt-imob">{nomeImob(l.imobiliaria)}</div>}

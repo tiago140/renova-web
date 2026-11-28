@@ -116,6 +116,7 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
             <p className="lw-corrido" dangerouslySetInnerHTML={html(laudo.consideracoes_iniciais_html)} />
           </>
         )}
+        {!!laudo.glossario_constatacao?.length && <Glossario itens={laudo.glossario_constatacao} titulo="NA CONSTATAÇÃO: O QUE CADA TERMO SIGNIFICA" />}
         {!!laudo.cuidados?.length && (
           <>
             <section className="lw-cuide" aria-label="Dicas para uma locação tranquila">
@@ -151,6 +152,15 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
           <>
             <Glossario itens={laudo.glossario} />
             <div style={{ height: 12 }} />
+          </>
+        )}
+        {!!laudo.contestacao_entrada?.length && (
+          <>
+            <TituloSecao>Contestação da vistoria de entrada</TituloSecao>
+            <p className="lw-corrido">Itens contestados na vistoria de entrada e a resposta da Renova. Valem como parte do registro da entrada na comparação desta saída.</p>
+            {laudo.contestacao_entrada.map((c, n) => (
+              <p key={n} className="lw-corrido"><b>{n + 1}. {c.local}</b> · {c.parte}: {c.texto} <b>Resposta da Renova ({c.situacao}):</b> {c.resposta || '—'}</p>
+            ))}
           </>
         )}
         {laudo.consideracoes_finais_html && <p className="lw-corrido" dangerouslySetInnerHTML={html(laudo.consideracoes_finais_html)} />}
@@ -1061,7 +1071,7 @@ function nivelDoTermo(termo: string): [number, number] | null {
   return t.startsWith('nov') ? [4, 4] : t.includes('bom estado') ? [3, 4] : t.includes('desgaste') ? [2, 4] : t.includes('danificad') ? [1, 4] : null;
 }
 /** Glossário em destaque, no visual das "Dicas para uma locação tranquila" (Tiago, 28/11/2026): figura de nível por termo. */
-function Glossario({ itens }: { itens: [string, string][] }) {
+function Glossario({ itens, titulo = 'GLOSSÁRIO: O QUE CADA TERMO SIGNIFICA' }: { itens: [string, string][]; titulo?: string }) {
   let a = itens.filter(([t]) => t.toLowerCase().includes('pintura'));
   let b = itens.filter((x) => !a.includes(x));
   if (!a.length || !b.length) { const m = Math.ceil(itens.length / 2); a = itens.slice(0, m); b = itens.slice(m); }
@@ -1083,7 +1093,7 @@ function Glossario({ itens }: { itens: [string, string][] }) {
   };
   return (
     <section className="lw-cuide" aria-label="Glossário">
-      <div className="lw-cuide-tit">GLOSSÁRIO: O QUE CADA TERMO SIGNIFICA</div>
+      <div className="lw-cuide-tit">{titulo}</div>
       <div className="lw-cuidados lw-glos2"><div className="lw-glos-col">{a.map(linha)}</div><div className="lw-glos-col">{b.map(linha)}</div></div>
     </section>
   );

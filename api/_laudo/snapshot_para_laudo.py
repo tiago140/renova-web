@@ -670,7 +670,7 @@ def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_r
         # fecho "Piracicaba, 3 de novembro de 2026": a cidade do imóvel (Tiago, 03/11/2026); sem ela, a da imobiliária
         "cidade_emissao": cidade_do_imovel(ag.get("cidade"), v.get("endereco")) or _txt(imob.get("cidade")) or "Sorocaba",
         "link_externo": _txt(links.get("externo")) or None,
-        "link_contestacao": _txt(links.get("contestacao")) or None,
+        "link_contestacao": None if tipo == "constatacao" else (_txt(links.get("contestacao")) or None),
         "revisao": texto_rev,
         "vistoria_id": e["id"],
         "gerado_em": agora.isoformat(),
@@ -1061,8 +1061,31 @@ def _fotos_zip_por_item(indice, ambientes_saida):
     return saida
 
 
+SITUACAO_CONTESTACAO = {"mantido": "não procede", "improcedente": "não procede", "negado": "não procede",
+                        "corrigido": "procede", "procedente": "procede", "aceito": "procede", "alterado": "procede",
+                        "manutencao": "manutenção, de responsabilidade do locador",
+                        "revistoria": "procede, item conferido de novo"}
+
+
+def contestacao_da_entrada(entrada):
+    """Itens contestados na vistoria de entrada, com a resposta da Renova, para acompanhar o laudo de saída."""
+    saida = []
+    for a in (entrada or {}).get("contestacao") or []:
+        if not isinstance(a, dict) or not _txt(a.get("texto")):
+            continue
+        sit = _txt(a.get("situacao")).lower()
+        saida.append({"parte": "Locador" if _txt(a.get("parte")) == "locador" else "Locatário",
+                      "local": " › ".join(x for x in (_txt(a.get("ambiente")), _txt(a.get("item"))) if x) or "Imóvel",
+                      "texto": _txt(a.get("texto")),
+                      "situacao": SITUACAO_CONTESTACAO.get(sit, "aguardando resposta" if not sit else sit),
+                      "resposta": _txt(a.get("resposta"))})
+    return saida
+
+
 def _converter_saida(base, e, tipo, entrada, entrada_zip=None):
     laudo = dict(base)
+    if tipo == "saida":
+        laudo["contestacao_entrada"] = contestacao_da_entrada(entrada)
     v = e["vistoria"]
     revistoria = tipo == "revistoria"
     origem = None
@@ -1553,10 +1576,14 @@ def _web_laudo(web, laudo, L, dias, pers):
         fotos, seq = _mini_web(ch.get("fotos") or [], seq, "CHAVES")
     web["chaves"] = {"selo": selo, "cor": _hexcor(cor), "texto_html": html_ch, "fotos": fotos}
     web["glossario"] = [list(x) for x in (laudo.get("glossario") or L.GLOSSARIO)]
+    if L.eh_constatacao(laudo):
+        web["glossario_constatacao"] = [list(x) for x in L.GLOSSARIO_CONSTATACAO]
 
 
 def _web_saida(web, laudo, L, dias, pers):
     import saida_pdf as S
+    if laudo.get("contestacao_entrada"):
+        web["contestacao_entrada"] = laudo["contestacao_entrada"]
     tipo = laudo["tipo"]
     revistoria = L._sem_acento(tipo).startswith("revi")
     rot_ant = laudo.get("rotulo_anterior") or ("Saída" if revistoria else "Entrada")

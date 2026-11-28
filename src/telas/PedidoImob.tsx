@@ -78,6 +78,8 @@ function Pedido({ existente }: { existente: Existente | null }) {
   const [mexeuImovel, setMexeuImovel] = useState(false);
   const [novoEndereco, setNovoEndereco] = useState<string | null>(null);
   const [tipo, setTipo] = useState<TipoAgenda>(() => (a ? (a.tipo.toUpperCase() as TipoAgenda) : TIPOS.find((t) => t === (qs.get('tipo') ?? '').toUpperCase()) ?? 'ENTRADA'));
+  // Trava (Tiago, 28/11/2026): a imobiliária agenda a partir de amanhã; no mesmo dia, só o time Renova (o banco confere).
+  const diaMinimo = conta.gestor ? hojeIso() : somarDias(hojeIso(), 1);
   const [dia, setDia] = useState(a?.dia ?? somarDias(hojeIso(), 1));
   const [horario, setHorarioEstado] = useState<ValorHorario>(() => {
     if (!a) return { acompanhada: true, hora: null, periodo: null };
@@ -151,7 +153,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
     const manter = !mexeuQuando && tipo === a.tipo.toUpperCase();
     let h: ReturnType<typeof horarioParaSalvar> = { hora: '', acompanhada: a.acompanhada !== false, periodo: null };
     if (!manter) {
-      if (dia < hojeIso()) return setErro('Escolha uma data a partir de hoje.');
+      if (dia < diaMinimo && dia !== a?.dia) return setErro(conta.gestor ? 'Escolha uma data a partir de hoje.' : 'O agendamento é a partir de amanhã. Para vistoria no mesmo dia, fale com a Renova.');
       h = horarioParaSalvar(tipo, horario);
       if (h.erro) return setErro(mexeuQuando ? h.erro : `Com a mudança do tipo, escolha de novo o horário. ${h.erro}`);
     }
@@ -197,7 +199,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
     if (!imovel) return setErro('Escolha o imóvel ou informe o endereço.');
     const faltas = faltasImovel({ ...imovel, m2, mobilia, planejados });
     if (faltas.length) return setErro(`Complete o cadastro do imóvel antes de pedir a vistoria. ${textoFaltas(faltas)}`);
-    if (dia < hojeIso()) return setErro('Escolha uma data a partir de hoje.');
+    if (dia < diaMinimo) return setErro(conta.gestor ? 'Escolha uma data a partir de hoje.' : 'O agendamento é a partir de amanhã. Para vistoria no mesmo dia, fale com a Renova.');
     const h = horarioParaSalvar(tipo, horario);
     if (h.erro) return setErro(h.erro);
     if (tipo === 'ENTRADA' && !garantia) return setErro('Na vistoria de entrada a garantia locatícia é obrigatória. Escolha uma opção (ou "Sem garantia").');
@@ -293,7 +295,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
             {TIPOS.map((t) => <button key={t} type="button" className="opcao" aria-pressed={tipo === t} disabled={!proprio && tipo !== t} onClick={() => setTipo(t)}>{rotuloTipo(t)}</button>)}
           </div>
           <div className="grade-form">
-            <label className="campo"><span>{a ? 'Data' : 'Data desejada'}</span><input type="date" min={hojeIso()} value={dia} onChange={(e) => { setDia(e.target.value); setHorario((x) => ({ ...x, hora: null })); }} /></label>
+            <label className="campo"><span>{a ? 'Data' : 'Data desejada'}</span><input type="date" min={diaMinimo} value={dia} onChange={(e) => { setDia(e.target.value); setHorario((x) => ({ ...x, hora: null })); }} /></label>
           </div>
           <EscolhaHorario tipo={tipo} dia={dia} regiao={conta.imob?.regiao ?? null} valor={horario} aoMudar={setHorario} atual={a ? { dia: a.dia, inicio: a.inicio, grupo: a.grupo } : null} />
           {imovel && <DadosImovelNaVistoria m2={m2} mobilia={mobilia} planejados={planejados}

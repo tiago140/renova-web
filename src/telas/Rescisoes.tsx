@@ -13,7 +13,7 @@ import { EscolhaGarantia } from '../ui/Garantia';
 import type { Garantia } from '../dados/tipos';
 import { EscolhaHorario, horarioParaSalvar, type ValorHorario } from '../ui/Horario';
 import { Carregando, Erro, FalhaAtualizar, Vazio, useCarregar } from '../ui/comum';
-import { dataBr, dataHoraBr, diaLongo, hojeIso, mensagemErro, situacaoRescisao } from '../util';
+import { dataBr, dataHoraBr, diaLongo, hojeIso, somarDias, mensagemErro, situacaoRescisao } from '../util';
 import { Confirmacao } from './Agendamento';
 
 // Situação derivada de rv_listar_rescisoes (status, agenda_id, laudo_liberado_em) — ver situacaoRescisao().
@@ -146,7 +146,8 @@ function FormRescisao({ r }: { r: Rescisao }) {
     }
   }
   const membros = useCarregar(() => (conta.gestor ? dados.membros() : Promise.resolve([])), [conta.gestor]);
-  const sugerido = r.data_desocupacao && r.data_desocupacao >= hojeIso() ? r.data_desocupacao : hojeIso();
+  const minimo = conta.gestor ? hojeIso() : somarDias(hojeIso(), 1);   // imobiliária: só a partir de amanhã
+  const sugerido = r.data_desocupacao && r.data_desocupacao >= minimo ? r.data_desocupacao : minimo;
   const [dia, setDia] = useState(sugerido);
   const [horario, setHorario] = useState<ValorHorario>({ acompanhada: true, hora: null, periodo: null });
   const [vist, setVist] = useState('');
@@ -241,7 +242,7 @@ function FormRescisao({ r }: { r: Rescisao }) {
           <h2>Data e horário</h2>
           <label className="campo" style={{ maxWidth: 260 }}>
             <span>Data</span>
-            <input type="date" value={dia} min={hojeIso()} onChange={(e) => { setDia(e.target.value); setHorario({ acompanhada: true, hora: null, periodo: null }); }} />
+            <input type="date" value={dia} min={minimo} onChange={(e) => { setDia(e.target.value); setHorario({ acompanhada: true, hora: null, periodo: null }); }} />
             {r.data_desocupacao && <span className="ajuda">Sugerida: dia da desocupação ({dataBr(r.data_desocupacao)}).</span>}
           </label>
           <EscolhaHorario tipo="SAIDA" dia={dia} regiao={r.regiao} valor={horario} aoMudar={setHorario} />

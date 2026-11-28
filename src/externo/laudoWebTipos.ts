@@ -140,6 +140,9 @@ export interface LaudoWebDados {
   medidores_posicao?: 'inicio' | 'fim';
   chaves: (SeloWeb & { fotos: FotoWeb[] }) | null;
   glossario?: Par[];
+  glossario_constatacao?: Par[]; // só no laudo de constatação
+  /** Saída: itens contestados na vistoria de entrada, com a resposta da Renova. */
+  contestacao_entrada?: { parte: string; local: string; texto: string; situacao: string; resposta: string }[];
   texto_legal?: string;
   rotulo_anterior?: string;
   conclusao?: SeloWeb;
