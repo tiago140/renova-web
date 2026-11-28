@@ -8,7 +8,7 @@ import { checklistLiberacao, itensDoLaudo, pendentesDoBanco, pendentesIa, podeLi
 import { ensinar as ensinarNova, MOTIVOS_NAO_PROBLEMA } from '../dados/licoesNova';
 import { pendenciasDados, type PendenciaDado } from '../dados/pendenciasDados';
 import { miniaturaNoServidor } from '../dados/snapshot';
-import type { AchadoIa, AlteracaoIa, AmbienteLaudo, Correcao, FotoLaudo, ItemLaudo, MedidorLaudo, DadosMedidor, Refazer, RevisaoCompleta } from '../dados/tipos';
+import type { AchadoIa, AlteracaoIa, AmbienteLaudo, Correcao, FotoLaudo, ItemLaudo, MedidorLaudo, DadosMedidor, Refazer, RevisaoCompleta, ClassificacaoSaida } from '../dados/tipos';
 import { Topo } from '../ui/Layout';
 import { MenuMais } from '../ui/MenuMais';
 import { Icone } from '../ui/Icone';
@@ -31,6 +31,7 @@ import { ExcluidosDoLaudo, excluirDoLaudo, usePodeExcluirLaudo } from '../ui/Exc
 import { ModalApagarVistoria, useSouDono } from '../ui/ApagarVistoria';
 import { DocumentoTexto } from './DocumentoTexto';
 import { ControleVistoriador } from '../ui/ControleVistoriador';
+import { avaliarVistoriador } from '../dados/avaliacaoVistoriador';
 
 type Aba = 'revisao' | 'texto' | 'links' | 'contestacoes';
 type Urls = Record<string, string>;
@@ -1199,6 +1200,59 @@ function Medidores({ ms, numero, rc, urls, recarregar, abrir }: { ms: MedidorLau
   );
 }
 
+// Saída (Tiago, 28/11/2026): toda alteração precisa da classificação conferida contra o texto da entrada — sem isso o
+// servidor não libera (bloqueio duro, vale até para o master). "Já constava na entrada" e "desgaste" não são cobráveis.
+const OPCOES_CLASSIF: { v: ClassificacaoSaida; t: string; d: string }[] = [
+  { v: 'dano', t: 'Dano · cobrar', d: 'A entrada registrou em bom estado e piorou fora do uso normal.' },
+  { v: 'desgaste', t: 'Desgaste natural', d: 'Uso normal do imóvel. Não se cobra (art. 23, III).' },
+  { v: 'ja_constava', t: 'Já constava na entrada', d: 'O defeito já está no texto ou nas fotos da entrada. Não se cobra.' },
+  { v: 'alteracao', t: 'Alteração · locador verifica', d: 'Modificação feita na locação (art. 23, VI; art. 36).' },
+  { v: 'manutencao', t: 'Estrutura · locador', d: 'Infiltração, umidade, trinca estrutural (art. 22).' },
+];
+
+function ConferirClassificacao({ i, rc, ocupado, acao }: { i: ItemLaudo; rc: RevisaoCompleta; ocupado: boolean; acao: (f: () => Promise<void>, ok: string) => void }) {
+  const atual = rc.classificacoes?.[i.id];
+  const doApp = (i.classificacao ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const sugestao = (OPCOES_CLASSIF.find((o) => doApp.startsWith(o.v))?.v ?? '') as ClassificacaoSaida | '';
+  const [escolha, setEscolha] = useState<ClassificacaoSaida | ''>(atual?.classificacao ?? sugestao);
+  const [obs, setObs] = useState(atual?.obs ?? '');
+  const [editando, setEditando] = useState(!atual);
+  const travado = rc.revisao.situacao !== 'em_revisao';
+  if (atual && !editando) {
+    const o = OPCOES_CLASSIF.find((x) => x.v === atual.classificacao);
+    return (
+      <div className="classif-ok">
+        <Icone nome="ok" tam={15} />
+        <span><b>Classificação conferida com a entrada:</b> {o?.t ?? atual.classificacao}{atual.obs ? ` · ${atual.obs}` : ''}
+          <span className="suave pequeno"> · {atual.por.split('@')[0]} em {dataHoraBr(atual.em)}</span></span>
+        {!travado && <button type="button" className="btn btn-fantasma btn-p" style={{ marginLeft: 'auto' }} onClick={() => setEditando(true)}>Alterar</button>}
+      </div>
+    );
+  }
+  return (
+    <div className="classif-pendente">
+      <div className="pequeno forte"><Icone nome="alerta" tam={14} /> Confira com a entrada antes de liberar: o que esta alteração é?</div>
+      <div className="classif-opcoes" role="radiogroup" aria-label="Classificação da alteração">
+        {OPCOES_CLASSIF.map((o) => (
+          <label key={o.v} className={`classif-op${escolha === o.v ? ' ativa' : ''}`} title={o.d}>
+            <input type="radio" name={`classif-${i.id}`} value={o.v} checked={escolha === o.v} onChange={() => setEscolha(o.v)} disabled={travado} />
+            <span>{o.t}</span>
+          </label>
+        ))}
+      </div>
+      {escolha && <p className="suave pequeno" style={{ margin: '4px 0' }}>{OPCOES_CLASSIF.find((o) => o.v === escolha)?.d}</p>}
+      <div className="linha" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <input className="campo" style={{ flex: '1 1 240px' }} placeholder="Observação (opcional): ex. mancha já citada na entrada, foto 3" value={obs} onChange={(e) => setObs(e.target.value)} disabled={travado} maxLength={240} />
+        <button type="button" className="btn btn-ok btn-p" disabled={!escolha || ocupado || travado}
+          onClick={() => escolha && acao(async () => { await dados.classificarItem(rc.resumo.id, i.id, escolha, obs); setEditando(false); }, 'Classificação conferida.')}>
+          <Icone nome="ok" tam={16} />Conferido com a entrada
+        </button>
+        {atual && <button type="button" className="btn btn-fantasma btn-p" onClick={() => setEditando(false)}>Cancelar</button>}
+      </div>
+    </div>
+  );
+}
+
 function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: AmbienteLaudo; rc: RevisaoCompleta; urls: Urls; recarregar: () => void; abrir: (f: FotoVer[], i: number) => void }) {
   const conta = useConta();
   const aviso = useAviso();
@@ -1292,6 +1346,10 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
           <Fotos fotos={i.fotos} urls={urls} destaque={destaque} rotulo={rotulo} abrir={abrir} remover={podeTirar ? removerMidia : undefined} />
           {podeMidia && <MidiasMaster i={i} vistoriaId={rc.resumo.id} urls={urls} ocupado={ocupado} acao={acao} telhado={a.tipo === 'telhado'} />}
         </>
+      )}
+
+      {conta.gestor && rc.resumo.tipo === 'saida' && i.situacao === 'alterado' && (
+        <ConferirClassificacao i={i} rc={rc} ocupado={ocupado} acao={acao} />
       )}
 
       {conta.gestor && corrIa && (
@@ -1770,10 +1828,18 @@ function ModalLiberar({ rc, pendDados, aoFechar, aoLiberar }: { rc: RevisaoCompl
   const pode = !!b.dados && podeLiberar(b.dados);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
+  // Nota do vistoriador obrigatória ao liberar (Tiago, 28/11/2026: "usar de fato o ciclo de qualidade"). Sugestão pelo
+  // que a revisão precisou: refazer, correção de fato, correção de escrita. Por enquanto NÃO mexe no pagamento.
+  const sugerida = notaSugerida(rc);
+  const [nota, setNota] = useState<number>(sugerida.nota);
+  const [coment, setComent] = useState('');
+  const precisaComent = nota <= 3 && coment.trim().length < 5;
   async function liberar() {
+    if (precisaComent) { setErro('Nota 3 ou menor: escreva o motivo (o vistoriador vê e aprende).'); return; }
     setSalvando(true);
     setErro('');
     try {
+      await avaliarVistoriador(rc.resumo.id, nota, coment || sugerida.motivo);
       await dados.liberar(rc.resumo.id);
       aviso('Vistoria liberada. Laudo e links já podem ser usados.');
       aoLiberar();
@@ -1817,7 +1883,33 @@ function ModalLiberar({ rc, pendDados, aoFechar, aoLiberar }: { rc: RevisaoCompl
         <div className="aviso aviso-erro"><Icone nome="alerta" /><span><b>A vistoria não foi concluída no app.</b> Você pode liberar assim mesmo: o laudo sai com o que já chegou ao servidor, e o que ainda estiver só no celular do vistoriador fica de fora. Fica registrado.</span></div>
       )}
       {b.dados && !pode && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{b.dados.master ? 'Vistoria que ainda não foi concluída e enviada pelo app não pode ser liberada.' : 'Resolva os pontos em vermelho para liberar.'}</span></div>}
+      {b.dados && (
+        <div className="nota-liberar">
+          <div className="forte">Nota do vistoriador nesta vistoria <span className="suave pequeno">(obrigatória)</span></div>
+          <div className="linha" style={{ gap: 6, margin: '6px 0' }} role="radiogroup" aria-label="Nota de 1 a 5">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button key={n} type="button" className={`nota-bt${nota === n ? ' ativa' : ''}`} aria-pressed={nota === n} onClick={() => setNota(n)}>{n}</button>
+            ))}
+            <span className="suave pequeno" style={{ marginLeft: 6 }}>Sugerida: {sugerida.nota} · {sugerida.motivo}</span>
+          </div>
+          <input className="campo" style={{ width: '100%' }} value={coment} onChange={(e) => setComent(e.target.value)} maxLength={300}
+            placeholder={nota <= 3 ? 'Motivo da nota (obrigatório)' : 'Comentário (opcional)'} />
+          <div className="suave pequeno" style={{ marginTop: 4 }}>5 sem correção · 4 só escrita · 3 correção de fato ou foto · 2 pedido para refazer · 1 refazer grave. Ainda não entra no pagamento.</div>
+        </div>
+      )}
       {erro && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{erro}</span></div>}
     </Modal>
   );
+}
+
+/** Nota sugerida pelo que a revisão precisou fazer (5 = nada; 1 = refazer de vários itens). */
+function notaSugerida(rc: RevisaoCompleta): { nota: number; motivo: string } {
+  const refazer = rc.refazer.length;
+  const fato = rc.correcoes.filter((c) => c.tipo === 'fato' && ['aplicada', 'aceita'].includes(String(c.situacao))).length;
+  const escrita = rc.correcoes.filter((c) => c.tipo !== 'fato' && ['aplicada', 'aceita'].includes(String(c.situacao))).length;
+  if (refazer >= 3) return { nota: 1, motivo: `${refazer} pedidos para refazer` };
+  if (refazer > 0) return { nota: 2, motivo: `${refazer} pedido(s) para refazer` };
+  if (fato > 0) return { nota: 3, motivo: `${fato} correção(ões) de fato` };
+  if (escrita > 0) return { nota: 4, motivo: `${escrita} correção(ões) de escrita` };
+  return { nota: 5, motivo: 'sem correções' };
 }

@@ -156,7 +156,7 @@ def ambiente_com_pendencia(itens, revistoria=False):
     ainda sem classificação). Revistoria: quando algum item está reprovado."""
     if revistoria:
         return any(it.get("situacao") == "reprovado" for it in itens)
-    return any(it.get("faxina") or _sem_acento(it.get("classificacao") or "") != "desgaste" for it in itens)
+    return any(it.get("faxina") or _sem_acento(it.get("classificacao") or "") not in ("desgaste", "ja_constava") for it in itens)
 
 
 def cor_titulo_ambiente(itens, revistoria=False):
@@ -170,6 +170,9 @@ SEM_CLASSIFICACAO = {"rotulo": "A classificar", "cor": CINZA, "artigos": [],
 # selo do quadro na saída: desgaste e estrutura não são cobrança do locatário.
 SELO_SAIDA = {
     "desgaste": ("Desgaste natural · não cobrável do locatário", CLASSIFICACOES["desgaste"]["cor"]),
+    # conferidas pelo revisor contra a entrada (rv_classificacoes, 28/11/2026)
+    "ja_constava": ("Já constava na entrada · não cobrável do locatário", CLASSIFICACOES["desgaste"]["cor"]),
+    "alteracao": ("Alteração · locador verifica", CLASSIFICACOES["alteracao"]["cor"]),
     "manutencao": ("A cargo do locador · estrutura", CLASSIFICACOES["manutencao"]["cor"]),
 }
 # O app e a Nova escrevem o reparo estrutural como "A cargo do locador: …"; o selo já diz isso.
@@ -268,7 +271,8 @@ NOTA_REPAROS = ("A indicação do responsável é técnica, feita pelo que foi c
 
 def grupo_do_reparo(item):
     c = _sem_acento(item.get("classificacao") or "")
-    return "locador" if c == "manutencao" else "desgaste" if c == "desgaste" else "locatario"
+    # "já constava na entrada" (conferido pelo revisor, 28/11/2026) também não se cobra do locatário: fica com o desgaste
+    return "locador" if c == "manutencao" else "desgaste" if c in ("desgaste", "ja_constava") else "locatario"
 
 
 def reparos_por_responsavel(ambientes):
@@ -333,6 +337,7 @@ def contagem(vistoria):
     for a in vistoria["ambientes"]:
         for it in apontamentos(a):
             k = _sem_acento(it.get("classificacao") or "")
+            k = "desgaste" if k == "ja_constava" else k
             por[k if k in por else ""] += 1
             if it.get("faxina"):
                 faxinas += 1

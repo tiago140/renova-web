@@ -551,6 +551,17 @@ export interface RevisaoCompleta {
   contestacoes: ContestacaoResumo[];
   /** Só gestor (null para imobiliária): o que falta a IA revisar, pelo banco. */
   iaPendentes: IaPendentes | null;
+  /** Saída: classificação de cada alteração conferida pelo revisor contra a entrada (rv_classificacoes), por item. */
+  classificacoes?: Record<string, ClassificacaoConferida>;
+}
+
+/** Classificação conferida pelo revisor (Tiago, 28/11/2026): obrigatória em toda alteração da saída para liberar. */
+export type ClassificacaoSaida = 'dano' | 'desgaste' | 'alteracao' | 'manutencao' | 'ja_constava';
+export interface ClassificacaoConferida {
+  classificacao: ClassificacaoSaida;
+  obs: string | null;
+  por: string;
+  em: string;
 }
 
 // ---------- Contestações ----------

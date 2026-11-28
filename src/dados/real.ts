@@ -11,7 +11,7 @@ import type {
   AcessoImob, AchadoIa, Agendamento, AgendamentoForm, AgendamentoImob, Apontamento, Assinatura, AtribuicaoCfg, AtribuicaoInfo, Bloqueio, BloqueiosLiberacao, CandidatoVistoriador,
   ContestacaoQuadro, ContestacaoResumo, Correcao, EventoLinha, ExecucaoIa, ResultadoAtribuicao, IaPendentes, Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Parte, PartesVistoria, Perfil, Pessoa, Refazer, Rescisao, ResultadoBusca, Revisao, SituacaoRevisao, Vaga, VistoriaResumo,
   EquipeRegioes, LimiteRegiao, ResultadoTroca, SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada, Garantia, ChavesDoLaudo, SugestaoContestacao, MedidoresDoLaudo,
-  FotoLaudo,
+  FotoLaudo, ClassificacaoConferida,
 } from './tipos';
 import { dataBr, enderecoLinha, linkDaRescisao, rotuloSituacao, rotuloTipo, soDigitos } from '../util';
 
@@ -704,6 +704,13 @@ export const real: Dados = {
       execucoes: lista(execs as R<LinhaExec[]>, 'ler as execuções da IA').map(deExecucao),
       contestacoes,
       iaPendentes: gestor ? (ok(pend as R<IaPendentes>, 'ler o andamento da IA') ?? null) : null,
+      classificacoes: gestor && linha.tipo === 'saida'
+        ? await sb().rpc('rv_classificacoes_lista', { p_vistoria: id }).then((r) => {
+          const m: Record<string, ClassificacaoConferida> = {};
+          for (const c of ((r.data ?? []) as (ClassificacaoConferida & { item_id: string })[])) m[c.item_id] = c;
+          return m;
+        }, () => ({}))
+        : undefined,
     };
   },
   async vistoriaBasica(id) {
@@ -842,6 +849,9 @@ export const real: Dados = {
   },
   async iaRevisarItem(vistoriaId, itemId, forcar) {
     await painelIa({ acao: 'revisar_item', vistoria_id: vistoriaId, item_id: itemId, ...(forcar ? { forcar: true } : {}) });
+  },
+  async classificarItem(vistoriaId, itemId, classificacao, obs) {
+    ok(await sb().rpc('rv_classificar_item', { p_vistoria: vistoriaId, p_item: itemId, p_classificacao: classificacao, p_obs: obs ?? null }), 'gravar a classificação');
   },
   async decidirCorrecao(id, situacao) {
     ok(await sb().from('rv_correcoes').update({ situacao }).eq('id', id), 'gravar a decisão');

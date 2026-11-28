@@ -553,6 +553,15 @@ nav.side .sel-imob option { color: #000; }
 /* correção da IA que muda informação, ainda para conferir: destaque e as trocas sempre à vista */
 .caixa-ia-fato { background: #fff8ec; border: 1.5px solid #f0c27a; color: var(--texto, #1d2433); }
 .troca-fato .para { box-shadow: inset 0 -2px 0 #f0c27a; }
+.nota-liberar { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: #f6f8fb; border: 1px solid var(--borda, #d9dee7); }
+.nota-bt { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--borda, #d9dee7); background: #fff; font-weight: 700; cursor: pointer; }
+.nota-bt.ativa { background: var(--marinho, #182F50); color: #fff; border-color: transparent; }
+.classif-pendente { margin-top: 10px; padding: 10px 12px; border-radius: 12px; border: 1.5px solid #e0a43a; background: #fff8ec; }
+.classif-opcoes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.classif-op { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; border: 1px solid var(--borda, #d9dee7); background: #fff; cursor: pointer; font-size: 13px; }
+.classif-op.ativa { border-color: var(--azul); background: #eef3ff; font-weight: 600; }
+.classif-op input { margin: 0; }
+.classif-ok { margin-top: 10px; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 10px; background: #edf7f0; color: #0e5e35; font-size: 13px; }
 .caixa-sugestao { margin-top: 10px; padding: 10px 12px; border-radius: 12px; border: 1.5px dashed var(--azul); background: #f7f9ff; }
 .caixa-sugestao svg { vertical-align: -2px; }
 .troca { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 6px; }

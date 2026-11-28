@@ -5,7 +5,7 @@ import type {
   Imobiliaria, Imovel, LinkExterno, Locacao, Membro, Papel, Parte, PartesVistoria, PedidoImob, AgendamentoImob, EdicaoImob, Perfil, Pessoa, RespostaSituacao,
   RevisaoCompleta, SituacaoRevisao, TipoLink, VistoriaResumo, Garantia, MedidoresDoLaudo, DadosMedidor, DadosAmbientePainel, ChavesDoLaudo, ChavesLaudo, SugestaoContestacao,
   AtribuicaoCfg, AtribuicaoInfo, CandidatoVistoriador, ModoAtribuicao, ResultadoAtribuicao, EquipeRegioes, LimiteRegiao, ResultadoTroca, TrocaTexto,
-  SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada } from './tipos';
+  SituacaoDataLaudo, AlteracaoDataLaudo, AlteracaoRegistrada, VisitaFrustrada, ClassificacaoSaida } from './tipos';
 
 /** O que a resposta precisa além do texto: o texto corrigido e, para o caminho antigo, o item contestado. */
 export interface RespostaExtra {
@@ -208,6 +208,8 @@ export interface Dados {
   iaDescreverItem(vistoriaId: string, itemId: string): Promise<{ texto: string; avisos: string[]; cor_locador: string | null }>;
   /** Aceitar sugestão de fato → 'aceita' (vira o texto vigente); Rejeitar → 'rejeitada'; Desfazer correção → 'desfeita'. */
   decidirCorrecao(id: string, situacao: 'aceita' | 'rejeitada' | 'desfeita'): Promise<void>;
+  /** Saída: grava a classificação conferida com a entrada (obrigatória para liberar). */
+  classificarItem(vistoriaId: string, itemId: string, classificacao: ClassificacaoSaida, obs?: string): Promise<void>;
   /** Aceita de uma vez as correções da IA ainda para conferir (aplicadas sem decisão) da vistoria; devolve quantas. */
   aceitarCorrecoesIa(vistoriaId: string): Promise<number>;
   decidirAchado(id: string, situacao: 'resolvido' | 'ignorado' | 'aberto', justificativa?: string): Promise<void>;

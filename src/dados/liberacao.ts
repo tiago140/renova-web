@@ -74,6 +74,9 @@ export function checklistLiberacao(r: { laudo: Laudo; achados: AchadoIa[] }, b: 
     linha('correcoes_ia', 'Textos corrigidos pela IA conferidos', ['correcoes_ia'], 'Nenhuma correção da IA para conferir'),
     linha('sugestoes', 'Sugestões de fato da IA decididas', ['sugestoes'], 'Nenhuma sugestão pendente'),
     linha('refazer', 'Pedidos para refazer concluídos', ['refazer'], 'Nenhum pedido pendente'),
+    ...(b.bloqueios.some((x) => x.codigo === 'classificacao') || (r as { resumo?: { tipo?: string } }).resumo?.tipo === 'saida'
+      ? [linha('classificacao', 'Alterações da saída conferidas com a entrada', ['classificacao'], 'Toda alteração com a classificação conferida')]
+      : []),
   ];
   // Código novo que o painel ainda não conhece: mostra assim mesmo.
   for (const x of b.bloqueios) if (!usados.has(x.codigo)) lista.push({ chave: x.codigo, titulo: x.mensagem, detalhe: '', bloqueia: true, ok: false });

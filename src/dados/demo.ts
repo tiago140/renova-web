@@ -952,6 +952,7 @@ export const dadosDemo: Dados = {
       correcoes.push({ id: uuid(), vistoria_id: vid, item_id: itemId, ambiente: it.amb, item: it.nome, texto_original: it.texto, texto_corrigido: it.texto.replace('pequeno risco', 'pequena trinca'), por: 'ia', em: agora(), origem: 'ia', situacao: 'aplicada', tipo: 'fato', alteracoes: [{ de: 'pequeno risco', para: 'pequena trinca', motivo: 'termo oficial', tipo: 'fato' }] });
     }
   },
+  async classificarItem() { /* demo: nada a gravar */ },
   async decidirCorrecao(id, situacao) { const c = correcoes.find((x) => x.id === id); if (c) c.situacao = situacao; },
   async aceitarCorrecoesIa(vid) {
     const cs = correcoes.filter((c) => c.vistoria_id === vid && c.origem === 'ia' && c.situacao === 'aplicada');
