@@ -103,6 +103,7 @@ from laudo_pdf import (AZUL, BASE, CINZA, ESCURO, FUNDO_CLARO, LADO_MAX_PX,  # n
                        estilo_termo, estilo_texto, preparar_fotos, personalizacao_do, textos_do, usar_tema, TEMA,
                        pagina_assinaturas, valor_medidor, _f)
 
+from laudo_pdf import VERDE_AMBIENTE  # noqa: E402
 from laudo_pdf import frase_chaves, posse_chaves  # noqa: E402  (mesmo texto das chaves da entrada)
 from laudo_pdf import Foto, NUMERO, cartao_contestacao, cartao_fotos, cartoes_da_vistoria, link_fotos  # noqa: E402,F401  (reexportado: from saida_pdf import Foto)
 from laudo_pdf import Video, _como_video, cartao_video  # noqa: E402,F401  (vídeos dos apontamentos)
@@ -146,6 +147,19 @@ CLASSIFICACOES = {
                  "fica por conta do locatário.",
     },
 }
+def ambiente_com_pendencia(itens, revistoria=False):
+    """Saída: há pendência quando algum apontamento não é desgaste natural (dano, alteração, manutenção, faxina ou
+    ainda sem classificação). Revistoria: quando algum item está reprovado."""
+    if revistoria:
+        return any(it.get("situacao") == "reprovado" for it in itens)
+    return any(it.get("faxina") or _sem_acento(it.get("classificacao") or "") != "desgaste" for it in itens)
+
+
+def cor_titulo_ambiente(itens, revistoria=False):
+    """Vermelho (o do selo "Reprovado") com pendência; verde escuro sem pendência (Tiago, 28/11/2026)."""
+    return VERMELHO if ambiente_com_pendencia(itens, revistoria) else VERDE_AMBIENTE
+
+
 SEM_CLASSIFICACAO = {"rotulo": "A classificar", "cor": CINZA, "artigos": [],
                      "regra": "Apontamento ainda sem classificação: avaliar pelas descrições e fotos de entrada e "
                               "saída."}
@@ -820,7 +834,8 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
             partes = [f"{n_alt} {'alteração' if n_alt == 1 else 'alterações'}" if n_alt else "",
                       "faxina" if any(it.get("faxina") for it, _ in lista) else "",
                       f"{_num(n_fotos)} fotos" if n_fotos else ""]
-        barra = BarraAmbiente(amb["numero"], amb["nome"], " · ".join(p for p in partes if p), cor=cor)
+        barra = BarraAmbiente(amb["numero"], amb["nome"], " · ".join(p for p in partes if p), cor=cor,
+                              cor_titulo=cor_titulo_ambiente([it for it, _ in lista], revistoria))
         primeiro = True
         for it, fs in lista:
             cartoes, anteriores = [], []

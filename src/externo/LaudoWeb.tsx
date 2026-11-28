@@ -338,7 +338,7 @@ function BarraAmbiente({ numero, nome, resumo, cor }: { numero: string | number;
   return (
     <div className="lw-amb">
       <span className="n" style={cor ? { color: cor } : undefined}>{/^\d$/.test(n) ? n.padStart(2, '0') : n}</span>
-      <span className="nome">{nome}</span>
+      <span className="nome" style={cor ? { color: cor } : undefined}>{nome}</span>
       {resumo && <span className="res">{resumo}</span>}
     </div>
   );
@@ -347,7 +347,7 @@ function BarraAmbiente({ numero, nome, resumo, cor }: { numero: string | number;
 function AmbienteLaudo({ a, laudo, abrir }: { a: AmbienteWeb; laudo: LaudoWebDados; abrir: AbrirFotos }) {
   return (
     <section className="lw-ambiente">
-      <BarraAmbiente numero={a.numero} nome={a.nome} resumo={a.resumo} />
+      <BarraAmbiente numero={a.numero} nome={a.nome} resumo={a.resumo} cor={a.cor_titulo} />
       {(a.itens as ItemLaudoWeb[]).map((i) => (
         <p key={i.numero} className={`lw-corrido${i.nivel >= 2 ? ' lw-sub' : ''}`}>
           <span className="lw-num">{i.numero}</span> <b>{i.nome}:</b> {i.texto}
@@ -366,7 +366,7 @@ function AmbienteSaida({ a, laudo, abrir }: { a: AmbienteWeb; laudo: LaudoWebDad
   if (!itens.length) return null;
   return (
     <section className="lw-ambiente">
-      <BarraAmbiente numero={a.numero} nome={a.nome} resumo={a.resumo} />
+      <BarraAmbiente numero={a.numero} nome={a.nome} resumo={a.resumo} cor={a.cor_titulo} />
       {itens.map((i) => <QuadroSaida key={i.numero + i.nome} i={i} a={a} laudo={laudo} abrir={abrir} />)}
     </section>
   );

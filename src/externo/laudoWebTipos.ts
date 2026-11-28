@@ -44,6 +44,8 @@ export interface AmbienteWeb {
   nome: string;
   id?: string;
   resumo: string;
+  /** Cor do número e do nome do ambiente (entrada: verde escuro; saída: verde sem pendência, vermelho com). */
+  cor_titulo?: string;
   itens: (ItemLaudoWeb | ItemSaidaWeb)[];
   fotos?: FotoWeb[]; // laudo de entrada/constatação: grade do ambiente
 }

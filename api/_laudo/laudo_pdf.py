@@ -821,6 +821,16 @@ def cartao_video(v, numero, chaves, link_externo, tipo=None):
 
 # ---------------------------------------------------------------- blocos
 
+# Nome e número do ambiente em cor (Tiago, 28/11/2026). Entrada: verde escuro; constatação: azul escuro.
+# Saída e revistoria: verde escuro no ambiente sem pendência, vermelho (o do "Reprovado") no ambiente com pendência.
+VERDE_AMBIENTE = colors.HexColor("#0E5E35")
+AZUL_AMBIENTE = colors.HexColor("#1C4BA6")
+
+
+def cor_titulo_ambiente(laudo):
+    return AZUL_AMBIENTE if eh_constatacao(laudo) else VERDE_AMBIENTE
+
+
 class ComecarNaPagina(ActionFlowable):
     """Os ambientes começam sempre na página 3 (Tiago, 28/11/2026): a 1 e a 2 ficam para o cabeçalho e as dicas.
     Cada instância pula no máximo uma página; use n-1 seguidas. Já na página n ou depois: não faz nada."""
@@ -839,11 +849,11 @@ class BarraAmbiente(Flowable):
     """Faixa clara do ambiente: número (monoespaçado, na cor do tipo) + nome em caixa alta + resumo à direita."""
 
     ALTURA = 8 * mm
-    COR_NOME = None   # None = ESCURO (padrão)
 
-    def __init__(self, numero, nome, resumo="", cor=None):
+    def __init__(self, numero, nome, resumo="", cor=None, cor_titulo=None):
         super().__init__()
         self.numero, self.nome, self.resumo, self.cor = str(numero), nome, resumo, cor   # cor None = destaque
+        self.cor_titulo = cor_titulo   # número + nome na mesma cor (Tiago, 28/11/2026); None = marinho + grafite
 
     def wrap(self, *_):
         return LARGURA_UTIL, self.ALTURA
@@ -855,12 +865,12 @@ class BarraAmbiente(Flowable):
         c.setLineWidth(0.6)
         c.line(0, 0.6 * mm, LARGURA_UTIL, 0.6 * mm)
         num = self.numero.zfill(2) if self.numero.isdigit() else self.numero
-        c.setFillColor(NUMERO)
+        c.setFillColor(self.cor_titulo or NUMERO)
         c.setFont(MONO_B, _f(11.5))
         c.drawString(0, 2.6 * mm, num)
         xn = c.stringWidth(num, MONO_B, _f(11.5)) + 3 * mm
         larg_res = c.stringWidth(self.resumo, SANS, _f(7.6)) + 6 * mm if self.resumo else 0
-        c.setFillColor(self.COR_NOME or ESCURO)
+        c.setFillColor(self.cor_titulo or ESCURO)
         c.setFont(SANS_X, _f(11))
         c.drawString(xn, 2.6 * mm, _cortar(c, self.nome.upper(), LARGURA_UTIL - xn - larg_res, SANS_X, _f(11)),
                      charSpace=0.3)
@@ -2985,7 +2995,7 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
         itens = amb.get("itens", [])
         n_fotos_amb = sum(1 + f.repetidas for f in amb.get("fotos", [])) + int(amb.get("videos", 0))
         barra = BarraAmbiente(amb["numero"], amb["nome"], resumo_ambiente(len(itens), n_fotos_amb),
-                              cor=cor_tipo)
+                              cor=cor_tipo, cor_titulo=cor_titulo_ambiente(laudo))
         linhas = []
         seq_grupo, cartoes = {}, []
         for f, iguais in grupo:

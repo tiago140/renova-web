@@ -1542,6 +1542,7 @@ def _web_laudo(web, laudo, L, dias, pers):
         n_fotos_amb = sum(1 + f.repetidas for f in a.get("fotos", [])) + int(a.get("videos", 0))
         amb_web.append({"numero": a["numero"], "nome": a["nome"], "id": a.get("id"),
                         "resumo": L.resumo_ambiente(len(itens), n_fotos_amb),
+                        "cor_titulo": _hexcor(L.cor_titulo_ambiente(laudo)),
                         "itens": [{"numero": str(i["numero"]), "nome": i["nome"], "texto": i.get("texto") or "—",
                                    "nivel": i.get("nivel") or (2 if str(i["numero"]).count(".") >= 2 else 1)}
                                   for i in itens],
@@ -1704,7 +1705,8 @@ def _web_saida(web, laudo, L, dias, pers):
                       "faxina" if any(it.get("faxina") for it in lista) else "",
                       f"{L._num(n_fotos)} fotos" if n_fotos else ""]
         amb_web.append({"numero": amb["numero"], "nome": amb["nome"], "id": amb.get("id"),
-                        "resumo": " · ".join(p for p in partes if p), "itens": itens_web})
+                        "resumo": " · ".join(p for p in partes if p), "itens": itens_web,
+                        "cor_titulo": _hexcor(S.cor_titulo_ambiente(lista, revistoria))})
     web["ambientes"] = amb_web
     web["n_midias"] = n_midias
     web["bloco_externo"] = {
