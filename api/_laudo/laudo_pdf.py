@@ -2649,12 +2649,13 @@ def _bloco_reparos(reparos, seq_por_id):
 def _glossario(laudo):
     dados = [[Paragraph(t.upper(), estilo_termo), Paragraph(d, estilo_def)]
              for t, d in (laudo.get("glossario") or GLOSSARIO)]
-    t = Table(dados, colWidths=[48 * mm, LARGURA_UTIL - 48 * mm])
+    # coluna do termo larga o bastante para nenhum termo quebrar ("PINTURA EM BOM ESTADO" numa linha só): espaços iguais
+    t = Table(dados, colWidths=[64 * mm, LARGURA_UTIL - 64 * mm])
     t.setStyle(TableStyle([
         # sem linhas (Tiago, 27/11/2026)
         ("VALIGN", (0, 0), (-1, -1), "TOP"),
-        ("TOPPADDING", (0, 0), (-1, -1), 1.5 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5 * mm),
-        ("LEFTPADDING", (0, 0), (-1, -1), 3 * mm), ("RIGHTPADDING", (0, 0), (-1, -1), 2.5 * mm),
+        ("TOPPADDING", (0, 0), (-1, -1), 1.6 * mm), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.6 * mm),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 2.5 * mm),
     ]))
     return t
 
