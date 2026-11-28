@@ -972,3 +972,9 @@ tr.vt-cancelada > td:first-child { box-shadow: inset 4px 0 0 var(--cancelada); }
 .barra-simples .bs-sep { width: 1px; align-self: stretch; background: var(--borda); margin: 2px 4px; }
 .barra-simples .bs-voltar { font-weight: 600; color: var(--marinho); margin-right: 4px; }
 @media (max-width: 640px) { .barra-simples { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .barra-simples .bs-it { white-space: nowrap; } }
+
+/* Contestação · Locador / Locatário (etiqueta no quadro de contestações) */
+.selo.cq-parte { border: 0; cursor: pointer; font-weight: 700; letter-spacing: .03em; }
+.selo.cq-locador { background: #182F50; color: #fff; }
+.selo.cq-locatario { background: #B4480C; color: #fff; }
+.selo.cq-indef { background: var(--soft); color: var(--suave); }

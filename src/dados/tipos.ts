@@ -595,6 +595,9 @@ export interface ContestacaoResumo {
   vistoria_id: string;
   endereco: string;
   papel: Papel;
+  /** Quem contestou, conferido pelo CPF com as partes do laudo ou corrigido pela equipe (Tiago, 28/11/2026). */
+  parte?: 'locador' | 'locatario' | null;
+  parte_origem?: 'cpf' | 'manual' | null;
   nome: string | null;
   enviada_em: string | null;
   situacao: 'aberta' | 'respondida' | 'encerrada';

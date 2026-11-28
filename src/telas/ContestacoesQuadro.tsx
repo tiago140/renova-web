@@ -51,7 +51,7 @@ export default function ContestacoesQuadro() {
     const q = busca.trim().toLowerCase();
     return todas.filter((c) => {
       if (imob && c.imob_id !== imob) return false;
-      if (papel && c.papel !== papel) return false;
+      if (papel && (papel === 'locador' || papel === 'locatario' || papel === 'indefinido' ? (c.parte ?? 'indefinido') !== papel : c.papel !== papel)) return false;
       if (urgentes) {
         const d = diasAte(c.prazo);
         if (c.situacao !== 'aberta' || d === null || d > 3) return false;
@@ -92,7 +92,9 @@ export default function ContestacoesQuadro() {
           <span>Quem contestou</span>
           <select value={papel} onChange={(e) => setPapel(e.target.value)}>
             <option value="">Todos</option>
-            {Object.entries(ROTULO_PAPEL).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+            <option value="locador">Locador</option>
+            <option value="locatario">Locatário</option>
+            <option value="indefinido">Sem definir (CPF não bateu com o laudo)</option>
           </select>
         </label>
         <label className="linha" style={{ gap: 6, paddingBottom: 8 }}>
@@ -137,7 +139,7 @@ function Cartao({ c, gestor, aoMudar }: { c: ContestacaoQuadro; gestor: boolean;
       </div>
       <div className="forte" style={{ lineHeight: 1.3 }}>{c.endereco || 'Endereço não informado'}</div>
       <div className="suave pequeno">
-        {c.imobiliaria ? `${c.imobiliaria} · ` : ''}{ROTULO_PAPEL[c.papel] ?? c.papel}{c.nome ? `: ${c.nome}` : ''}
+        <EtiquetaParte c={c} />{' '}{c.imobiliaria ? `${c.imobiliaria} · ` : ''}{c.nome ?? (ROTULO_PAPEL[c.papel] ?? c.papel)}
         {c.enviada_em ? ` · enviada em ${dataBr(c.enviada_em)}` : ''}
       </div>
       <div className="pilha" style={{ gap: 6 }}>
@@ -214,5 +216,33 @@ function ItemCartao({ i, todos, gestor, aoMudar }: { i: ContestacaoQuadro['itens
         </div>
       )}
     </div>
+  );
+}
+
+/** "Contestação · Locador / Locatário" (Tiago, 28/11/2026): conferido pelo CPF com as partes do laudo; a equipe Renova
+ *  corrige com um toque quando o CPF não bateu ou a pessoa se identificou errado. */
+function EtiquetaParte({ c }: { c: ContestacaoQuadro }) {
+  const conta = useConta();
+  const aviso = useAviso();
+  const [parte, setParte] = useState(c.parte ?? null);
+  const rot = parte === 'locador' ? 'Contestação · Locador' : parte === 'locatario' ? 'Contestação · Locatário' : 'Contestação · quem?';
+  async function trocar(e: React.MouseEvent) {
+    e.preventDefault(); e.stopPropagation();
+    if (!conta.gestor) return;
+    const nova = parte === 'locador' ? 'locatario' : 'locador';
+    if (!window.confirm(`Marcar esta contestação como do ${nova === 'locador' ? 'LOCADOR' : 'LOCATÁRIO'}?`)) return;
+    try {
+      const { sb } = await import('../dados/supabase');
+      const x = await sb().rpc('rv_contestacao_definir_parte', { p_contestacao: c.id, p_parte: nova });
+      if (x.error) throw new Error(x.error.message);
+      setParte(nova);
+      aviso('Quem contestou foi corrigido.');
+    } catch (err) { aviso(mensagemErro(err), true); }
+  }
+  return (
+    <button type="button" className={`selo cq-parte ${parte === 'locador' ? 'cq-locador' : parte === 'locatario' ? 'cq-locatario' : 'cq-indef'}`} onClick={trocar}
+      title={conta.gestor ? `${c.parte_origem === 'manual' ? 'Definido pela equipe' : parte ? 'Conferido pelo CPF com as partes do laudo' : 'O CPF informado não bateu com as partes do laudo'} · toque para corrigir` : undefined}>
+      {rot}
+    </button>
   );
 }
