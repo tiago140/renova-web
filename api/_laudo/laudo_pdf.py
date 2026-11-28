@@ -2397,7 +2397,8 @@ def _consideracoes_iniciais(laudo, dias, txt=None):
         story += [Spacer(1, 3 * mm), KeepTogether([_glossario(laudo, GLOSSARIO_CONSTATACAO, TITULO_GLOSSARIO_CONSTATACAO)]),
                   Spacer(1, 3 * mm)]
     cuidados = laudo.get("cuidados")
-    cuidados = CUIDADOS_PADRAO if cuidados is None else cuidados
+    # as dicas de locação (e o aviso das telas) são só da entrada: a constatação não leva (Tiago, 28/11/2026)
+    cuidados = [] if eh_constatacao(laudo) else CUIDADOS_PADRAO if cuidados is None else cuidados
     if cuidados:
         # Em destaque (pedido do Tiago, 29/10/2026): fundo branco com filete azul à esquerda, título e
         # rótulos ("Aquecedor:", "Banheiros:"…) em negrito na cor de destaque (azul Renova ou a da imobiliária).

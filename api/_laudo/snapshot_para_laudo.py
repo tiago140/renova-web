@@ -1487,7 +1487,7 @@ def _web_laudo(web, laudo, L, dias, pers):
     if laudo.get("texto_legal"):   # legado: texto legal explícito
         web["texto_legal_html"] = laudo["texto_legal"]
     cuidados = laudo.get("cuidados")
-    web["cuidados"] = [list(x) for x in (L.CUIDADOS_PADRAO if cuidados is None else cuidados)]
+    web["cuidados"] = [] if L.eh_constatacao(laudo) else [list(x) for x in (L.CUIDADOS_PADRAO if cuidados is None else cuidados)]
     web["aviso_telas"] = (laudo.get("aviso_telas") or L.TELAS_PADRAO) if any(
         r.lower().startswith("tela") for r, _ in web["cuidados"]) else ""
     # Medidores: no começo (antes dos ambientes; a numeração das fotos começa por eles) ou no fim, conforme a

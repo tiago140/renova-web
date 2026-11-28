@@ -48,12 +48,8 @@ INICIAIS_PADRAO = {
         "eximindo o locador e a administradora de qualquer responsabilidade por danos causados pelo uso indevido da "
         "eletricidade. Também cabe ao locatário trocar os segredos das fechaduras principais, para maior segurança, "
         "eximindo o locador e a administradora de qualquer responsabilidade."),
-    "constatacao": (
-        "A vistoria de constatação verifica e documenta as condições atuais do imóvel durante a locação, registrando manutenções, benfeitorias, reformas, renovação de contrato e quaisquer alterações realizadas. Este laudo serve de referência para conferências futuras e eventuais negociações entre as partes.\n\n"
-        "O locatário é responsável por testar todas as tomadas do imóvel antes de ligar qualquer aparelho elétrico, "
-        "eximindo o locador e a administradora de qualquer responsabilidade por danos causados pelo uso indevido da "
-        "eletricidade. Também cabe ao locatário trocar os segredos das fechaduras principais, para maior segurança, "
-        "eximindo o locador e a administradora de qualquer responsabilidade."),
+    "constatacao": (   # constatação tem texto próprio, sem os termos da entrada (Tiago, 28/11/2026)
+        "A vistoria de constatação verifica e documenta as condições atuais do imóvel durante a locação, registrando manutenções, benfeitorias, reformas, renovação de contrato e quaisquer alterações realizadas. Este laudo serve de referência para conferências futuras e eventuais negociações entre as partes."),
     "saida": (
         "Este laudo registra as condições do imóvel na devolução, comparadas item a item com a vistoria de entrada. "
         "Constam apenas os itens com alteração e as faxinas necessárias; os demais foram devolvidos conforme a "

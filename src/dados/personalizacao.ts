@@ -35,7 +35,7 @@ const INICIAL_ENTRADA =
 export const INICIAIS_PADRAO: Record<TipoLaudo, string> = {
   entrada: INICIAL_ENTRADA,
   constatacao:
-    'A vistoria de constatação verifica e documenta as condições atuais do imóvel durante a locação, registrando manutenções, benfeitorias, reformas, renovação de contrato e quaisquer alterações realizadas. Este laudo serve de referência para conferências futuras e eventuais negociações entre as partes.\n\n' + INICIAL_ENTRADA,
+    'A vistoria de constatação verifica e documenta as condições atuais do imóvel durante a locação, registrando manutenções, benfeitorias, reformas, renovação de contrato e quaisquer alterações realizadas. Este laudo serve de referência para conferências futuras e eventuais negociações entre as partes.',
   saida:
     'Este laudo registra as condições do imóvel na devolução, comparadas item a item com a vistoria de entrada. Constam apenas os itens com alteração e as faxinas necessárias; os demais foram devolvidos conforme a entrada. Os reparos devem usar materiais de boa qualidade, mantendo as cores e os acabamentos do início da locação. Devem ser devolvidas as mesmas chaves recebidas na entrada, inclusive as cópias. A rescisão do contrato e a entrega das chaves só ocorrem após a conclusão dos reparos descritos neste laudo, se houver.',
   revistoria:
