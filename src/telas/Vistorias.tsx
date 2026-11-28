@@ -45,6 +45,8 @@ function TodasVistorias() {
   const conta = useConta();
   const pdfsPortal = usePodeNoPortal('vpdfs');
   const imob = !conta.gestor;
+  // tela simplificada (MODO_SIMPLES): período, busca, etapa e a lista — sem gráficos, esteira, visões nem filtros extras
+  const simples = conta.simples;
   const aviso = useAviso();
   const est = useEstadoVistorias();
   const { de, ate, filtros, mudar } = est;
@@ -101,7 +103,7 @@ function TodasVistorias() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtros, imob, imobs.dados, membros.dados, p]);
 
-  const sub = imob
+  const sub = simples ? 'Procure, abra, imprima e agende' : imob
     ? `As vistorias da ${conta.imob?.nome ?? 'imobiliária'}: agendadas, em andamento, em revisão e liberadas`
     : 'Do agendamento ao laudo liberado — tudo, por imobiliária, por cidade e por região';
 
@@ -109,9 +111,9 @@ function TodasVistorias() {
     <ProvedorBalao>
       <div className="vt">
         <Topo titulo="Vistorias" sub={sub}>
-          {conta.gestor && pdfsPortal && <button className="btn" onClick={() => irNoPortal('vpdfs')}><Icone nome="imprimir" tam={16} />PDFs das rescisões</button>}
-          {conta.gestor && <Link className="btn" to="/vistorias/importar-guess"><Icone nome="foto" tam={16} />Importar entrada da Guess</Link>}
-          {conta.gestor && <Link className="btn" to="/vistorias/testar-laudo"><Icone nome="vistoria" tam={16} />Testar leitura de laudo</Link>}
+          {conta.gestor && !simples && pdfsPortal && <button className="btn" onClick={() => irNoPortal('vpdfs')}><Icone nome="imprimir" tam={16} />PDFs das rescisões</button>}
+          {conta.gestor && !simples && <Link className="btn" to="/vistorias/importar-guess"><Icone nome="foto" tam={16} />Importar entrada da Guess</Link>}
+          {conta.gestor && !simples && <Link className="btn" to="/vistorias/testar-laudo"><Icone nome="vistoria" tam={16} />Testar leitura de laudo</Link>}
           <Link className="btn btn-primario" to="/agenda/novo"><Icone nome="mais_" tam={16} />{imob ? 'Agendar vistoria' : 'Nova vistoria'}</Link>
         </Topo>
         {imob && <AbasMinhasVistorias />}
@@ -138,11 +140,11 @@ function TodasVistorias() {
             <option value="">Todas as etapas</option>
             {etapas.map((x) => <option key={x} value={x}>{rotuloEtapa(x, imob)}</option>)}
           </select>
-          <button type="button" className={`btn${filtrosAbertos ? ' ativo' : ''}`} aria-expanded={filtrosAbertos} onClick={trocarFiltros}>
+          {!simples && <button type="button" className={`btn${filtrosAbertos ? ' ativo' : ''}`} aria-expanded={filtrosAbertos} onClick={trocarFiltros}>
             <Icone nome="filtro" tam={16} />Filtros{extras ? ` (${extras})` : ''}
-          </button>
+          </button>}
         </div>
-        {filtrosAbertos && (
+        {filtrosAbertos && !simples && (
         <div className="vt-barra vt-barra-extra" aria-label="Mais filtros">
           <select className="entrada" value={filtros.tipo ?? ''} onChange={(e) => mudar({ tipo: e.target.value || null })} aria-label="Tipo">
             <option value="">Todos os tipos</option>
@@ -176,7 +178,7 @@ function TodasVistorias() {
           </select>
         </div>
         )}
-        <VisoesSalvas imob={imob} />
+        {!simples && <VisoesSalvas imob={imob} />}
 
         {ativos.length > 0 && (
           <div className="vt-filtros-ativos" aria-label="Filtros ativos">
@@ -189,17 +191,17 @@ function TodasVistorias() {
       {erro && !p ? <Erro erro={erro} tentar={recarregar} /> : !p ? <Carregando texto="Carregando as vistorias…" /> : (
           <div className={carregando ? 'vt-recarregando' : ''}>
             {p.aviso && <div className="aviso aviso-info" style={{ marginBottom: 12 }}><Icone nome="info" />{p.aviso}</div>}
-            <Esteira p={p} sel={filtros.etapa} selAlerta={filtros.alerta} imob={imob} aoEscolher={(x) => mudar({ etapa: x, alerta: null })}
-              aoAlerta={imob ? undefined : (a) => mudar({ alerta: a })} />
+            {!simples && <Esteira p={p} sel={filtros.etapa} selAlerta={filtros.alerta} imob={imob} aoEscolher={(x) => mudar({ etapa: x, alerta: null })}
+              aoAlerta={imob ? undefined : (a) => mudar({ alerta: a })} />}
             {filtros.alerta && !imob && (
               <div className="vt-filtros-ativos" style={{ marginTop: -4 }}>
                 <button className="vt-filtro" onClick={() => mudar({ alerta: null })} title="Tirar este filtro">{ROTULO_ALERTA[filtros.alerta]}<Icone nome="fechar" tam={14} /></button>
               </div>
             )}
-            <button type="button" className="vt-graficos-bt" aria-expanded={graficos} onClick={trocarGraficos}>
+            {!simples && <button type="button" className="vt-graficos-bt" aria-expanded={graficos} onClick={trocarGraficos}>
               <Icone nome={graficos ? 'fechar' : 'grafico'} tam={16} />{graficos ? 'Esconder a visão geral' : 'Visão geral (gráficos, por imobiliária, cidade e região)'}
-            </button>
-            {graficos && (
+            </button>}
+            {graficos && !simples && (
               <Pivos p={p} vista={est.vista} cor={est.cor} imob={imob} carregando={false}
                 sel={{ imob: filtros.imob, cidade: filtros.cidade, regiao: filtros.regiao }}
                 aoVista={(v) => mudar({ vista: v === 'tudo' ? null : v })} aoCor={(c) => mudar({ cor: c === 'etapa' ? null : c })}

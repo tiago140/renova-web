@@ -5,6 +5,7 @@ import { EMBUTIDO, PORTAL } from '../config';
 import { Icone } from './Icone';
 import { IconePortal, type NomeIconePortal } from './IconePortal';
 import { BotaoVoltar, aoClicarMenu } from './navegacao';
+import { irNoPortal, usePodeNoPortal } from './portal';
 
 /*
  * Estrutura do portal Gestão Renova (barra superior marinho + menu lateral), para o painel ser
@@ -41,6 +42,14 @@ export const MENU_GESTOR: ItemMenu[] = [
   { para: '/operacao?aba=metas', nome: 'Metas', icone: 'flag' },
   // Configurações
   { para: '/ajustes', nome: 'Ajustes das vistorias', icone: 'adjustments' },
+];
+// Tela simplificada (MODO_SIMPLES em config.ts): o dia a dia sem gráficos nem financeiro — mesmo menu do portal (NAV.gSimples)
+export const MENU_SIMPLES: ItemMenu[] = [
+  { para: '/agenda', nome: 'Agenda', icone: 'calendar' },
+  { para: '/vistorias', nome: 'Vistorias', icone: 'list-check' },
+  { para: '/correcao', nome: 'Correção', icone: 'file-check' },
+  { para: '/contestacoes', nome: 'Contestações', icone: 'message-report' },
+  { para: '/imobiliarias', nome: 'Imobiliárias', icone: 'building-community' },
 ];
 export const MENU_IMOB: ItemMenu[] = [
   // uma entrada só: a lista e a agenda são abas da mesma tela (AbasMinhasVistorias)
@@ -90,7 +99,7 @@ export function Layout() {
   const local = useLocation();
   const navegar = useNavigate();
   const [aberto, setAberto] = useState(false);
-  const menu = conta.gestor ? MENU_GESTOR : MENU_IMOB;
+  const menu = conta.simples ? MENU_SIMPLES : conta.gestor ? MENU_GESTOR : MENU_IMOB;
   const imobs = conta.perfil.tipo === 'imob' ? conta.perfil.imobs : [];
   // a ficha da contestação pertence a Vistorias (a lista de contestações virou a etapa "Contestação")
   const atual = itemAtivo(menu, !conta.gestor && local.pathname.startsWith('/agenda') ? '/vistorias' : local.pathname, !conta.gestor && local.pathname.startsWith('/agenda') ? '' : local.search);
@@ -189,10 +198,34 @@ export function Layout() {
       <div className="scrim" onClick={() => setAberto(false)} />
 
       <main className="conteudo">
+        {conta.simples && <BarraSimples />}
         {local.pathname !== '/vistorias' && <BuscaGlobal />}
         <Outlet />
       </main>
     </div>
+  );
+}
+
+/** Tela simplificada: as telas simples sempre à mão, em qualquer tela (ficha, agendamento, laudo):
+ *  um toque volta para Agenda, Vistorias, Correção, Contestações ou os Cadastros. */
+function BarraSimples() {
+  const local = useLocation();
+  const atual = itemAtivo(MENU_SIMPLES, local.pathname, local.search);
+  const naLista = MENU_SIMPLES.some((m) => m.para === local.pathname);
+  const imobsNoPortal = usePodeNoPortal('imobiliarias');
+  const equipeNoPortal = usePodeNoPortal('equipe');
+  return (
+    <nav className="barra-simples nao-imprimir" aria-label="Telas simples">
+      {!naLista && <Link className="btn btn-fantasma bs-voltar" to={atual ?? '/vistorias'}><IconePortal nome="chevron-left" tam={16} />Voltar às telas simples</Link>}
+      {MENU_SIMPLES.filter((m) => m.para !== '/imobiliarias').map((m) => (
+        <Link key={m.para} to={m.para} className="bs-it" aria-current={atual === m.para ? 'page' : undefined}><IconePortal nome={m.icone} tam={16} />{m.nome}</Link>
+      ))}
+      <span className="bs-sep" aria-hidden />
+      {imobsNoPortal
+        ? <button type="button" className="bs-it" onClick={() => irNoPortal('imobiliarias')}><IconePortal nome="building-community" tam={16} />Imobiliárias</button>
+        : <Link to="/imobiliarias" className="bs-it" aria-current={atual === '/imobiliarias' ? 'page' : undefined}><IconePortal nome="building-community" tam={16} />Imobiliárias</Link>}
+      {equipeNoPortal && <button type="button" className="bs-it" onClick={() => irNoPortal('equipe')}><IconePortal nome="users" tam={16} />Vistoriadores</button>}
+    </nav>
   );
 }
 

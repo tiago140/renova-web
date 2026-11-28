@@ -2,7 +2,7 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import { ContaCtx, useConta, type Conta } from './conta';
-import { DEMO, EMBUTIDO, PORTAL } from './config';
+import { DEMO, EMBUTIDO, MODO_SIMPLES, PORTAL } from './config';
 import { dados, iniciarDados } from './dados';
 import type { Perfil } from './dados/tipos';
 import { Layout } from './ui/Layout';
@@ -116,6 +116,7 @@ export default function Interno() {
       perfil: p,
       gestor: p.tipo === 'gestor',
       master: p.tipo === 'gestor' && p.master === true,
+      simples: p.tipo === 'gestor' && (MODO_SIMPLES.includes(p.email.toLowerCase()) || (DEMO && new URLSearchParams(location.search).get('simples') === '1')),
       imob,
       trocarImob: (id) => {
         setImobId(id);

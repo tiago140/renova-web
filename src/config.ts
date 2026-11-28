@@ -42,3 +42,8 @@ export const PORTAL = {
   logo: `${import.meta.env.BASE_URL}img/logo-dark-sm.png`,
   logoClaro: `${import.meta.env.BASE_URL}img/logo-sm.png`,
 };
+
+/** Tela simplificada (Tiago, 27/11/2026): só Agenda, Vistorias, Correções, Contestações e Cadastros, sem gráficos e
+ *  com poucos filtros — cadastrar, imprimir, salvar e procurar. Por enquanto só o Luiz; para dar a outra pessoa, ponha
+ *  o e-mail aqui e em gestao/app.js (MODO_SIMPLES) no portal. Na demonstração: ?simples=1. */
+export const MODO_SIMPLES = ['contato@renovavistoria.com.br'];

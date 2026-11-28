@@ -963,3 +963,12 @@ tr.vt-cancelada > td:first-child { box-shadow: inset 4px 0 0 var(--cancelada); }
 /* Ajustes › Segurança: situação do código do celular */
 .chip { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: #eef1f5; color: #3b4452; }
 .chip-ok { background: #e6f4ea; color: #1e7a34; }
+
+/* Tela simplificada (MODO_SIMPLES): as telas simples sempre à mão, no topo de qualquer tela */
+.barra-simples { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 14px; padding: 8px; background: var(--card); border: 1px solid var(--borda); border-radius: var(--raio); box-shadow: var(--sombra); }
+.barra-simples .bs-it { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border-radius: var(--raio-p); border: 0; background: transparent; color: var(--texto); font: 500 14px var(--corpo); text-decoration: none; cursor: pointer; }
+.barra-simples .bs-it:hover { background: var(--soft); }
+.barra-simples .bs-it[aria-current='page'] { background: var(--marinho); color: #fff; }
+.barra-simples .bs-sep { width: 1px; align-self: stretch; background: var(--borda); margin: 2px 4px; }
+.barra-simples .bs-voltar { font-weight: 600; color: var(--marinho); margin-right: 4px; }
+@media (max-width: 640px) { .barra-simples { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .barra-simples .bs-it { white-space: nowrap; } }

@@ -7,6 +7,8 @@ export interface Conta {
   gestor: boolean;
   /** ADM master: libera a vistoria concluída mesmo com pendências, corrige laudo assinado e imprime em qualquer situação. */
   master: boolean;
+  /** Tela simplificada (MODO_SIMPLES): sem gráficos e com poucos filtros. */
+  simples: boolean;
   imob: ImobDoUsuario | null; // imobiliária escolhida (perfil imobiliária)
   trocarImob: (id: string) => void;
   escopo: Escopo; // {} para gestor; {imobId} para imobiliária
