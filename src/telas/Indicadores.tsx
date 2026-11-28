@@ -134,6 +134,8 @@ function AbaFechamentos({ d }: { d: Fechamentos }) {
                 <span className="ind-ticket-n">{c.nome}</span>
                 <span className="ind-ticket-b"><span className="ok" style={{ width: `${pc}%` }} /></span>
                 <span className="ind-ticket-v"><b>{brl(c.valor)}</b> <span className="suave pequeno">{pc}% · {c.n}</span></span>
+                {/* constatação (Tiago, 28/11/2026): cobra R$ 100 e paga R$ 50 ao vistoriador — metade fica para a Renova */}
+                {c.nome.startsWith('Constatação') && <span className="ind-comp-nota suave pequeno">metade é repassada ao vistoriador: ficam {brl(c.valor / 2)} para a Renova</span>}
               </div>
             );
           })}
