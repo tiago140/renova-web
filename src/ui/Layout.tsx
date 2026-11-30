@@ -217,12 +217,14 @@ function BarraSimples() {
   const naLista = MENU_SIMPLES.some((m) => m.para === local.pathname);
   const imobsNoPortal = usePodeNoPortal('imobiliarias');
   const equipeNoPortal = usePodeNoPortal('equipe');
+  const agendaNoPortal = usePodeNoPortal('agenda');
   return (
     <nav className="barra-simples nao-imprimir" aria-label="Telas simples">
       {!naLista && <Link className="btn btn-fantasma bs-voltar" to={atual ?? '/vistorias'}><IconePortal nome="chevron-left" tam={16} />Voltar às telas simples</Link>}
       {MENU_SIMPLES.filter((m) => m.para !== '/imobiliarias').map((m) => (
         <Link key={m.para} to={m.para} className="bs-it" aria-current={atual === m.para ? 'page' : undefined}><IconePortal nome={m.icone} tam={16} />{m.nome}</Link>
       ))}
+      {agendaNoPortal && <button type="button" className="bs-it" onClick={() => irNoPortal('agenda')} title="Lista do dia, planilha AGENDA SEMANAL e Excel por região"><IconePortal nome="calendar" tam={16} />Agenda do dia</button>}
       <span className="bs-sep" aria-hidden />
       {imobsNoPortal
         ? <button type="button" className="bs-it" onClick={() => irNoPortal('imobiliarias')}><IconePortal nome="building-community" tam={16} />Imobiliárias</button>
