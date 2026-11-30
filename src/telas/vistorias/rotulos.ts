@@ -2,7 +2,7 @@
 const ACENTOS: Record<string, string> = {
   PAULINIA: 'Paulínia', TIETE: 'Tietê', COSMOPOLIS: 'Cosmópolis', 'SAO PAULO': 'São Paulo', 'SAO PEDRO': 'São Pedro', JUNDIAI: 'Jundiaí',
   'SANTA BARBARA D OESTE': "Santa Bárbara d'Oeste", 'SANTA BARBARA DOESTE': "Santa Bárbara d'Oeste", ITU: 'Itu', IPERO: 'Iperó', BOITUVA: 'Boituva',
-  LIMEIRAPAULINIA: 'Limeira e Paulínia', 'CERQUILHO E TIETE': 'Cerquilho e Tietê', 'CERQUILHO E TIETÊ': 'Cerquilho e Tietê',
+  LIMEIRAPAULINIA: 'Limeira e Paulínia', LIMEIRA: 'Limeira', PAULINIA: 'Paulínia, Campinas e Cosmópolis', 'CERQUILHO E TIETE': 'Cerquilho e Tietê', 'CERQUILHO E TIETÊ': 'Cerquilho e Tietê',
   'PAULÍNIA / CAMPINAS': 'Paulínia e Campinas', 'SOROCABA / CAPIVARI': 'Sorocaba e Capivari',
 };
 const MINUSC = new Set(['de', 'da', 'do', 'das', 'dos', 'e']);

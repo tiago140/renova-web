@@ -15,7 +15,7 @@ export type Periodo = 'manha' | 'tarde';
 /** Ocupação de um horário fixo ou período do dia na região (rv_vagas). limite/livre null = sem limite. */
 /** Lotação de um horário por região da agenda (rv_limites_horario): vistoriadores da região − folga. */
 export interface LimiteRegiao {
-  grupo: string; // PIRACICABA | SOROCABA | LIMEIRAPAULINIA | CERQUILHO E TIETÊ
+  grupo: string; // PIRACICABA | SOROCABA | LIMEIRA | PAULINIA | CERQUILHO E TIETÊ
   rotulo: string;
   vistoriadores: number;
   limite: number;
