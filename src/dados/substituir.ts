@@ -85,7 +85,9 @@ export function ajustarCaixa(achado: string, novo: string): string {
 }
 
 /** O que entra no lugar de um trecho. */
-export const trocaDe = (t: Trecho, novo: string, o: OpcoesBusca) => (o.maiusculas ? novo : ajustarCaixa(t.achado, novo));
+// 30/11/2026 (Tiago): a troca sai exatamente como foi digitada. Antes seguia a caixa do que foi achado ("PORTA" →
+// "JANELA", "Porta" → "Janela") e o texto novo aparecia com maiúscula sem ninguém ter pedido.
+export const trocaDe = (_t: Trecho, novo: string, _o: OpcoesBusca) => novo;
 
 /**
  * Cola o que vem depois de um trecho apagado sem deixar espaço dobrado, espaço antes de pontuação nem ", ,".
