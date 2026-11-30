@@ -906,7 +906,7 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
         linha_fim = LinhaSelo("CONFORME A ENTRADA", VERDE, frase)
     story += [linha_fim, Spacer(1, 7 * mm)]
     # reparos por responsável (só saída; a imobiliária ou a opção de impressão podem tirar a lista)
-    if not revistoria and pers.get("mostrar_sugestao_reparos", True):
+    if not revistoria and pers.get("mostrar_sugestao_reparos", False):
         story += bloco_reparos_por_responsavel(ambientes)
 
     # medidores (entrada × saída): no fim (padrão) ou no começo, conforme a imobiliária

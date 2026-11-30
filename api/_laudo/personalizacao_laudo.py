@@ -192,6 +192,9 @@ def validar(d):
         erros.append(f"Rodapé: no máximo {LIMITES['rodape']} caracteres.")
     if d.get("mostrar_sugestao_reparos") not in (None, True, False):
         erros.append("Mostrar sugestão de reparos: use sim ou não.")
+    for campo, rot in (("assinatura_vistoriador", "Assinatura do vistoriador"), ("assinatura_renova", "Assinatura da Renova")):
+        if d.get(campo) not in (None, True, False):
+            erros.append(f"{rot}: use sim ou não.")
     if d.get("medidores_posicao") not in (None, "inicio", "fim"):
         erros.append("Medidores: escolha no início ou no fim do laudo.")
     return erros
@@ -200,11 +203,13 @@ def validar(d):
 # ---------------------------------------------------------------- mescla com o padrão
 
 def padrao(imob_nome=""):
-    """Personalização-padrão (versão 0): o laudo Renova de hoje."""
+    """Personalização-padrão (versão 0): o laudo Renova de hoje. Desde 30/11/2026 (Tiago) a sugestão de reparos, a
+    assinatura do vistoriador e a da Renova ficam FORA do automático: só entram se a imobiliária marcar."""
     return {"versao": 0, "personalizada": False, "imob_id": None, "nome_exibicao": imob_nome or "",
             "logo_path": None, "logo": None, "cor_primaria": COR_PRIMARIA_PADRAO, "cor_destaque": COR_DESTAQUE_PADRAO,
             "consideracoes_iniciais": dict(INICIAIS_PADRAO), "consideracoes_finais": dict(FINAIS_PADRAO),
-            "mostrar_sugestao_reparos": True, "medidores_posicao": "fim", "rodape": ""}
+            "mostrar_sugestao_reparos": False, "assinatura_vistoriador": False, "assinatura_renova": False,
+            "medidores_posicao": "fim", "rodape": ""}
 
 
 def mesclar(dados=None, imob_nome=""):
@@ -233,8 +238,9 @@ def mesclar(dados=None, imob_nome=""):
             for tipo in TIPOS:
                 if isinstance(v.get(tipo), str):
                     p[campo][tipo] = v[tipo][:LIMITES["texto"]]
-    if d.get("mostrar_sugestao_reparos") is False:
-        p["mostrar_sugestao_reparos"] = False
+    for campo in ("mostrar_sugestao_reparos", "assinatura_vistoriador", "assinatura_renova"):
+        if d.get(campo) is True:
+            p[campo] = True
     if d.get("medidores_posicao") == "inicio":   # padrão "fim" (como era); valor desconhecido vira o padrão
         p["medidores_posicao"] = "inicio"
     p["rodape"] = str(d.get("rodape") or "").strip()[:LIMITES["rodape"]]
@@ -326,5 +332,6 @@ def resumo(pers):
     return {"versao": p["versao"], "personalizada": p["personalizada"], "nome_exibicao": p["nome_exibicao"],
             "cor_primaria": p["cor_primaria"], "cor_destaque": p["cor_destaque"], "rodape": p["rodape"],
             "mostrar_sugestao_reparos": p["mostrar_sugestao_reparos"], "medidores_posicao": p["medidores_posicao"],
+            "assinatura_vistoriador": bool(p.get("assinatura_vistoriador")), "assinatura_renova": bool(p.get("assinatura_renova")),
             "logo_path": p.get("logo_path"),
             "logo_url": p.get("logo_url")}

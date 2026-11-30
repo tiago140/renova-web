@@ -71,6 +71,9 @@ export interface Personalizacao {
   consideracoes_iniciais: Record<TipoLaudo, string>;
   consideracoes_finais: Record<TipoLaudo, string>;
   mostrar_sugestao_reparos: boolean;
+  /** Assinaturas do vistoriador e da Renova no laudo: fora do automático (30/11/2026); a imobiliária marca se quiser. */
+  assinatura_vistoriador?: boolean;
+  assinatura_renova?: boolean;
   /** Onde a seção Medidores sai no laudo (PDF e web): antes dos ambientes ou no fim (padrão). */
   medidores_posicao: PosicaoMedidores;
   rodape: string;
@@ -89,6 +92,8 @@ export interface DadosPersonalizacao {
   consideracoes_iniciais: Partial<Record<TipoLaudo, string | null>>;
   consideracoes_finais: Partial<Record<TipoLaudo, string | null>>;
   mostrar_sugestao_reparos: boolean;
+  assinatura_vistoriador?: boolean;
+  assinatura_renova?: boolean;
   medidores_posicao: PosicaoMedidores;
   rodape: string | null;
 }
@@ -98,7 +103,7 @@ export function padraoPersonalizacao(imobId: string, nome = ''): Personalizacao 
     imob_id: imobId, nome_cadastro: nome, versao: 0, personalizada: false, nome_exibicao: nome, nome_exibicao_proprio: null,
     logo_path: null, logo_url: null, cor_primaria: COR_PRIMARIA_PADRAO, cor_destaque: COR_DESTAQUE_PADRAO,
     consideracoes_iniciais: { ...INICIAIS_PADRAO }, consideracoes_finais: { ...FINAIS_PADRAO },
-    mostrar_sugestao_reparos: true, medidores_posicao: 'fim', rodape: '', atualizado_em: null, atualizado_por: null,
+    mostrar_sugestao_reparos: false, assinatura_vistoriador: false, assinatura_renova: false, medidores_posicao: 'fim', rodape: '', atualizado_em: null, atualizado_por: null,
   };
 }
 
@@ -176,6 +181,8 @@ export function paraGravar(p: Personalizacao): DadosPersonalizacao {
     consideracoes_iniciais: textos(p.consideracoes_iniciais, INICIAIS_PADRAO),
     consideracoes_finais: textos(p.consideracoes_finais, FINAIS_PADRAO),
     mostrar_sugestao_reparos: p.mostrar_sugestao_reparos,
+    assinatura_vistoriador: p.assinatura_vistoriador === true,
+    assinatura_renova: p.assinatura_renova === true,
     medidores_posicao: p.medidores_posicao === 'inicio' ? 'inicio' : 'fim',
     rodape: p.rodape.trim() || null,
   };
@@ -313,7 +320,7 @@ function salvarDemo(imobId: string, nome: string, dados: DadosPersonalizacao): P
     cor_primaria: dados.cor_primaria || COR_PRIMARIA_PADRAO, cor_destaque: dados.cor_destaque || COR_DESTAQUE_PADRAO,
     consideracoes_iniciais: { ...INICIAIS_PADRAO, ...Object.fromEntries(Object.entries(dados.consideracoes_iniciais).filter(([, v]) => v != null)) },
     consideracoes_finais: { ...FINAIS_PADRAO, ...Object.fromEntries(Object.entries(dados.consideracoes_finais).filter(([, v]) => v != null)) },
-    mostrar_sugestao_reparos: dados.mostrar_sugestao_reparos, medidores_posicao: dados.medidores_posicao, rodape: dados.rodape ?? '',
+    mostrar_sugestao_reparos: dados.mostrar_sugestao_reparos, assinatura_vistoriador: dados.assinatura_vistoriador === true, assinatura_renova: dados.assinatura_renova === true, medidores_posicao: dados.medidores_posicao, rodape: dados.rodape ?? '',
     atualizado_em: new Date().toISOString(), atualizado_por: 'demonstracao@renova.exemplo',
   };
   demo.set(imobId, novo);

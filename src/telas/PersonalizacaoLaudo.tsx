@@ -129,10 +129,31 @@ export default function PersonalizacaoLaudo({ imobId, nomeImob = '', somenteLeit
         <div className="linha-entre" style={{ flexWrap: 'nowrap' }}>
           <div>
             <div className="forte">Mostrar sugestão de reparos no laudo impresso</div>
-            <div className="suave pequeno">Vale para o PDF e a versão web da entrada e da constatação. Na saída, o “reparo necessário” de cada item é o próprio laudo e continua aparecendo.</div>
+            <div className="suave pequeno">Vem desligado. Vale para o PDF e a versão web da entrada e da constatação, e para a lista de reparos por responsável da saída. Na saída, o “reparo necessário” de cada item é o próprio laudo e continua aparecendo.</div>
           </div>
           <label className="chave-liga" aria-label="Mostrar sugestão de reparos no laudo impresso">
             <input type="checkbox" checked={p.mostrar_sugestao_reparos} onChange={(e) => mudar({ mostrar_sugestao_reparos: e.target.checked })} />
+            <span />
+          </label>
+        </div>
+        {/* Assinaturas fora do automático (Tiago, 30/11/2026): a imobiliária marca se quiser. */}
+        <div className="linha-entre" style={{ flexWrap: 'nowrap' }}>
+          <div>
+            <div className="forte">Assinatura do vistoriador no laudo</div>
+            <div className="suave pequeno">Vem desligada. Marcada, quem fez a vistoria aparece na folha de assinaturas.</div>
+          </div>
+          <label className="chave-liga" aria-label="Assinatura do vistoriador no laudo">
+            <input type="checkbox" checked={p.assinatura_vistoriador === true} onChange={(e) => mudar({ assinatura_vistoriador: e.target.checked })} />
+            <span />
+          </label>
+        </div>
+        <div className="linha-entre" style={{ flexWrap: 'nowrap' }}>
+          <div>
+            <div className="forte">Assinatura da Renova no laudo</div>
+            <div className="suave pequeno">Vem desligada. Marcada, a Renova Vistorias aparece na folha de assinaturas.</div>
+          </div>
+          <label className="chave-liga" aria-label="Assinatura da Renova no laudo">
+            <input type="checkbox" checked={p.assinatura_renova === true} onChange={(e) => mudar({ assinatura_renova: e.target.checked })} />
             <span />
           </label>
         </div>

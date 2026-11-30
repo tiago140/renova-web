@@ -64,7 +64,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 38   # 38: glossário por região (Piracicaba: "pintura usada"); 37: classificação da saída conferida pelo revisor (já constava na entrada, alteração); 36: ritmo único de espaçamento no início e entre os itens do ambiente (entrada ~3,5 mm; saída ~5,3 mm); 35: cor no nome/nº do ambiente e dos itens, ambientes da entrada a partir da pág. 3, constatação com texto próprio e sem contestação, contestação da entrada na saída; 34: empresa assinando por procuração (p.p.); 33: selos novos da saída, reparos por responsável e nome de quem assina pela Renova; 32: dois códigos — o da Renova (REVIST) no título e no rodapé, e o código do contrato (da imobiliária) no cartão; 31: assinaturas sempre em folha nova, empresa junto dos sócios; 30: medidor sem foto não mostra o quadro "FOTO NÃO ENVIADA"; 29: assinatura desenhada do vistoriador e da Renova na folha de assinaturas; 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
+VERSAO_CONVERSOR = 39   # 39: sugestão de reparos e assinaturas do vistoriador/Renova fora do automático; 38: glossário por região (Piracicaba: "pintura usada"); 37: classificação da saída conferida pelo revisor (já constava na entrada, alteração); 36: ritmo único de espaçamento no início e entre os itens do ambiente (entrada ~3,5 mm; saída ~5,3 mm); 35: cor no nome/nº do ambiente e dos itens, ambientes da entrada a partir da pág. 3, constatação com texto próprio e sem contestação, contestação da entrada na saída; 34: empresa assinando por procuração (p.p.); 33: selos novos da saída, reparos por responsável e nome de quem assina pela Renova; 32: dois códigos — o da Renova (REVIST) no título e no rodapé, e o código do contrato (da imobiliária) no cartão; 31: assinaturas sempre em folha nova, empresa junto dos sócios; 30: medidor sem foto não mostra o quadro "FOTO NÃO ENVIADA"; 29: assinatura desenhada do vistoriador e da Renova na folha de assinaturas; 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
 #                         numa página; 14: textos do corpo 7% maiores, "Cuide" com fundo branco
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
@@ -692,7 +692,7 @@ def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_r
     quem = vistoriadores_do_laudo(vistoriadores, lau.get("vistoriador"), v.get("fim"))
     if len(quem) > 1:
         lau["vistoriador"] = "\n".join(q["nome"] + (" (líder)" if q.get("lider") else "") for q in quem)
-    ass["grupos"] = ass["grupos"] + assinaturas_renova(quem, rev, nomes, assinatura_renova)
+    ass["grupos"] = ass["grupos"] + assinaturas_renova(quem, rev, nomes, assinatura_renova, base.get("personalizacao"))
     tipo_txt = "Laudo de REVISTORIA" if tipo == "revistoria" else f"Laudo de vistoria de {rotulo.upper()}"
     ass["subtitulo"] = " · ".join(x for x in [tipo_txt, lau["codigo"], lau["imovel"], lau["data_laudo"]] if x)
     ass["fotos"] = _n_fotos_proprias(lau)
@@ -861,14 +861,18 @@ def tracos_ok(t):
         return None
 
 
-def assinaturas_renova(quem, revisao, nomes=None, renova=None):
-    """Grupos VISTORIADOR(ES) e RENOVA VISTORIAS da folha de assinaturas. O vistoriador assina quando conclui a
-    vistoria no app; a Renova, quando o laudo é liberado. rv_revisoes.assinaturas desliga um ou outro por laudo."""
+def assinaturas_renova(quem, revisao, nomes=None, renova=None, pers=None):
+    """Grupos VISTORIADOR(ES) e RENOVA VISTORIAS da folha de assinaturas. Desde 30/11/2026 (Tiago) as duas ficam FORA
+    do automático: entram se a imobiliária marcar na personalização (assinatura_vistoriador / assinatura_renova) ou
+    se a equipe ligar naquele laudo (rv_revisoes.assinaturas, que vale sobre a escolha da imobiliária)."""
     rev = revisao or {}
-    op = rev.get("assinaturas") if isinstance(rev.get("assinaturas"), dict) else {}
+    p = pers if isinstance(pers, dict) else {}
+    op = {"renova": p.get("assinatura_renova") is True, "vistoriador": p.get("assinatura_vistoriador") is True}
+    if isinstance(rev.get("assinaturas"), dict):
+        op.update({k: v for k, v in rev["assinaturas"].items() if isinstance(v, bool)})
     # um grupo só, RENOVA VISTORIAS: a empresa primeiro, depois quem vistoriou (não abre uma página só para a empresa)
     itens = []
-    if op.get("renova") is not False:
+    if op.get("renova") is True:
         # sem o nome de quem revisou: o PDF não mostra o revisor
         ren = renova if isinstance(renova, dict) else {}
         # quem assina pela empresa (Ajustes > Assinaturas, Tiago 26/11/2026): "<nome> · <cargo>" no lugar da linha
@@ -881,7 +885,7 @@ def assinaturas_renova(quem, revisao, nomes=None, renova=None):
         if tracos_ok(ren.get("tracos")):
             b["tracos"] = tracos_ok(ren.get("tracos"))
         itens.append(b)
-    if op.get("vistoriador") is not False:
+    if op.get("vistoriador") is True:
         for q in quem:
             b = _pessoa(q["nome"], "Vistoriador(a)" + (" · líder da equipe" if q.get("lider") else ""), q.get("concluiu_em"))
             if q.get("tracos"):

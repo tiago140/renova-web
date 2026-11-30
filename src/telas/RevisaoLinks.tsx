@@ -205,8 +205,8 @@ function LinhaLink({ l, recarregar }: { l: LinkExterno; recarregar: () => void }
           {sit === 'ativo' && <div className="cresce" style={{ minWidth: 200 }}><UrlLink l={l} /></div>}
           {sit === 'ativo' && <button className="btn btn-perigo btn-p" onClick={cancelar} disabled={ocupado}><Icone nome="cancelar" tam={16} />Cancelar</button>}
           <button className="btn btn-p" onClick={() => setRefazer(true)}><Icone nome="refazer" tam={16} />Refazer</button>
-          {l.tipo === 'contestacao' && sit !== 'cancelado' && <button className="btn btn-p" onClick={() => setPrazo('prorrogar')} title="Renova ADM: estende o prazo sem apagar nada"><Icone nome="relogio" tam={16} />Dar mais prazo</button>}
-          {l.tipo === 'contestacao' && sit !== 'ativo' && <button className="btn btn-p" onClick={() => setPrazo('reabrir')} title="Renova ADM: reabre o mesmo link (venceu ou foi enviado errado), sem apagar nada"><Icone nome="link" tam={16} />Reabrir link</button>}
+          {l.tipo === 'contestacao' && sit !== 'cancelado' && <button className="btn btn-p" onClick={() => setPrazo('prorrogar')} title="Equipe Renova: estende o prazo sem apagar nada"><Icone nome="relogio" tam={16} />Dar mais prazo</button>}
+          {l.tipo === 'contestacao' && sit !== 'ativo' && <button className="btn btn-p" onClick={() => setPrazo('reabrir')} title="Equipe Renova: reabre o mesmo link (venceu ou foi enviado errado), sem apagar nada"><Icone nome="link" tam={16} />Reabrir link</button>}
           {conta.master && l.tipo === 'contestacao' && <button className="btn btn-p" onClick={() => setReiniciar(true)} title="Só ADM master: limpa e reabre este mesmo link"><Icone nome="refazer" tam={16} />Reiniciar contestação</button>}
         </div>
       )}
@@ -273,7 +273,7 @@ export function PainelContestacoes({ rc }: { rc: RevisaoCompleta }) {
   );
 }
 
-/** Prazo de contestação (Tiago, 04/11/2026): só Renova ADM (Master ou Administrativo) dá mais prazo ou reabre o link.
+/** Prazo de contestação (Tiago, 04/11/2026): desde 30/11/2026 qualquer pessoa da equipe Renova dá mais prazo ou reabre o link.
  *  Nada é apagado; quem fez e o motivo ficam no histórico (rv_master_acoes). */
 function ModalPrazo({ l, modo, aoFechar, aoSalvar }: { l: LinkExterno; modo: 'prorrogar' | 'reabrir'; aoFechar: () => void; aoSalvar: () => void }) {
   const aviso = useAviso();
@@ -295,8 +295,8 @@ function ModalPrazo({ l, modo, aoFechar, aoSalvar }: { l: LinkExterno; modo: 'pr
     <Modal titulo={modo === 'prorrogar' ? 'Dar mais prazo para contestar' : 'Reabrir o link de contestação'} aoFechar={() => !ocupado && aoFechar()} sujo={!!motivo}
       rodape={<><button className="btn" onClick={aoFechar} disabled={ocupado}>Voltar</button><button className="btn btn-primario" onClick={salvar} disabled={ocupado || motivo.trim().length < 3}>{ocupado ? 'Salvando…' : modo === 'prorrogar' ? 'Dar mais prazo' : 'Reabrir'}</button></>}>
       <p style={{ margin: 0 }}>{modo === 'prorrogar'
-        ? <>Só a Renova ADM (Master ou Administrativo). O mesmo link continua valendo; nada do que já foi enviado é apagado.</>
-        : <>Só a Renova ADM (Master ou Administrativo). Use quando o prazo venceu ou o link foi cancelado/enviado errado. O <b>mesmo</b> link volta a abrir; nada do que já foi enviado é apagado.</>}</p>
+        ? <>Qualquer pessoa da equipe Renova. O mesmo link continua valendo; nada do que já foi enviado é apagado.</>
+        : <>Qualquer pessoa da equipe Renova. Use quando o prazo venceu ou o link foi cancelado/enviado errado. O <b>mesmo</b> link volta a abrir; nada do que já foi enviado é apagado.</>}</p>
       <div className="linha" style={{ gap: 8, margin: '10px 0' }}>
         {[5, 10, 15].map((d) => <button key={d} type="button" className={`btn ${dias === d ? 'btn-primario' : ''}`} onClick={() => setDias(d)}>{modo === 'prorrogar' ? '+' : ''}{d} dias</button>)}
       </div>
