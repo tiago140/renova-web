@@ -106,6 +106,25 @@ function TodasVistorias() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtros, imob, imobs.dados, membros.dados, p]);
 
+  // Imobiliária e Vistoriador: nos filtros extras da tela completa e sempre à vista na simplificada (Tiago, 30/11/2026)
+  const selImobVist = (
+            <>
+              <select className="entrada" value={filtros.vistoriador ?? ''} onChange={(e) => mudar({ vist: e.target.value || null })} aria-label="Vistoriador">
+                <option value="">Todos os vistoriadores</option>
+                {(membros.dados ?? []).map((m) => <option key={m.email} value={m.email.toLowerCase()}>{m.nome}</option>)}
+              </select>
+              <select className="entrada" value={filtros.imob ?? ''} onChange={(e) => mudar({ imob: e.target.value || null })} aria-label="Imobiliária">
+                <option value="">Todas as imobiliárias</option>
+                {(p?.grupos.imob ?? []).filter((g) => g.chave !== '-').map((g) => <option key={g.chave} value={g.chave}>{nomeImob(g.nome)} ({g.total})</option>)}
+                {/* as demais imobiliárias cadastradas, sem vistoria no período: sempre dá para escolher qualquer uma */}
+                {(imobs.dados ?? []).filter((i) => !(p?.grupos.imob ?? []).some((g) => g.chave === i.id))
+                  .sort((a, b) => nomeImob(a.nome).localeCompare(nomeImob(b.nome)))
+                  .map((i) => <option key={i.id} value={i.id}>{nomeImob(i.nome)}</option>)}
+                {filtros.imob && filtros.imob !== '-' && !(p?.grupos.imob ?? []).some((g) => g.chave === filtros.imob) && !(imobs.dados ?? []).some((i) => i.id === filtros.imob) && <option value={filtros.imob}>{nomeImobSel(filtros.imob)}</option>}
+                <option value="-">Sem imobiliária</option>
+              </select>
+            </>
+  );
   const sub = simples ? 'Procure, abra, imprima e agende' : imob
     ? `As vistorias da ${conta.imob?.nome ?? 'imobiliária'}: agendadas, em andamento, em revisão e liberadas`
     : 'Do agendamento ao laudo liberado — tudo, por imobiliária, por cidade e por região';
@@ -147,30 +166,16 @@ function TodasVistorias() {
             <Icone nome="filtro" tam={16} />Filtros{extras ? ` (${extras})` : ''}
           </button>}
         </div>
+        {simples && !imob && (
+          <div className="vt-barra vt-barra-extra" aria-label="Filtrar por imobiliária e vistoriador">{selImobVist}</div>
+        )}
         {filtrosAbertos && !simples && (
         <div className="vt-barra vt-barra-extra" aria-label="Mais filtros">
           <select className="entrada" value={filtros.tipo ?? ''} onChange={(e) => mudar({ tipo: e.target.value || null })} aria-label="Tipo">
             <option value="">Todos os tipos</option>
             {['ENTRADA', 'SAIDA', 'REVISTORIA', 'CONSTATACAO'].map((t) => <option key={t} value={t}>{rotuloTipo(t)}</option>)}
           </select>
-          {!imob && (
-            <>
-              <select className="entrada" value={filtros.vistoriador ?? ''} onChange={(e) => mudar({ vist: e.target.value || null })} aria-label="Vistoriador">
-                <option value="">Todos os vistoriadores</option>
-                {(membros.dados ?? []).map((m) => <option key={m.email} value={m.email.toLowerCase()}>{m.nome}</option>)}
-              </select>
-              <select className="entrada" value={filtros.imob ?? ''} onChange={(e) => mudar({ imob: e.target.value || null })} aria-label="Imobiliária">
-                <option value="">Todas as imobiliárias</option>
-                {(p?.grupos.imob ?? []).filter((g) => g.chave !== '-').map((g) => <option key={g.chave} value={g.chave}>{nomeImob(g.nome)} ({g.total})</option>)}
-                {/* as demais imobiliárias cadastradas, sem vistoria no período: sempre dá para escolher qualquer uma */}
-                {(imobs.dados ?? []).filter((i) => !(p?.grupos.imob ?? []).some((g) => g.chave === i.id))
-                  .sort((a, b) => nomeImob(a.nome).localeCompare(nomeImob(b.nome)))
-                  .map((i) => <option key={i.id} value={i.id}>{nomeImob(i.nome)}</option>)}
-                {filtros.imob && filtros.imob !== '-' && !(p?.grupos.imob ?? []).some((g) => g.chave === filtros.imob) && !(imobs.dados ?? []).some((i) => i.id === filtros.imob) && <option value={filtros.imob}>{nomeImobSel(filtros.imob)}</option>}
-                <option value="-">Sem imobiliária</option>
-              </select>
-            </>
-          )}
+          {!imob && selImobVist}
           <select className="entrada" value={filtros.cidade ?? ''} onChange={(e) => mudar({ cidade: e.target.value || null })} aria-label="Cidade">
             <option value="">Todas as cidades</option>
             {(p?.grupos.cidade ?? []).filter((g) => g.chave !== '-').map((g) => <option key={g.chave} value={g.chave}>{nomeLugar(g.nome)} ({g.total})</option>)}
