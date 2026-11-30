@@ -1013,6 +1013,9 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
           {comReparos && <option value="reparo">Só reparos, com fotos</option>}
           {comReparos && <option value="reparo_sem_fotos">Só reparos, sem fotos</option>}
           {comReparos && <option value="comparativo">{`${(laudo?.rotulo_anterior ?? 'Entrada')} × ${laudo?.tipo_rotulo ?? 'Saída'}, lado a lado`}</option>}
+          {/* Parecer comparativo (30/11/2026): só na saída. Só os apontamentos, com classificação, responsável e providência. */}
+          {comReparos && (laudo?.rotulo_anterior ?? 'Entrada') === 'Entrada' && <option value="parecer">Parecer comparativo, com fotos</option>}
+          {comReparos && (laudo?.rotulo_anterior ?? 'Entrada') === 'Entrada' && <option value="parecer_sem_fotos">Parecer comparativo, sem fotos</option>}
         </select>
         {/* As opções ficam num menu só (Tiago, 17/11/2026): a barra mostra a versão, as opções e os dois botões. */}
         <details className="lw-opc" ref={opcRef}>

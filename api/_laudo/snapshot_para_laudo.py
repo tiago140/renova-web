@@ -1113,6 +1113,7 @@ def _converter_saida(base, e, tipo, entrada, entrada_zip=None):
                 "descricao": it["texto"],
                 "reparo": _txt(ln.get("reparo")),
                 "classificacao": _sem_acento(ln.get("classificacao")),
+                "classificacao_conferida": _bool(ln.get("classificacao_conferida")),
                 "fotos": it["fotos"],
                 "videos_lista": it.get("videos_lista", []),
                 "fotos_entrada": ([_reetiquetar(f, it["numero"], it["nome"]) for f in orig["fotos"]] if orig

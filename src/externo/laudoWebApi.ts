@@ -96,7 +96,7 @@ export async function carregarLaudoWeb(alvo: Alvo, demo?: { tipo?: string; ender
  *  `forcar` pede um PDF novo mesmo que o último seja do mesmo laudo (ex.: fotos faltaram na geração anterior). */
 /** Versões do PDF: completo (oficial, com fotos), sem fotos (todos os tipos) e só reparos com/sem fotos (saída e
  *  revistoria: só a situação atual e o REPARO NECESSÁRIO, sem o texto e as fotos da vistoria anterior). */
-export type VariantePdf = 'completo' | 'sem_fotos' | 'reparo' | 'reparo_sem_fotos' | 'comparativo';
+export type VariantePdf = 'completo' | 'sem_fotos' | 'reparo' | 'reparo_sem_fotos' | 'comparativo' | 'parecer' | 'parecer_sem_fotos';
 
 export async function pdfDoLaudo(alvo: Alvo, forcar = false, variante: VariantePdf = 'completo', assinaturas = true, reparos = true): Promise<PdfLaudo> {
   if (ehDemo(alvo)) throw new ErroLaudo('No modo demonstração o PDF não é gerado. Use “Imprimir” para ver a versão em papel.', 0);

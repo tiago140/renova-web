@@ -381,6 +381,9 @@ VARIANTES = {   # versões extras do laudo (o PDF oficial continua o completo co
     "reparo": {"somente_reparo": True, "fotos_no_pdf": True, "nome": "só reparos"},               # saída/revistoria
     "reparo_sem_fotos": {"somente_reparo": True, "fotos_no_pdf": False, "nome": "só reparos sem fotos"},
     "comparativo": {"somente_reparo": False, "fotos_no_pdf": True, "lado_a_lado": True, "nome": "entrada × saída"},
+    # parecer comparativo (tools/parecer_pdf.py): só os apontamentos, com classificação, responsável e providência
+    "parecer": {"somente_reparo": False, "fotos_no_pdf": True, "parecer": True, "nome": "parecer comparativo"},
+    "parecer_sem_fotos": {"somente_reparo": False, "fotos_no_pdf": False, "parecer": True, "nome": "parecer sem fotos"},
 }
 
 
@@ -394,6 +397,8 @@ def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinatur
     conv = converter(d)
     if (op["somente_reparo"] or op.get("lado_a_lado")) and conv["gerador"] != "saida":
         raise Erro(400, "A versão só com os reparos existe para a vistoria de saída e a revistoria.")
+    if op.get("parecer") and conv.get("tipo") != "saida":
+        raise Erro(400, "O parecer comparativo existe para a vistoria de saída.")
     if not assinaturas:   # sem a folha final ASSINATURAS
         conv["laudo"].pop("assinaturas", None)
     falhas = []
@@ -408,7 +413,13 @@ def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinatur
             kw.update(somente_reparo=op["somente_reparo"], fotos_entrada=not op["somente_reparo"])
             if op.get("lado_a_lado"):
                 kw["lado_a_lado"] = True
-        estat = (gerar or conversor.gerar_pdf)(conv, str(arq), processos=0, **kw)
+        if op.get("parecer"):
+            from parecer_pdf import gerar_parecer
+            laudo = conversor.para_pdf(conv)
+            laudo["contestacao_saida"] = conversor.contestacao_da_entrada({"contestacao": d.get("contestacao")})
+            estat = gerar_parecer(laudo, str(arq), processos=0, fotos_no_pdf=op["fotos_no_pdf"])
+        else:
+            estat = (gerar or conversor.gerar_pdf)(conv, str(arq), processos=0, **kw)
         dados = arq.read_bytes()
     ult = d.get("ultimo_pdf")
     sugerida = int((ult or {}).get("versao") or 0) + 1
@@ -419,7 +430,10 @@ def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinatur
     if not url:
         raise Erro(502, "O PDF foi gerado, mas não foi possível obter o link para baixar. Tente de novo.")
     # o mesmo nome do PDF oficial, sem dizer a versão (Tiago, 30/10/2026: nada de "sem fotos", "sem assinaturas"…)
-    url = _com_download(url, conversor.nome_do_arquivo(conv["laudo"]))
+    nome = conversor.nome_do_arquivo(conv["laudo"])
+    if op.get("parecer"):   # documento próprio, não uma versão do laudo
+        nome = "Parecer_" + nome
+    url = _com_download(url, nome)
     return {"url": url, "versao": versao, "caminho": up["caminho"], "bytes": len(dados), "variante": variante,
             "registrado": False, "paginas": estat.get("paginas"), "fotos_falharam": len(falhas)}
 
