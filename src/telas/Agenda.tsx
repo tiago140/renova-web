@@ -13,6 +13,7 @@ import { Ciclo, CodigoRV, etapaDe } from '../ui/Ciclo';
 import { ChipFrustrada, FrustradaCartao } from '../ui/FrustradaCartao';
 import { AvisoCancelada, BotaoCancelarVistoria } from '../ui/CancelarVistoria';
 import { DEMO } from '../config';
+import { baixarXlsx, type CelulaXlsx } from '../dados/xlsx';
 import { rotuloGarantia } from '../ui/Garantia';
 import {
   HORARIOS, LIMITE_HORARIO, ROTULO_CHAVES, ROTULO_MOBILIA, corTipo, dataLocal, diaCurto, diaLongo, faixaDe, hojeIso, inicioSemana, mensagemErro,
@@ -43,6 +44,7 @@ export default function Agenda() {
   const [fRegiao, setFRegiao] = useState('');
   const [aberto, setAberto] = useState<Agendamento | null>(null);
   const [atribuir, setAtribuir] = useState(false);
+  const [exportar, setExportar] = useState(false);
 
   const de = modo === 'semana' ? inicioSemana(dia) : dia;
   const ate = modo === 'semana' ? somarDias(de, 6) : dia;
@@ -186,6 +188,7 @@ export default function Agenda() {
         </div>
       )}
 
+      {exportar && <ExportarAgenda de={de} ate={ate} aoFechar={() => setExportar(false)} />}
       <div className="linha-entre" style={{ marginBottom: 12 }}>
         <div className="linha">
           <button className="btn btn-icone" aria-label="Anterior" onClick={() => ir(somarDias(dia, modo === 'semana' ? -7 : -1))}><Icone nome="voltar" /></button>
@@ -193,6 +196,7 @@ export default function Agenda() {
           <button className="btn btn-icone" aria-label="Próximo" onClick={() => ir(somarDias(dia, modo === 'semana' ? 7 : 1))}><Icone nome="avancar" /></button>
           <h2 style={{ marginLeft: 6 }}>{titulo}</h2>
         </div>
+        <button className="btn" onClick={() => setExportar(true)} title="Baixar a agenda em Excel, separada por dia, cidade e tipo"><Icone nome="baixo" tam={16} />Exportar Excel</button>
         <div className="segmento" role="group" aria-label="Ver por">
           {/* Dentro do portal a agenda é uma só: "Lista do dia" é a tela do portal (planilha, filtros e roteiros). */}
           {conta.gestor && listaPortal && <button aria-pressed={false} onClick={() => irListaDoPortal(dia)}>Lista do dia</button>}
@@ -635,5 +639,76 @@ function AndamentoPedido({ a, info }: { a: Agendamento; info: AtribuicaoInfo | n
         </div>
       ))}
     </div>
+  );
+}
+
+// Exportação da agenda para Excel (Tiago, 30/11/2026): uma aba com tudo (ordenada por dia, cidade e tipo) e abas de
+// resumo por dia, por cidade, por tipo e dia × cidade × tipo.
+function ExportarAgenda({ de, ate, aoFechar }: { de: string; ate: string; aoFechar: () => void }) {
+  const conta = useConta();
+  const aviso = useAviso();
+  const [ini, setIni] = useState(de);
+  const [fim, setFim] = useState(ate);
+  const [ocupado, setOcupado] = useState(false);
+  async function gerar() {
+    if (!ini || !fim || fim < ini) return aviso('Confira as datas: o fim não pode ser antes do início.', true);
+    setOcupado(true);
+    try {
+      const lista = (await dados.agenda(ini, fim, conta.escopo)).filter((a) => !a.cancelada);
+      if (!lista.length) { aviso('Nenhuma vistoria agendada nesse período.', true); return; }
+      const br = (d: string) => d.split('-').reverse().join('/');
+      const cidade = (a: Agendamento) => (a.cidade ?? '').trim() || 'Sem cidade';
+      const tipo = (a: Agendamento) => rotuloTipo(a.tipo);
+      const hora = (a: Agendamento) => { const i = a.inicio ?? ''; return /T\d{2}:\d{2}/.test(i) ? i.slice(11, 16) : i; };
+      const ord = [...lista].sort((a, b) => a.dia.localeCompare(b.dia) || cidade(a).localeCompare(cidade(b), 'pt-BR') || tipo(a).localeCompare(tipo(b), 'pt-BR') || hora(a).localeCompare(hora(b)));
+      const contar = (chave: (a: Agendamento) => string) => {
+        const m = new Map<string, number>();
+        for (const a of ord) m.set(chave(a), (m.get(chave(a)) ?? 0) + 1);
+        return m;
+      };
+      const tipos = [...contar(tipo).keys()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+      // resumo com uma coluna por tipo + total
+      const cruzar = (chave: (a: Agendamento) => string, rotulo: (k: string) => CelulaXlsx[], ordenar: (a: string, b: string) => number) => {
+        const m = new Map<string, Map<string, number>>();
+        for (const a of ord) { const k = chave(a); const t = m.get(k) ?? new Map<string, number>(); t.set(tipo(a), (t.get(tipo(a)) ?? 0) + 1); m.set(k, t); }
+        const linhas: CelulaXlsx[][] = [...m.keys()].sort(ordenar).map((k) => [...rotulo(k), ...tipos.map((t) => m.get(k)!.get(t) ?? 0), [...m.get(k)!.values()].reduce((x, y) => x + y, 0)]);
+        linhas.push([...rotulo('').map((_, i) => (i === 0 ? 'Total' : '')), ...tipos.map((t) => contar(tipo).get(t) ?? 0), ord.length]);
+        return linhas;
+      };
+      const alfa = (a: string, b: string) => a.localeCompare(b, 'pt-BR');
+      baixarXlsx(`agenda_${ini}_a_${fim}.xlsx`, [
+        {
+          nome: 'Agenda',
+          cabecalho: ['Dia', 'Dia da semana', 'Cidade', 'Tipo', 'Horário', 'Imobiliária', 'Endereço', 'Bairro', 'm²', 'Mobília', 'Vistoriador', 'Código', 'Região', 'Garantia', 'Observações'],
+          linhas: ord.map((a) => [br(a.dia), dataLocal(a.dia).toLocaleDateString('pt-BR', { weekday: 'long' }), cidade(a), tipo(a), hora(a), a.empresa, a.imovel, a.bairro, a.m2,
+            a.mobilia ? ROTULO_MOBILIA[a.mobilia] : a.mobiliado ? 'Mobiliado' : '', a.vist_nome ?? 'Sem vistoriador', a.codigo_rv ?? a.codigo_cliente ?? '', a.grupo, a.garantia ? rotuloGarantia(a.garantia) : '', a.obs]),
+        },
+        { nome: 'Por dia', cabecalho: ['Dia', 'Dia da semana', ...tipos, 'Total'], linhas: cruzar((a) => a.dia, (k) => (k ? [br(k), dataLocal(k).toLocaleDateString('pt-BR', { weekday: 'long' })] : ['', '']), alfa) },
+        { nome: 'Por cidade', cabecalho: ['Cidade', ...tipos, 'Total'], linhas: cruzar(cidade, (k) => [k], alfa) },
+        { nome: 'Por tipo', cabecalho: ['Tipo', 'Vistorias'], linhas: [...tipos.map((t) => [t, contar(tipo).get(t) ?? 0] as CelulaXlsx[]), ['Total', ord.length]] },
+        { nome: 'Dia x cidade x tipo', cabecalho: ['Dia', 'Cidade', ...tipos, 'Total'], linhas: cruzar((a) => `${a.dia}|${cidade(a)}`, (k) => (k ? [br(k.split('|')[0]), k.split('|')[1]] : ['', '']), alfa) },
+      ]);
+      aviso(`Excel baixado: ${ord.length} vistorias.`);
+      aoFechar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setOcupado(false);
+    }
+  }
+  return (
+    <Modal titulo="Exportar agenda para Excel" aoFechar={aoFechar} largura={460}
+      rodape={<><button className="btn" onClick={aoFechar}>Cancelar</button><button className="btn btn-marinho" disabled={ocupado} onClick={() => void gerar()}><Icone nome="baixo" tam={16} />{ocupado ? 'Gerando…' : 'Baixar Excel'}</button></>}>
+      <p className="suave pequeno" style={{ marginTop: 0 }}>O arquivo sai com a agenda ordenada por dia, cidade e tipo de vistoria, e abas de resumo por dia, por cidade e por tipo. Canceladas não entram.</p>
+      <div className="linha" style={{ gap: 12 }}>
+        <label className="campo-rotulo" style={{ flex: 1 }}>De<input className="campo" type="date" value={ini} onChange={(e) => setIni(e.target.value)} /></label>
+        <label className="campo-rotulo" style={{ flex: 1 }}>Até<input className="campo" type="date" value={fim} onChange={(e) => setFim(e.target.value)} /></label>
+      </div>
+      <div className="linha" style={{ gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+        <button className="btn btn-p" onClick={() => { setIni(hojeIso()); setFim(hojeIso()); }}>Hoje</button>
+        <button className="btn btn-p" onClick={() => { const s = inicioSemana(hojeIso()); setIni(s); setFim(somarDias(s, 6)); }}>Esta semana</button>
+        <button className="btn btn-p" onClick={() => { const h = hojeIso(); setIni(h.slice(0, 8) + '01'); setFim(somarDias(somarDias(h.slice(0, 8) + '01', 32).slice(0, 8) + '01', -1)); }}>Este mês</button>
+      </div>
+    </Modal>
   );
 }
