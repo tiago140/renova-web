@@ -1989,6 +1989,15 @@ GLOSSARIO = [   # termos oficiais (docs/PADRAO_IA_v1.md)
     ("Com desgastes", "com desgaste visível pelo uso (riscos, lascas, descascados), ainda em condições de uso."),
     ("Danificado", "sem condições de uso ou com defeito muito aparente, descrito no próprio item."),
 ]
+# Região de Piracicaba (Tiago, 30/11/2026): o terceiro estado da pintura é "usada", não "velha".
+GLOSSARIO_PIRACICABA = [(("Pintura usada", d) if t == "Pintura velha" else (t, d)) for t, d in GLOSSARIO]
+
+
+def glossario_da_regiao(regiao):
+    """Glossário do laudo para a região da imobiliária; None = o padrão."""
+    return GLOSSARIO_PIRACICABA if _sem_acento(str(regiao or "")).strip().upper() == "PIRACICABA" else None
+
+
 GLOSSARIO_CONSTATACAO = [   # só no laudo de constatação (Tiago, 28/11/2026)
     ("Manutenção", "avaliação da qualidade ou da necessidade de reparos durante a locação."),
     ("Benfeitorias", "melhorias ou adequações feitas no imóvel para aprimorar a funcionalidade, o conforto ou a estética."),

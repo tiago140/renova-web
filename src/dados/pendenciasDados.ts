@@ -89,7 +89,7 @@ const ESTADO = new RegExp(
     'com umidade', 'com falhas?', 'desbotad[oa]s?', 'fissurad[oa]s?', 'com fissuras?', 'com vazamento', 'vazando',
     'no mesmo padrao', 'do mesmo padrao', 'mesmo estado', 'funcionando', 'nao funciona', 'nao funcionam', 'nao acende',
     'nao acendem', 'inoperante', 'sem condicoes de uso', 'com avarias?', 'avariad[oa]s?', 'deteriorad[oa]s?',
-    'com pintura (nova|velha|em bom estado)', 'pintura (nova|velha)', 'espanad[oa]s?', 'com cupim', 'cupim',
+    'com pintura (nova|velha|usada|em bom estado)', 'pintura (nova|velha|usada)', 'espanad[oa]s?', 'com cupim', 'cupim',
     'correndo sem dificuldade', 'sem dificuldade', 'abrindo e fechando', 'abre e fecha', 'emperrad[oa]s?', 'travad[oa]s?',
   ].join('|') + ')\\b',
 );
@@ -98,7 +98,7 @@ const ESTADO = new RegExp(
 export const temEstado = (texto: string) => ESTADO.test(sem(texto));
 
 /** Pintura dita boa no texto: "pintura em bom estado", "pintura acrílica nova", "com pintura nova". */
-const PINTURA_BOA = /\bpintura(?: (?!em |nova|velha)[a-z]+){0,2} (em bom estado|nova)\b/;
+const PINTURA_BOA = /\bpintura(?: (?!em |nova|velha|usada)[a-z]+){0,2} (em bom estado|nova)\b/;
 
 export function pinturaBoa(texto: string): 'em bom estado' | 'nova' | null {
   const m = PINTURA_BOA.exec(sem(texto));

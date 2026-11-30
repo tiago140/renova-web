@@ -64,7 +64,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 37   # 37: classificação da saída conferida pelo revisor (já constava na entrada, alteração); 36: ritmo único de espaçamento no início e entre os itens do ambiente (entrada ~3,5 mm; saída ~5,3 mm); 35: cor no nome/nº do ambiente e dos itens, ambientes da entrada a partir da pág. 3, constatação com texto próprio e sem contestação, contestação da entrada na saída; 34: empresa assinando por procuração (p.p.); 33: selos novos da saída, reparos por responsável e nome de quem assina pela Renova; 32: dois códigos — o da Renova (REVIST) no título e no rodapé, e o código do contrato (da imobiliária) no cartão; 31: assinaturas sempre em folha nova, empresa junto dos sócios; 30: medidor sem foto não mostra o quadro "FOTO NÃO ENVIADA"; 29: assinatura desenhada do vistoriador e da Renova na folha de assinaturas; 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
+VERSAO_CONVERSOR = 38   # 38: glossário por região (Piracicaba: "pintura usada"); 37: classificação da saída conferida pelo revisor (já constava na entrada, alteração); 36: ritmo único de espaçamento no início e entre os itens do ambiente (entrada ~3,5 mm; saída ~5,3 mm); 35: cor no nome/nº do ambiente e dos itens, ambientes da entrada a partir da pág. 3, constatação com texto próprio e sem contestação, contestação da entrada na saída; 34: empresa assinando por procuração (p.p.); 33: selos novos da saída, reparos por responsável e nome de quem assina pela Renova; 32: dois códigos — o da Renova (REVIST) no título e no rodapé, e o código do contrato (da imobiliária) no cartão; 31: assinaturas sempre em folha nova, empresa junto dos sócios; 30: medidor sem foto não mostra o quadro "FOTO NÃO ENVIADA"; 29: assinatura desenhada do vistoriador e da Renova na folha de assinaturas; 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
 #                         numa página; 14: textos do corpo 7% maiores, "Cuide" com fundo branco
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
@@ -658,6 +658,7 @@ def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_r
         "impresso_em": agora.strftime("%d/%m/%Y %H:%M"),
         "vistoriador": vistoriador,
         "solicitante": _txt(imob.get("nome")) or _txt(v.get("solicitante")),
+        "glossario": glossario_regiao(imob.get("regiao")),   # Piracicaba: "pintura usada" no lugar de "pintura velha"
         "prazo_contestacao": _int(prazo, PRAZO_PADRAO[tipo]),
         "prazo_obs": PRAZO_OBS[tipo],
         # Tiago, 16/11/2026: vale a metragem cadastrada no agendamento; a que o vistoriador digitou no app só entra
@@ -1065,6 +1066,11 @@ SITUACAO_CONTESTACAO = {"mantido": "não procede", "improcedente": "não procede
                         "corrigido": "procede", "procedente": "procede", "aceito": "procede", "alterado": "procede",
                         "manutencao": "manutenção, de responsabilidade do locador",
                         "revistoria": "procede, item conferido de novo"}
+
+
+def glossario_regiao(regiao):
+    import laudo_pdf as L
+    return L.glossario_da_regiao(regiao)
 
 
 def contestacao_da_entrada(entrada):
