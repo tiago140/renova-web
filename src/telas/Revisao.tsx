@@ -290,7 +290,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
                 <NovoAmbientePainel vistoriaId={id} aoSalvar={r.recarregar} />
                 <ReordenarAmbientes vistoriaId={id} ambientes={laudo.ambientes} liberada={['liberada', 'em_contestacao', 'encerrada'].includes(rc.revisao.situacao)} aoMudar={r.recarregar} />
               </span>
-            ) : undefined} />
+            ) : imobPodeIncluir(conta, rc) ? <NovoAmbientePainel vistoriaId={id} aoSalvar={r.recarregar} /> : undefined} />
           <div className="pilha" style={{ gap: 14, minWidth: 0 }}>
             <ExcluidosDoLaudo vistoriaId={id} versao={rc} aoMudar={r.recarregar} />
             {conta.gestor && <ControleVistoriador vistoriaId={id} />}
@@ -512,6 +512,14 @@ function MidiasMaster({ i, vistoriaId, urls, ocupado, acao, telhado }: { telhado
 
 // ---------- ambiente incluído pelo painel ----------
 
+// Imobiliária (Tiago, 30/11/2026): inclui ambiente e item, com texto e fotos, só nas vistorias dela já liberadas e
+// ainda não assinadas; só altera o que ela mesma incluiu. O servidor confere tudo de novo (rv_imob_pode_incluir).
+const MARCA_IMOB = /\s*·\s*incluído pela imobiliária\s*$/i;
+const semMarca = (t: string) => t.replace(MARCA_IMOB, '');
+function imobPodeIncluir(conta: { gestor: boolean; imob: unknown }, rc: RevisaoCompleta): boolean {
+  return !conta.gestor && !!conta.imob && rc.revisao.situacao === 'liberada' && rc.assinaturas.length === 0;
+}
+
 /** Botão "+ Ambiente" do índice: a equipe inclui um ambiente novo pelo web (comum ou Vistoria de telhado, com drone). */
 function NovoAmbientePainel({ vistoriaId, aoSalvar }: { vistoriaId: string; aoSalvar: () => void }) {
   const [aberto, setAberto] = useState(false);
@@ -527,15 +535,16 @@ const NOME_TELHADO = 'Telhado · imagens de drone';
 
 function ModalAmbientePainel({ vistoriaId, ambiente, aoFechar, aoSalvar }: { vistoriaId: string; ambiente?: AmbienteLaudo; aoFechar: () => void; aoSalvar: () => void }) {
   const aviso = useAviso();
+  const soImob = !useConta().gestor; // imobiliária: só mexe nos itens que ela incluiu
   const novo = !ambiente;
   // ambiente que veio do app: aqui só entram (ou mudam) os itens incluídos pelo painel
   const extra = !!ambiente && !ambiente.painel;
   const [tipo, setTipo] = useState<'comum' | 'telhado'>(ambiente?.tipo === 'telhado' ? 'telhado' : 'comum');
-  const [nome, setNome] = useState(ambiente?.nome ?? '');
+  const [nome, setNome] = useState(semMarca(ambiente?.nome ?? ''));
   // item que já existe: o texto se corrige no próprio item (clicando nele); aqui só o nome
   const [itens, setItens] = useState<{ id?: string; nome: string; descricao: string; existente?: boolean }[]>(
     ambiente
-      ? [...ambiente.itens.filter((i) => !extra || i.painel).map((i) => ({ id: i.id, nome: i.nome, descricao: i.textoOriginal ?? i.texto, existente: true })), ...(extra ? [{ nome: '', descricao: '' }] : [])]
+      ? [...ambiente.itens.filter((i) => (!extra || i.painel) && (!soImob || !extra || i.porImob)).map((i) => ({ id: i.id, nome: semMarca(i.nome), descricao: i.textoOriginal ?? i.texto, existente: true })), ...(extra ? [{ nome: '', descricao: '' }] : [])]
       : [{ nome: '', descricao: '' }],
   );
   const [sujo, setSujo] = useState(false);
@@ -550,7 +559,7 @@ function ModalAmbientePainel({ vistoriaId, ambiente, aoFechar, aoSalvar }: { vis
   }
   const mudarItem = (k: number, c: Partial<{ nome: string; descricao: string }>) => { setItens(itens.map((x, j) => (j === k ? { ...x, ...c } : x))); setSujo(true); };
   const validos = itens.filter((i) => i.nome.trim());
-  const tirados = ambiente ? ambiente.itens.filter((i) => (!extra || i.painel) && !itens.some((x) => x.id === i.id)) : [];
+  const tirados = ambiente ? ambiente.itens.filter((i) => (!extra || i.painel) && (!soImob || !extra || i.porImob) && !itens.some((x) => x.id === i.id)) : [];
   async function salvar() {
     if (tirados.some((i) => i.fotos.length) && !confirm(`${tirados.length === 1 ? 'O item tirado tem fotos' : 'Itens tirados têm fotos'} incluídas pelo painel: elas saem do laudo junto. Continuar?`)) return;
     setSalvando(true);
@@ -946,6 +955,7 @@ const ordemG = (g: string) => (g === 'alta' ? 0 : g === 'media' ? 1 : 2);
 
 function Ambiente({ a, rc, urls, saida, recarregar, abrir }: { a: AmbienteLaudo; rc: RevisaoCompleta; urls: Urls; saida: boolean; recarregar: () => void; abrir: (f: FotoVer[], i: number) => void }) {
   const conta = useConta();
+  const podeImob = imobPodeIncluir(conta, rc);
   const [refazer, setRefazer] = useState(false);
   const [editar, setEditar] = useState(false);
   const aviso = useAviso();
@@ -981,18 +991,18 @@ function Ambiente({ a, rc, urls, saida, recarregar, abrir }: { a: AmbienteLaudo;
           <div className="suave pequeno">{a.itens.length} itens · {fotos} fotos{a.observacao ? ` · ${a.observacao}` : ''}</div>
         </div>
         {a.tipo === 'telhado' && <span className="selo selo-azul" title="Imagens captadas por drone; vídeo de até 2 minutos">drone</span>}
-        {conta.gestor && a.painel && (
+        {(conta.gestor || (podeImob && a.porImob)) && a.painel && (
           <>
             <button className="btn btn-p" onClick={() => setEditar(true)} title="Mudar o nome e os itens deste ambiente"><Icone nome="lapis" tam={15} />Editar</button>
             <button className="btn btn-p btn-fantasma" onClick={excluir} title="Excluir este ambiente, incluído pelo painel"><Icone nome="lixo" tam={15} /></button>
           </>
         )}
-        {conta.gestor && !a.painel && <button className="btn btn-p so-desk" onClick={() => setEditar(true)} title="Incluir itens neste ambiente pelo painel (ou mudar os que foram incluídos)">+ Item</button>}
+        {(conta.gestor || podeImob) && !a.painel && <button className="btn btn-p so-desk" onClick={() => setEditar(true)} title="Incluir itens neste ambiente pelo painel (ou mudar os que foram incluídos)">+ Item</button>}
         {conta.gestor && !a.painel && <button className="btn btn-p so-desk" onClick={() => setRefazer(true)}><Icone nome="refazer" tam={16} />Refazer ambiente</button>}
         {podeExcluir && !a.painel && <button className="btn btn-p btn-perigo" onClick={() => void excluirDoApp()} title="Excluir este ambiente inteiro do laudo (dá para restaurar)"><Icone nome="lixo" tam={15} /></button>}
         {/* celular: o índice lateral e o botão acima somem — ficam neste menu */}
         <MenuMais className="so-cel" rotulo={`Ações do ambiente ${a.nome}`} itens={[
-          ...(conta.gestor && !a.painel ? [{ rotulo: 'Incluir item', ic: 'lapis' as const, ao: () => setEditar(true) }] : []),
+          ...((conta.gestor || podeImob) && !a.painel ? [{ rotulo: 'Incluir item', ic: 'lapis' as const, ao: () => setEditar(true) }] : []),
           ...(conta.gestor ? [{ rotulo: 'Refazer ambiente', ic: 'refazer' as const, ao: () => setRefazer(true) }] : []),
           ...(podeExcluir && !a.painel ? [{ rotulo: 'Excluir ambiente do laudo', ic: 'lixo' as const, ao: () => void excluirDoApp() }] : []),
           ...(rc.laudo.ambientes.length > 1 ? [{ rotulo: 'Ir para o ambiente', titulo: true }] : []),
@@ -1264,8 +1274,9 @@ function Item({ i, a, rc, urls, recarregar, abrir }: { i: ItemLaudo; a: Ambiente
   // Fotos: no item que veio do app, incluir é do ADM master e tirar do laudo só tiago@ e contato@ (Tiago 26/11/2026);
   // no item incluído pelo painel, toda a equipe Renova.
   const podeExcluir = usePodeExcluirLaudo();
-  const podeMidia = conta.master || podeExcluir || (conta.gestor && !!i.painel);
-  const podeTirar = podeExcluir || (conta.gestor && !!i.painel);
+  const midiaImob = imobPodeIncluir(conta, rc) && !!i.porImob;
+  const podeMidia = conta.master || podeExcluir || (conta.gestor && !!i.painel) || midiaImob;
+  const podeTirar = podeExcluir || (conta.gestor && !!i.painel) || midiaImob;
   async function excluirItem() {
     if (!confirm(`Excluir o item "${i.nome}" do laudo${i.fotos.length ? `, com ${i.fotos.length} fotos` : ''}?\n\nSai do laudo, do PDF e dos links. Fica guardado e dá para restaurar em "Excluídos do laudo".`)) return;
     await acao(async () => { await excluirDoLaudo(rc.resumo.id, 'item', i.id); }, 'Item excluído do laudo.');

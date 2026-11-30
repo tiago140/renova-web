@@ -309,6 +309,8 @@ export interface ItemLaudo {
   subitem: boolean;
   /** Item incluído pelo painel (num ambiente do painel ou a mais num ambiente do app). */
   painel?: boolean;
+  /** Incluído pelo login da imobiliária (30/11/2026): só ela (e a Renova) altera. */
+  porImob?: boolean;
   classificacao?: string;
   reparo?: string;
   entradaTexto?: string;
@@ -336,6 +338,8 @@ export interface AmbienteLaudo {
   nome: string;
   /** Criado pelo painel (dá para editar e excluir pelo web). */
   painel?: boolean;
+  /** Criado pelo login da imobiliária (30/11/2026). */
+  porImob?: boolean;
   /** 'telhado' = Vistoria de telhado (imagens de drone): vídeo de até 2 min. */
   tipo?: string;
   observacao?: string;
