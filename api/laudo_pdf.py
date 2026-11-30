@@ -417,6 +417,9 @@ def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinatur
             from parecer_pdf import gerar_parecer
             laudo = conversor.para_pdf(conv)
             laudo["contestacao_saida"] = conversor.contestacao_da_entrada({"contestacao": d.get("contestacao")})
+            laudo["pre_orcamento"] = d.get("pre_orcamento") or None
+            laudo["rescisao_numero"] = (d.get("rescisao") or {}).get("numero")
+            laudo["orcamento_fixin"] = d.get("orcamento_fixin") or None
             estat = gerar_parecer(laudo, str(arq), processos=0, fotos_no_pdf=op["fotos_no_pdf"])
         else:
             estat = (gerar or conversor.gerar_pdf)(conv, str(arq), processos=0, **kw)

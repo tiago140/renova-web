@@ -10,11 +10,14 @@ import { Topo } from '../ui/Layout';
 import { Icone } from '../ui/Icone';
 import { Carregando, Erro, Vazio, useAviso, useCarregar } from '../ui/comum';
 import { dataBr, mensagemErro } from '../util';
+import { pdfDoLaudo } from '../externo/laudoWebApi';
 
 interface Fixin { id?: string; numero?: string | number; status?: string; status_txt?: string; total?: number | null; pdf_url?: string | null; erro?: string }
 interface Pedido { id: string; rescisao_id: string; numero: number; imovel: string; imobiliaria: string | null; nome: string | null; texto: string | null; fotos: number; situacao: string; criado_em: string; termo_aceito_em: string; apagar_em: string; termo_versao?: string; fixin?: Fixin | null }
 interface RescisaoAtiva { id: string; numero: number; imovel: string; imobiliaria: string | null; status: string; agenda_id: string | null; vistoria_saida: string | null }
-interface Linha { ambiente: string; item: string; descricao?: string | null; entrada?: string | null; servico: string; unidade: string; qtd: number; valor_unit: number | null; total: number | null }
+interface Linha { ambiente: string; item: string; descricao?: string | null; entrada?: string | null; servico: string; unidade: string; qtd: number; valor_unit: number | null; total: number | null;
+  /** Ligação com o laudo de saída e o parecer (30/11/2026): item, classificação que vale e quem responde. */
+  item_id?: string | null; classificacao?: string | null; responsavel?: 'locatario' | 'locador' | 'verificar' | 'nao_cobravel'; cobravel?: boolean }
 interface PreOrc { id: string; rescisao_id: string | null; pedido_id: string | null; vistoria_id: string | null; origem: 'pedido' | 'saida' | 'pre_saida' | 'manual'; itens: Linha[]; total: number; obs: string | null; situacao: 'rascunho' | 'enviado'; enviado_em: string | null; criado_em: string }
 interface Preco { id: string; servico: string; unidade: string; valor: number | null; obs: string | null; ativo: boolean }
 interface Dados { pedidos: Pedido[]; rescisoes: RescisaoAtiva[]; pre_orcamentos: PreOrc[] }
@@ -40,6 +43,15 @@ export default function Orcamentos() {
   const [aberto, setAberto] = useState<{ resc: { id: string; numero: number; imovel: string }; pedido?: Pedido; pre?: PreOrc; vistoria?: string | null } | null>(null);
   const [fx, setFx] = useState<string | null>(null);
   const aviso = useAviso();
+  // Parecer comparativo da saída desta rescisão (30/11/2026): o mesmo PDF do menu de versões do laudo.
+  const [parecerDe, setParecerDe] = useState<string | null>(null);
+  async function abrirParecer(rid: string, vistoriaId: string) {
+    setParecerDe(rid);
+    try {
+      const r = await pdfDoLaudo({ vistoriaId }, false, 'parecer');
+      window.open(r.url, '_blank', 'noopener');
+    } catch (e) { aviso(mensagemErro(e), true); } finally { setParecerDe(null); }
+  }
   async function fixin(acao: 'fixin_sincronizar' | 'fixin_pedir', pedido_id?: string) {
     setFx(pedido_id ?? 'todos');
     try {
@@ -111,6 +123,7 @@ export default function Orcamentos() {
               </div>
               <div className="linha">
                 {preDe(r.id).map((o) => <button key={o.id} className="btn" onClick={() => setAberto({ resc: r, pre: o, vistoria: r.vistoria_saida })}>{ORIGEM[o.origem]} · {brl(o.total)}</button>)}
+                {r.vistoria_saida && <button className="btn" disabled={parecerDe === r.id} onClick={() => void abrirParecer(r.id, r.vistoria_saida as string)}>{parecerDe === r.id ? 'Gerando…' : 'Parecer comparativo'}</button>}
                 <button className="btn btn-primario" onClick={() => setAberto({ resc: r, vistoria: r.vistoria_saida })}>Novo pré-orçamento</button>
               </div>
             </section>
@@ -156,9 +169,15 @@ function Editor({ dados, precos, aoVoltar }: { dados: { resc: { id: string; nume
     const r = await sb().rpc('rv_pre_orcamento_da_saida', { p_vistoria: dados.vistoria });
     setOcupado(false);
     if (r.error) return aviso(mensagemErro(r.error), true);
-    const novas = (r.data as Linha[]) ?? [];
+    const todas = (r.data as Linha[]) ?? [];
+    // Só o que é do locatário entra no pré-orçamento; estrutura, desgaste, "já constava" e alteração ficam de fora
+    // (a mesma classificação conferida do laudo e do parecer comparativo).
+    const novas = todas.filter((l) => l.cobravel !== false);
+    const fora = todas.length - novas.length;
     setLinhas((ls) => [...ls, ...novas]);
-    aviso(novas.length ? `${novas.length} itens da saída com reparo.` : 'A saída não tem itens com reparo.');
+    aviso(todas.length
+      ? `${novas.length} ${novas.length === 1 ? 'item' : 'itens'} a cargo do locatário.${fora ? ` ${fora} ${fora === 1 ? 'ficou' : 'ficaram'} de fora (locador, alteração a verificar ou não cobrável).` : ''}`
+      : 'A saída não tem itens com reparo.');
   }
 
   async function salvar(enviar: boolean) {

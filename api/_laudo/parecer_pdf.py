@@ -157,22 +157,66 @@ def _providencia(it, g):
     return rep_ or g[5]
 
 
-def providencias(blocos):
-    """Tabela única, agrupada por responsável: Nº | Ambiente · item | Classificação | Providência."""
+def _brl(v):
+    return "R$ " + f"{float(v):,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def valores_do_pre_orcamento(pre):
+    """{("id", item_id) | ("nome", ambiente, item): total} das linhas do pré-orçamento da saída (rv_pre_orcamentos)."""
+    mapa = {}
+    for l in (pre or {}).get("itens") or []:
+        if not isinstance(l, dict) or l.get("total") in (None, ""):
+            continue
+        try:
+            t = float(l["total"])
+        except (TypeError, ValueError):
+            continue
+        chaves = [("nome", _sem_acento(l.get("ambiente") or ""), _sem_acento(l.get("item") or ""))]
+        if l.get("item_id"):
+            chaves.append(("id", str(l["item_id"])))
+        for k in chaves:
+            mapa[k] = mapa.get(k, 0) + t
+    return mapa
+
+
+def _valor_do_item(mapa, amb, it):
+    if it.get("id") and ("id", str(it["id"])) in mapa:
+        return mapa[("id", str(it["id"]))]
+    return mapa.get(("nome", _sem_acento(amb.get("nome") or ""), _sem_acento(it.get("nome") or "")))
+
+
+def providencias(blocos, valores=None):
+    """Tabela única, agrupada por responsável: Nº | Ambiente · item | Classificação | Providência [| Valor estimado,
+    quando há pré-orçamento enviado da saída]."""
     story = []
+    estilo_val = ParagraphStyle("provv", parent=estilo_prov_b, alignment=2)
     for g in GRUPOS:
         linhas = [(a, it) for a, lista in blocos for it in lista if GRUPO_DA_CLASSE[classe(it)] is g]
         if not linhas:
             continue
         cor = colors.HexColor(g[3])
+        com_valor = bool(valores) and g[0] == "locatario"
         dados = [[Paragraph("Nº", estilo_cab), Paragraph("AMBIENTE · ITEM", estilo_cab),
-                  Paragraph("CLASSIFICAÇÃO", estilo_cab), Paragraph("PROVIDÊNCIA", estilo_cab)]]
+                  Paragraph("CLASSIFICAÇÃO", estilo_cab), Paragraph("PROVIDÊNCIA", estilo_cab)]
+                 + ([Paragraph("VALOR ESTIMADO", ParagraphStyle("cabv", parent=estilo_cab, alignment=2))]
+                    if com_valor else [])]
+        soma = 0
         for a, it in linhas:
             num = "—" if it.get("faxina") else _txt(it.get("numero"))
-            dados.append([Paragraph(f'<font name="{MONO_B}" color="#255EC9">{num}</font>', estilo_prov),
-                          Paragraph(f'{_txt(a.get("nome"))} · {_txt(it.get("nome"))}', estilo_prov_b),
-                          Paragraph(CURTO[classe(it)], estilo_prov), Paragraph(_providencia(it, g), estilo_prov)])
-        t = Table(dados, colWidths=[13 * mm, 50 * mm, 34 * mm, LARGURA_UTIL - 97 * mm], repeatRows=1)
+            linha = [Paragraph(f'<font name="{MONO_B}" color="#255EC9">{num}</font>', estilo_prov),
+                     Paragraph(f'{_txt(a.get("nome"))} · {_txt(it.get("nome"))}', estilo_prov_b),
+                     Paragraph(CURTO[classe(it)], estilo_prov), Paragraph(_providencia(it, g), estilo_prov)]
+            if com_valor:
+                val = _valor_do_item(valores, a, it)
+                soma += val or 0
+                linha.append(Paragraph(_brl(val) if val is not None else "—", estilo_val))
+            dados.append(linha)
+        if com_valor:
+            dados.append(["", "", "", Paragraph("Total estimado a cargo do locatário", estilo_prov_b),
+                          Paragraph(_brl(soma), estilo_val)])
+        larguras = ([13 * mm, 42 * mm, 32 * mm, LARGURA_UTIL - 114 * mm, 27 * mm] if com_valor
+                    else [13 * mm, 50 * mm, 34 * mm, LARGURA_UTIL - 97 * mm])
+        t = Table(dados, colWidths=larguras, repeatRows=1)
         t.setStyle(TableStyle([
             ("LINEBELOW", (0, 0), (-1, -1), 0.5, LINHA), ("LINEBEFORE", (0, 0), (0, -1), 1.6, cor),
             ("VALIGN", (0, 0), (-1, -1), "TOP"),
@@ -579,7 +623,8 @@ def gerar_parecer(vistoria: dict, saida, pares_por_linha=2, cache=None, processo
              ("Emitido em", emitido, estilo_destaque)],
         ],
         "numeros": None, "faxinado": None,
-        "extras": [("Contrato", _txt(v["contrato"]))] if v.get("contrato") else [],
+        "extras": ([("Contrato", _txt(v["contrato"]))] if v.get("contrato") else [])
+                  + ([("Rescisão", f"nº {_txt(v['rescisao_numero'])}")] if v.get("rescisao_numero") else []),
         "fora_local": "",
     })
     sub_ent = " · ".join(x for x in [
@@ -619,9 +664,25 @@ def gerar_parecer(vistoria: dict, saida, pares_por_linha=2, cache=None, processo
 
     # 2b) providências por responsável (o que fazer, antes do detalhe)
     if blocos:
-        prov = providencias(blocos)
+        pre = v.get("pre_orcamento") if isinstance(v.get("pre_orcamento"), dict) else None
+        valores = valores_do_pre_orcamento(pre)
+        prov = providencias(blocos, valores)
         story += [CondPageBreak(50 * mm), TituloSecao("Providências por responsável"), Spacer(1, 2.5 * mm)]
-        story += prov[:1] + prov[1:]
+        story += prov
+        fx = v.get("orcamento_fixin") if isinstance(v.get("orcamento_fixin"), dict) else None
+        if fx and (fx.get("numero") or fx.get("total") is not None):
+            partes_fx = [f"nº {_txt(fx['numero'])}" if fx.get("numero") else "",
+                         _txt(fx.get("status")) if fx.get("status") else "",
+                         f"<b>total {_brl(fx['total'])}</b>" if fx.get("total") not in (None, "") else ("" if fx.get("status") else "valor em elaboração")]
+            story += [_linha_selo("ORÇAMENTO FIXIN", AZUL, "Orçamento da Fixin Reformas para os reparos desta saída: "
+                                  + " · ".join(x for x in partes_fx if x) + ". O orçamento cobre todos os reparos "
+                                  "pedidos; a divisão por responsável segue a tabela acima.", estilo_prov),
+                      Spacer(1, 2.5 * mm)]
+        if valores:
+            d_pre = data_hora(pre.get("enviado_em"))[0]
+            story += [Paragraph(f"Valores do pré-orçamento Fixin Reformas{' enviado em ' + d_pre if d_pre else ''}, "
+                                f"pela tabela de preços dos serviços. É uma estimativa para apoiar o acordo: não é "
+                                f"cobrança nem orçamento fechado.", estilo_nota), Spacer(1, 1.5 * mm)]
         story += [Paragraph("A indicação do responsável é técnica, pelo que foi constatado nas duas vistorias. A "
                             "análise da causa pode mudar a responsabilidade (Lei 8.245/91, art. 23, IV e V).",
                             estilo_nota), Spacer(1, 6 * mm)]
