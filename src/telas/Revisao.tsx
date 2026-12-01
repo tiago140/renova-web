@@ -168,10 +168,10 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
         )}
         {conta.gestor && revisao.situacao === 'em_revisao' && <BotaoConcluirCorrecao c={corr} />}
         {conta.gestor && revisao.situacao === 'em_revisao' && (
-          <button className="btn btn-ok" disabled={ia.progresso.rodando || travaPartes.length > 0}
-            title={ia.progresso.rodando ? 'A IA ainda está revisando: espere terminar (ou pause) para liberar'
-              : travaPartes.length ? 'As partes não combinam com a garantia: corrija antes de liberar' : undefined}
-            onClick={() => setLiberar(true)}><Icone nome="ok" />{ia.progresso.rodando ? 'IA revisando…' : 'Liberar'}</button>
+          <button className="btn btn-ok"
+            title={ia.progresso.rodando ? 'A IA ainda está revisando; dá para liberar mesmo assim'
+              : travaPartes.length ? 'Atenção: as partes não combinam com a garantia' : undefined}
+            onClick={() => setLiberar(true)}><Icone nome="ok" />Liberar</button>
         )}
         {conta.gestor && <BotaoGarantia vistoriaId={id} aoMudar={() => { r.recarregar(); setVersaoPartes((n) => n + 1); }} />}
         {conta.gestor && <BotaoMedidores vistoriaId={id} aoMudar={r.recarregar} />}
@@ -1844,13 +1844,12 @@ function ModalLiberar({ rc, pendDados, aoFechar, aoLiberar }: { rc: RevisaoCompl
   const sugerida = notaSugerida(rc);
   const [nota, setNota] = useState<number>(sugerida.nota);
   const [coment, setComent] = useState('');
-  const precisaComent = nota <= 3 && coment.trim().length < 5;
   async function liberar() {
-    if (precisaComent) { setErro('Nota 3 ou menor: escreva o motivo (o vistoriador vê e aprende).'); return; }
+    // Tiago, 01/12/2026: a equipe libera a qualquer momento; nada trava (nota e motivo viram recomendação).
     setSalvando(true);
     setErro('');
     try {
-      await avaliarVistoriador(rc.resumo.id, nota, coment || sugerida.motivo);
+      try { await avaliarVistoriador(rc.resumo.id, nota, coment || sugerida.motivo); } catch { /* a nota não segura a liberação */ }
       await dados.liberar(rc.resumo.id);
       aviso('Vistoria liberada. Laudo e links já podem ser usados.');
       aoLiberar();
@@ -1862,7 +1861,7 @@ function ModalLiberar({ rc, pendDados, aoFechar, aoLiberar }: { rc: RevisaoCompl
   }
   return (
     <Modal titulo="Liberar vistoria" aoFechar={aoFechar} largura={600}
-      rodape={<><button className="btn" onClick={aoFechar}>Voltar</button><button className="btn btn-ok" disabled={!pode || salvando} onClick={liberar}><Icone nome="ok" />{salvando ? 'Liberando…' : 'Liberar vistoria'}</button></>}>
+      rodape={<><button className="btn" onClick={aoFechar}>Voltar</button><button className="btn btn-ok" disabled={salvando} onClick={liberar}><Icone nome="ok" />{salvando ? 'Liberando…' : 'Liberar vistoria'}</button></>}>
       <p style={{ margin: 0 }}>Depois de liberada, a vistoria aparece para a imobiliária, o laudo pode ser impresso e os links (fotos, contestação e assinatura) podem ser gerados.</p>
       {b.erro ? <Erro erro={b.erro} tentar={b.recarregar} /> : !b.dados ? <Carregando texto="Conferindo o que falta…" /> : null}
       <ul className="checklist">
