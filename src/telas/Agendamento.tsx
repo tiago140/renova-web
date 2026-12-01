@@ -174,9 +174,10 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
     if (ec) return setErro(ec);
     const ep = erroPartes(partes, garantia);
     if (ep) return setErro(ep);
-    // Saída e revistoria: a vistoria base é obrigatória (Tiago, 26/11/2026).
+    // Saída e revistoria: a vistoria base é pedida, mas não trava mais o agendamento (Tiago, 01/12/2026: "solicite o
+    // laudo, informe que precisa, mas libere o agendamento mesmo assim"). Sem ela, confirma e segue.
     const ei = origemExterna ? null : erroInicial(tipo, inicial, a?.entrada_pdf_path ?? null, origemAtual, true);
-    if (ei) return setErro(ei);
+    if (ei && !confirm(`Falta a vistoria base: ${ei.replace(' Sem ele a saída não pode ser agendada.', '')}\n\nAgendar mesmo assim? Você pode anexar depois, editando o agendamento; o vistoriador começa sem a entrada.`)) return;
     if (salvando) return;
     setSalvando(true);
     const im = imovel;

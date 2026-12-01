@@ -124,7 +124,7 @@ export function VistoriaInicial({ tipo, imovelId, codigoContrato, origemAtual, p
   return (
     <section className="card pilha">
       <div>
-        <h2>Vistoria {rev ? 'de saída' : 'de entrada'} <span className="suave" style={{ fontWeight: 500 }}>(base · obrigatória)</span></h2>
+        <h2>Vistoria {rev ? 'de saída' : 'de entrada'} <span className="suave" style={{ fontWeight: 500 }}>(base · recomendada)</span></h2>
         <p className="suave pequeno" style={{ margin: '4px 0 0' }}>
           {rev
             ? 'A revistoria nasce da nossa vistoria de saída, com as fotos e os itens apontados, para conferir cada reparo.'
@@ -172,7 +172,7 @@ export function VistoriaInicial({ tipo, imovelId, codigoContrato, origemAtual, p
           {modo === 'pdf' && (
             <div className={gestor && !rev ? 'base-arqs' : 'pilha'} style={{ gap: 12 }}>
               <div className="base-arq">
-                <div className="rot-campo">1. Laudo da {nome} (PDF) *</div>
+                <div className="rot-campo">1. Laudo da {nome} (PDF)</div>
                 <input type="file" accept="application/pdf,.pdf" onChange={(e) => aoMudar({ modo: 'pdf', arquivo: e.target.files?.[0] ?? null, zip })} />
                 {!arquivo && pdfAtual && <p className="suave pequeno" style={{ margin: 0 }}>Já anexado: <b>{nomeDoArq(pdfAtual)}</b>. Escolha outro só para trocar.</p>}
                 <p className="suave pequeno" style={{ margin: 0 }}>Ao salvar, a Nova lê o PDF e o app recebe a {rev ? 'revistoria' : 'saída'} montada.</p>
