@@ -1,5 +1,6 @@
 // Cancelar vistoria (Tiago, 26/11/2026): enquanto está pendente, a equipe Renova e a própria imobiliária cancelam pelo
-// painel. Depois que o vistoriador aceitou ou começou, só ele cancela, pelo app (o banco confere: rv_cancelar_bloqueio).
+// painel. Desde 01/12/2026: todos cancelam até a vistoria estar no app; no app, só o vistoriador ou a equipe Renova
+// (o banco confere: rv_cancelar_bloqueio).
 import { useState } from 'react';
 import { useConta } from '../conta';
 import { sb } from '../dados/supabase';

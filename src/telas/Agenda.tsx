@@ -585,7 +585,9 @@ function Detalhe({ a, aoFechar, recarregarAgenda }: { a: Agendamento; aoFechar: 
   const frustrada = useContext(FrustradasCtx).get(a.id);
   const podeEditar = !a.cancelada && a.origem_painel === 'rv' && !a.vist_email && !frustrada && !vist.carregando && !vist.dados && a.dia >= hojeIso();
   // Cancelar: enquanto o vistoriador não aceitou nem começou (o banco confere de novo).
-  const podeCancelar = !a.cancelada && !frustrada && !vist.carregando && !vist.dados && atrib.dados?.aceite !== 'aceita' && a.dia >= hojeIso();
+  // Tiago, 01/12/2026: todos cancelam enquanto a vistoria não está no app (o aceite não trava mais); no app, só o
+  // vistoriador ou a equipe Renova.
+  const podeCancelar = !a.cancelada && !frustrada && !vist.carregando && (conta.gestor || !vist.dados) && (conta.gestor || a.dia >= hojeIso());
   const linhas: [string, string | null | undefined][] = [
     ['Quando', `${diaLongo(a.dia)} · ${quandoTexto(a)}`],
     ['Tipo', rotuloTipo(a.tipo)],
@@ -617,7 +619,7 @@ function Detalhe({ a, aoFechar, recarregarAgenda }: { a: Agendamento; aoFechar: 
       {podeCancelar && <BotaoCancelarVistoria agendaId={a.id} aoCancelar={() => { aoFechar(); recarregarAgenda(); }} />}
       {!a.cancelada && <div className="aviso aviso-info pequeno"><Icone nome="info" />{podeEditar
         ? 'Você pode editar enquanto a Renova não define o vistoriador.'
-        : podeCancelar ? 'Para mudar a data, fale com a Renova.' : 'O vistoriador já está com esta vistoria: para mudar data ou cancelar, fale com a Renova (só ele cancela, pelo app).'}</div>}
+        : podeCancelar ? 'Para mudar a data, fale com a Renova.' : 'O vistoriador já começou esta vistoria no app: para mudar data ou cancelar, fale com a Renova.'}</div>}
     </Modal>
   );
 }

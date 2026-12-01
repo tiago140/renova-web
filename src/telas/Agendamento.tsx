@@ -339,7 +339,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
         <div className="linha">
           <button className="btn btn-primario btn-g" onClick={salvar} disabled={salvando || travado}>{salvando ? (progressoZip || 'Salvando…') : a ? 'Salvar alterações' : 'Criar agendamento'}</button>
           <button className="btn btn-g" onClick={voltar.voltar}>Voltar</button>
-          {a && !edicao.dados?.subiu && <><span className="cresce" /><BotaoCancelarVistoria agendaId={a.id} aoCancelar={() => navegar('/agenda')} /></>}
+          {a && (conta.gestor || !edicao.dados?.subiu) && <><span className="cresce" /><BotaoCancelarVistoria agendaId={a.id} aoCancelar={() => navegar('/agenda')} /></>}
         </div>
       </div>
     </>
