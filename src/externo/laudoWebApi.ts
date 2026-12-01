@@ -98,12 +98,12 @@ export async function carregarLaudoWeb(alvo: Alvo, demo?: { tipo?: string; ender
  *  revistoria: só a situação atual e o REPARO NECESSÁRIO, sem o texto e as fotos da vistoria anterior). */
 export type VariantePdf = 'completo' | 'sem_fotos' | 'reparo' | 'reparo_sem_fotos' | 'comparativo' | 'parecer' | 'parecer_sem_fotos' | 'pendencias';
 
-export async function pdfDoLaudo(alvo: Alvo, forcar = false, variante: VariantePdf = 'completo', assinaturas = true, reparos = true): Promise<PdfLaudo> {
+export async function pdfDoLaudo(alvo: Alvo, forcar = false, variante: VariantePdf = 'completo', assinaturas = true, reparos?: boolean): Promise<PdfLaudo> {
   if (ehDemo(alvo)) throw new ErroLaudo('No modo demonstração o PDF não é gerado. Use “Imprimir” para ver a versão em papel.', 0);
   const extra: Record<string, unknown> = forcar ? { forcar: true } : {};
   if (variante !== 'completo') extra.variante = variante;
   if (!assinaturas) extra.assinaturas = false;   
-  if (!reparos) extra.reparos = false;   // sem a seção SUGESTÃO DE REPAROS (gerado na hora, não registrado)   // sem a folha ASSINATURAS (gerado na hora, não registrado)
+  if (reparos !== undefined) extra.reparos = reparos;   // true: com a SUGESTÃO DE REPAROS; false: sem (gerado na hora, não registrado)   // sem a folha ASSINATURAS (gerado na hora, não registrado)
   const r = await chamar<PdfLaudo>(alvo, 'pdf', extra);
   // Sem URL o download navegaria para "null": melhor dizer o que houve.
   if (!r || typeof r.url !== 'string' || !/^(https?:|\/)/.test(r.url)) throw new ErroLaudo('O PDF não veio com o link para baixar. Tente de novo em instantes.', 0);

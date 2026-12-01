@@ -389,7 +389,7 @@ VARIANTES = {   # versões extras do laudo (o PDF oficial continua o completo co
 }
 
 
-def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinaturas=True, reparos=True):
+def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinaturas=True, reparos=None):
     """Versões do laudo: "sem_fotos" (qualquer tipo) e "reparo"/"reparo_sem_fotos" (saída e revistoria: só a
     situação atual e o REPARO NECESSÁRIO, sem o texto e as fotos da vistoria anterior). Gerado na hora, enviado como
     uma versão reservada e NÃO registrada (o PDF oficial continua o completo)."""
@@ -411,8 +411,8 @@ def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinatur
     with tempfile.TemporaryDirectory() as tmp:
         arq = Path(tmp) / "laudo.pdf"
         kw = {"fotos_no_pdf": op["fotos_no_pdf"]}
-        if not reparos:   # sem a seção SUGESTÃO DE REPAROS (entrada/constatação)
-            kw["sugestao_reparos"] = False
+        if reparos is not None:   # True: com a seção SUGESTÃO DE REPAROS mesmo fora do padrão; False: sem ela
+            kw["sugestao_reparos"] = bool(reparos)
         if conv["gerador"] == "saida":
             kw.update(somente_reparo=op["somente_reparo"], fotos_entrada=not op["somente_reparo"])
             if op.get("lado_a_lado"):
@@ -514,6 +514,8 @@ def acao_web(cli, alvo, jwt, base_links=""):
     d = carregar(cli, alvo, jwt, "web", base_links)
     conv = converter(d)
     web = conversor.para_web(conv)
+    if alvo.get("token") and not web.get("mostrar_reparos"):   # link público: sem a opção da imobiliária, nem os dados vão
+        web["reparos"], web["reparos_resumo"] = [], ""
     if (d.get("personalizacao") or {}).get("logo_path"):
         web["marca"]["logo_url"] = d.get("logo_url")
     urls = d.get("urls_fotos") or {}
@@ -572,11 +574,11 @@ def processar(corpo, autorizacao, cli, base_links=""):
             return 200, acao_contestacao_baixar(cli, alvo, jwt, str(corpo.get("id") or "") or None)
         variante = str(corpo.get("variante") or "completo").lower()
         sem_ass = corpo.get("assinaturas") is False
-        sem_rep = corpo.get("reparos") is False
-        if variante != "completo" or sem_ass or sem_rep:
+        rep = corpo.get("reparos") if isinstance(corpo.get("reparos"), bool) else None
+        if variante != "completo" or sem_ass or rep is not None:
             if variante not in VARIANTES:
                 raise Erro(400, "Versão do laudo inválida.")
-            return 200, acao_variante(cli, alvo, jwt, variante, base_links, assinaturas=not sem_ass, reparos=not sem_rep)
+            return 200, acao_variante(cli, alvo, jwt, variante, base_links, assinaturas=not sem_ass, reparos=rep)
         return 200, acao_pdf(cli, alvo, jwt, base_links)
     except Erro as e:
         msg = e.mensagem if e.status < 500 or e.status in (502, 504) else "Não foi possível gerar o laudo agora."

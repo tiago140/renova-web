@@ -136,7 +136,8 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
         {saida && <QuadroFaxinas laudo={laudo} />}
         {saida && laudo.conclusao && <div style={{ marginTop: 12 }}><LinhaSelo s={laudo.conclusao} /></div>}
         {saida && !!laudo.reparos_resp?.length && <ReparosPorResponsavel laudo={laudo} />}
-        {!saida && laudo.mostrar_reparos !== false && <Reparos laudo={laudo} />}
+        {/* opcional (01/12/2026): fica escondida até marcar em Opções, ou sempre visível se a imobiliária ligou */}
+        {!saida && (laudo.mostrar_reparos === true || (laudo.reparos?.length ?? 0) > 0) && <Reparos laudo={laudo} />}
 
         {laudo.medidores_posicao !== 'inicio' && blocoMedidores}
         {laudo.chaves && (
@@ -936,9 +937,12 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
   // sugestão de reparos (seção da entrada/constatação): some da tela, da impressão e do PDF
   // só a equipe escolhe (no link público quem abre vê o laudo como foi liberado)
   // Entrada/constatação: SUGESTÃO DE REPAROS; saída: REPAROS POR RESPONSÁVEL (Tiago, 26/11/2026). Mesma opção.
-  const temReparos = !alvo.token && !!laudo && laudo.mostrar_reparos !== false && (laudo.layout !== 'saida' || !!laudo.reparos_resp?.length);
+  const temReparos = !alvo.token && !!laudo && (laudo.layout !== 'saida' || !!laudo.reparos_resp?.length);
+  // Opcional (Tiago, 01/12/2026): começa desmarcada; a imobiliária pede se quiser. Ligada na personalização, começa marcada.
+  const padraoRep = laudo?.mostrar_reparos === true;
   const saidaL = laudo?.layout === 'saida';
-  const [comRep, setComRep] = useState(true);
+  const [comRep, setComRep] = useState(padraoRep);
+  useEffect(() => setComRep(padraoRep), [padraoRep]);
   useEffect(() => {
     document.body.classList.toggle('lw-sem-reparos', !comRep);
     return () => document.body.classList.remove('lw-sem-reparos');
@@ -1000,7 +1004,7 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
       }
     }
     // "Salvar como" do Windows (Chrome/Edge): pergunta a pasta antes de gerar; nos outros navegadores baixa como sempre.
-    const usarPronto = !forcar && pronto && variante === 'completo' && comAss && (comRep || !temReparos);
+    const usarPronto = !forcar && pronto && variante === 'completo' && comAss && (comRep === padraoRep || !temReparos);
     const destino = await escolherOnde(nomeDoLink(usarPronto ? pronto?.url : null) || (laudo ? nomeDoArquivoLaudo(laudo) : '') || `Laudo ${laudo?.codigo ?? ''}`, TIPO_PDF);
     if (destino === 'cancelou') return;
     const entregar = async (url: string) => {
@@ -1012,7 +1016,7 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
     }
     setGerando(true);
     try {
-      const r = await pdfDoLaudo(alvo, forcar, variante, comAss, comRep || !temReparos);
+      const r = await pdfDoLaudo(alvo, forcar, variante, comAss, temReparos && comRep !== padraoRep ? comRep : undefined);
       setFaltaram(Math.max(0, Number(r.fotos_falharam) || 0));
       await entregar(r.url);
       if (r.aviso) aviso(r.aviso, true);
@@ -1074,7 +1078,7 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
                 <div className="lw-opc-tit">Conteúdo</div>
                 <label className="lw-opc-linha">
                   <input type="checkbox" checked={comRep} onChange={(e) => setComRep(e.target.checked)} disabled={gerando} />
-                  <span><b>{saidaL ? 'Reparos por responsável' : 'Sugestão de reparos'}</b><small>{saidaL ? 'Lista no fim: locatário, locador e desgaste natural' : 'Lista de reparos no fim do laudo'}</small></span>
+                  <span><b>{saidaL ? 'Reparos por responsável' : 'Sugestão de reparos'}</b><small>{saidaL ? 'Opcional. Lista no fim: locatário, locador e desgaste natural' : 'Opcional. Marque para incluir a lista de reparos no fim'}</small></span>
                 </label>
               </>
             )}

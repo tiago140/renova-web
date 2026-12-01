@@ -203,13 +203,13 @@ def validar(d):
 # ---------------------------------------------------------------- mescla com o padrão
 
 def padrao(imob_nome=""):
-    """Personalização-padrão (versão 0): o laudo Renova de hoje. Desde 30/11/2026 (Tiago) a assinatura do vistoriador
-    e a da Renova ficam FORA do automático: só entram se marcadas. A sugestão de reparos VOLTOU ao automático em
-    01/12/2026 (Tiago): sai sempre, e a imobiliária ou a opção de impressão podem tirar."""
+    """Personalização-padrão (versão 0): o laudo Renova de hoje. Desde 30/11/2026 (Tiago) a sugestão de reparos, a
+    assinatura do vistoriador e a da Renova ficam FORA do automático. A sugestão de reparos é OPCIONAL (01/12/2026):
+    a imobiliária pede se quiser, marcando em "Opções" na hora de imprimir ou deixando ligada na personalização."""
     return {"versao": 0, "personalizada": False, "imob_id": None, "nome_exibicao": imob_nome or "",
             "logo_path": None, "logo": None, "cor_primaria": COR_PRIMARIA_PADRAO, "cor_destaque": COR_DESTAQUE_PADRAO,
             "consideracoes_iniciais": dict(INICIAIS_PADRAO), "consideracoes_finais": dict(FINAIS_PADRAO),
-            "mostrar_sugestao_reparos": True, "assinatura_vistoriador": False, "assinatura_renova": False,
+            "mostrar_sugestao_reparos": False, "assinatura_vistoriador": False, "assinatura_renova": False,
             "medidores_posicao": "fim", "rodape": ""}
 
 

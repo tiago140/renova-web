@@ -1844,12 +1844,14 @@ function ModalLiberar({ rc, pendDados, aoFechar, aoLiberar }: { rc: RevisaoCompl
   const sugerida = notaSugerida(rc);
   const [nota, setNota] = useState<number>(sugerida.nota);
   const [coment, setComent] = useState('');
+  // Avaliação do vistoriador pela equipe: opcional (Tiago, 01/12/2026). Só é gravada se a pessoa marcar.
+  const [avaliar, setAvaliar] = useState(false);
   async function liberar() {
     // Tiago, 01/12/2026: a equipe libera a qualquer momento; nada trava (nota e motivo viram recomendação).
     setSalvando(true);
     setErro('');
     try {
-      try { await avaliarVistoriador(rc.resumo.id, nota, coment || sugerida.motivo); } catch { /* a nota não segura a liberação */ }
+      if (avaliar) { try { await avaliarVistoriador(rc.resumo.id, nota, coment || sugerida.motivo); } catch { /* a nota não segura a liberação */ } }
       await dados.liberar(rc.resumo.id);
       aviso('Vistoria liberada. Laudo e links já podem ser usados.');
       aoLiberar();
@@ -1895,7 +1897,11 @@ function ModalLiberar({ rc, pendDados, aoFechar, aoLiberar }: { rc: RevisaoCompl
       {b.dados && !pode && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{b.dados.master ? 'Vistoria que ainda não foi concluída e enviada pelo app não pode ser liberada.' : 'Resolva os pontos em vermelho para liberar.'}</span></div>}
       {b.dados && (
         <div className="nota-liberar">
-          <div className="forte">Nota do vistoriador nesta vistoria <span className="suave pequeno">(obrigatória)</span></div>
+          <label className="linha" style={{ gap: 8, alignItems: 'center', cursor: 'pointer' }}>
+            <input type="checkbox" checked={avaliar} onChange={(e) => setAvaliar(e.target.checked)} />
+            <span className="forte">Avaliar o vistoriador nesta vistoria <span className="suave pequeno">(opcional)</span></span>
+          </label>
+          {avaliar && (<>
           <div className="linha" style={{ gap: 6, margin: '6px 0' }} role="radiogroup" aria-label="Nota de 1 a 5">
             {[1, 2, 3, 4, 5].map((n) => (
               <button key={n} type="button" className={`nota-bt${nota === n ? ' ativa' : ''}`} aria-pressed={nota === n} onClick={() => setNota(n)}>{n}</button>
@@ -1903,8 +1909,9 @@ function ModalLiberar({ rc, pendDados, aoFechar, aoLiberar }: { rc: RevisaoCompl
             <span className="suave pequeno" style={{ marginLeft: 6 }}>Sugerida: {sugerida.nota} · {sugerida.motivo}</span>
           </div>
           <input className="campo" style={{ width: '100%' }} value={coment} onChange={(e) => setComent(e.target.value)} maxLength={300}
-            placeholder={nota <= 3 ? 'Motivo da nota (obrigatório)' : 'Comentário (opcional)'} />
+            placeholder={nota <= 3 ? 'Motivo da nota (recomendado)' : 'Comentário (opcional)'} />
           <div className="suave pequeno" style={{ marginTop: 4 }}>5 sem correção · 4 só escrita · 3 correção de fato ou foto · 2 pedido para refazer · 1 refazer grave. Ainda não entra no pagamento.</div>
+          </>)}
         </div>
       )}
       {erro && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{erro}</span></div>}
