@@ -519,7 +519,11 @@ def _quadro_item(it, cor_tipo, rot_ant="Entrada", rot_atual="Saída", mostrar_an
         selo, cor = SELO_SAIDA.get(_sem_acento(it.get("classificacao") or ""), ("Reparo necessário", VERMELHO))
         if _sem_acento(it.get("classificacao") or "") == "manutencao":
             reparo = reparo_sem_prefixo(reparo) or "Avaliar e reparar"
-    linhas.append([Selo(selo, cor, _txt(reparo), solido=False)])
+    # Sem redundância (Tiago, 01/12/2026): quando o reparo repete o texto da saída, fica só o selo
+    # ("Reparo necessário") depois da descrição; o texto não é impresso duas vezes.
+    _n = lambda x: " ".join(_sem_acento(str(x or "")).lower().replace(".", " ").replace(",", " ").split())
+    repetido = not rev and not it.get("faxina") and _n(reparo) == _n(it.get("descricao"))
+    linhas.append([Selo(selo, cor, None if repetido else _txt(reparo), solido=False)])
     t = Table(linhas, colWidths=[LARGURA_UTIL], splitInRow=1)
     t.setStyle(TableStyle([
         ("LINEBELOW", (0, -1), (-1, -1), 0, colors.white),
