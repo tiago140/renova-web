@@ -157,7 +157,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
           <Link className="btn" to={`/vistorias/${id}/texto`} target="_blank" rel="noopener"
             title="Abre o texto corrido numa página separada, inteira, já com o Liberar"><Icone nome="olho" />Texto em nova página</Link>
         )}
-        {liberada || conta.master ? (
+        {liberada || conta.gestor ? (
           <Link className="btn" to={`/vistorias/${id}/laudo`}><Icone nome="imprimir" />Laudo para imprimir</Link>
         ) : (
           <button className="btn" disabled title="O laudo só pode ser impresso depois de liberado"><Icone nome="cadeado" />Laudo para imprimir</button>

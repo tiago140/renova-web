@@ -23,7 +23,7 @@ export default function LaudoImpressao() {
   const r = useCarregar(() => dados.vistoriaBasica(id), [id, conta.escopo.imobId]);
   const rc = r.dados;
   // ADM master: imprime em qualquer situação (a função do laudo também libera para ele).
-  const liberada = !!rc && (liberadaOuDepois(rc.situacao) || conta.master);
+  const liberada = !!rc && (liberadaOuDepois(rc.situacao) || conta.gestor); // equipe Renova imprime a qualquer momento (Tiago 01/12/2026)
   const web = useCarregar(
     () => (liberada && rc ? carregarLaudoWeb({ vistoriaId: id }, { tipo: rc.tipo, endereco: rc.endereco, codigo: rc.codigo_rv }) : Promise.resolve(null)),
     [id, liberada],
