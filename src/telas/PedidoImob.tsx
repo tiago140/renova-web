@@ -162,8 +162,9 @@ function Pedido({ existente }: { existente: Existente | null }) {
     if (ec) return setErro(ec);
     const ep = erroPartes(partes, garantia);
     if (ep) return setErro(ep);
+    // Tiago, 01/12/2026: a vistoria base é pedida, mas não trava o agendamento.
     const ei = erroInicial(tipo, inicial, a?.entrada_pdf_path ?? null, origemAtualImob, false);
-    if (ei) return setErro(ei);
+    if (ei && !confirm(`Falta a vistoria base: ${ei.replace(' Sem ele a saída não pode ser agendada.', '')}\n\nAgendar mesmo assim? Dá para anexar depois; o vistoriador começa sem ela.`)) return;
     setEnviando(true);
     try {
       await dados.imobEditarAgendamento({
@@ -208,7 +209,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
     const ep = erroPartes(partes, garantia);
     if (ep) return setErro(ep);
     const ei = erroInicial(tipo, inicial, null, null, false);
-    if (ei) return setErro(ei);
+    if (ei && !confirm(`Falta a vistoria base: ${ei.replace(' Sem ele a saída não pode ser agendada.', '')}\n\nAgendar mesmo assim? Dá para anexar depois; o vistoriador começa sem ela.`)) return;
     setEnviando(true);
     try {
       const r = await dados.imobAgendar({

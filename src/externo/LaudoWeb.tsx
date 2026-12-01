@@ -107,8 +107,8 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
             <h1 style={{ color: laudo.cor }}>{titulo}</h1>
           </div>
         )}
-        {saida && <RelacaoPendencias laudo={laudo} />}
         <Cartao laudo={laudo} logo={marca?.logo_url} />
+        {saida && <RelacaoPendencias laudo={laudo} />}
         <CartoesVistoria laudo={laudo} parte="fotos" />
 
         {laudo.consideracoes_iniciais_html && (
@@ -442,7 +442,7 @@ function RelacaoPendencias({ laudo }: { laudo: LaudoWebDados }) {
   return (
     <section className="lw-pend" aria-label="Relação de pendências">
       <h2>Relação de pendências</h2>
-      <p className="lw-pend-sub">{laudo.cabecalho?.imovel} · {laudo.codigo} · {total} {total === 1 ? 'pendência' : 'pendências'} em {blocos.length} {blocos.length === 1 ? 'ambiente' : 'ambientes'}</p>
+      <p className="lw-pend-sub">{total} {total === 1 ? 'pendência' : 'pendências'} em {blocos.length} {blocos.length === 1 ? 'ambiente' : 'ambientes'}</p>
       <p className="lw-pend-nota">Lista do que precisa ser feito no imóvel, por ambiente. Marque o quadrinho de cada item concluído. As fotos e os detalhes estão no laudo completo.</p>
       {!blocos.length && <p>Nenhuma pendência nesta vistoria.</p>}
       {blocos.map(({ a, itens }) => (

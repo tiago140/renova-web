@@ -160,8 +160,8 @@ function FormRescisao({ r }: { r: Rescisao }) {
   const [zip, setZip] = useState<File | null>(null);
   async function salvar() {
     setErro('');
-    // Tiago 26/11/2026: saída sem a entrada não agenda (o mesmo bloco obrigatório da Agenda).
-    if (extras && !extras.entrada) return setErro('Anexe o laudo da vistoria de entrada (PDF). Sem ele a saída não pode ser agendada.');
+    // Tiago, 01/12/2026: sem o laudo de entrada avisa e pergunta, mas agenda (antes travava).
+    if (extras && !extras.entrada && !confirm('Falta o laudo da vistoria de entrada (PDF).\n\nAgendar mesmo assim? Dá para anexar depois; o vistoriador começa sem a entrada.')) return;
     const h = horarioParaSalvar('SAIDA', horario);
     if (h.erro) return setErro(h.erro);
     setSalvando(true);
@@ -215,7 +215,7 @@ function FormRescisao({ r }: { r: Rescisao }) {
           <p className="ajuda" style={{ marginTop: 8 }}>Imóvel, m², mobília e todas as partes vão juntos para o agendamento e o laudo.</p>
         </section>
         <section className="card pilha">
-          <h2>Vistoria de entrada <span className="suave" style={{ fontWeight: 500 }}>(base · obrigatória)</span></h2>
+          <h2>Vistoria de entrada <span className="suave" style={{ fontWeight: 500 }}>(base · recomendada)</span></h2>
           {extras?.entrada ? (
             <div className="aviso aviso-ok"><Icone nome="ok" />Anexada: <b>{extras.entrada.nome}</b>. Ao agendar, a Nova lê o PDF e o vistoriador recebe no app para <b>montar a saída pelo PDF</b> ou <b>abrir o PDF</b>.</div>
           ) : (

@@ -48,10 +48,10 @@ export function erroInicial(tipo: TipoAgenda, v: ValorInicial | null, pdfAtual: 
   const rev = tipo === 'REVISTORIA';
   if (v?.modo === 'sistema') return null;
   if (!v && origemAtual) return null;
-  if (rev && !gestor) return 'Não encontramos a nossa vistoria de saída deste imóvel (mesmo código do contrato e endereço completo). Fale com a Renova para agendar a revistoria.';
+  if (rev && !gestor) return 'Não encontramos a nossa vistoria de saída deste imóvel (mesmo código do contrato e endereço completo).';
   if (v?.modo === 'pdf' && (v.arquivo || pdfAtual)) return null;
   if (!v && pdfAtual) return null;
-  return rev ? 'Escolha a vistoria de saída que serve de base (ou anexe o PDF).' : 'Anexe o laudo da vistoria de entrada (PDF). Sem ele a saída não pode ser agendada.';
+  return rev ? 'Escolha a vistoria de saída que serve de base (ou anexe o PDF).' : 'Anexe o laudo da vistoria de entrada (PDF).';
 }
 
 export function VistoriaInicial({ tipo, imovelId, codigoContrato, origemAtual, pdfAtual, zipAtual, valor, aoMudar, gestor }: {
