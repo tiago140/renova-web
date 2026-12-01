@@ -384,6 +384,8 @@ VARIANTES = {   # versões extras do laudo (o PDF oficial continua o completo co
     # parecer comparativo (tools/parecer_pdf.py): só os apontamentos, com classificação, responsável e providência
     "parecer": {"somente_reparo": False, "fotos_no_pdf": True, "parecer": True, "nome": "parecer comparativo"},
     "parecer_sem_fotos": {"somente_reparo": False, "fotos_no_pdf": False, "parecer": True, "nome": "parecer sem fotos"},
+    # Relação de pendências (Tiago, 01/12/2026): lista simples para o prestador, por ambiente, sem fotos.
+    "pendencias": {"somente_reparo": False, "fotos_no_pdf": False, "pendencias": True, "nome": "relação de pendências"},
 }
 
 
@@ -397,6 +399,8 @@ def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinatur
     conv = converter(d)
     if (op["somente_reparo"] or op.get("lado_a_lado")) and conv["gerador"] != "saida":
         raise Erro(400, "A versão só com os reparos existe para a vistoria de saída e a revistoria.")
+    if op.get("pendencias") and conv["gerador"] != "saida":
+        raise Erro(400, "A relação de pendências existe para a vistoria de saída e a revistoria.")
     if op.get("parecer") and conv.get("tipo") != "saida":
         raise Erro(400, "O parecer comparativo existe para a vistoria de saída.")
     if not assinaturas:   # sem a folha final ASSINATURAS
@@ -421,6 +425,9 @@ def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinatur
             laudo["rescisao_numero"] = (d.get("rescisao") or {}).get("numero")
             laudo["orcamento_fixin"] = d.get("orcamento_fixin") or None
             estat = gerar_parecer(laudo, str(arq), processos=0, fotos_no_pdf=op["fotos_no_pdf"])
+        elif op.get("pendencias"):
+            from pendencias_pdf import gerar_pendencias
+            estat = gerar_pendencias(conversor.para_pdf(conv), str(arq))
         else:
             estat = (gerar or conversor.gerar_pdf)(conv, str(arq), processos=0, **kw)
         dados = arq.read_bytes()
@@ -436,6 +443,8 @@ def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinatur
     nome = conversor.nome_do_arquivo(conv["laudo"])
     if op.get("parecer"):   # documento próprio, não uma versão do laudo
         nome = "Parecer_" + nome
+    if op.get("pendencias"):
+        nome = "Pendencias_" + nome
     url = _com_download(url, nome)
     return {"url": url, "versao": versao, "caminho": up["caminho"], "bytes": len(dados), "variante": variante,
             "registrado": False, "paginas": estat.get("paginas"), "fotos_falharam": len(falhas)}

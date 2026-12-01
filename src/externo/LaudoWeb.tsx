@@ -1012,6 +1012,8 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
           <option value="sem_fotos">Completo, sem fotos</option>
           {comReparos && <option value="reparo">Só reparos, com fotos</option>}
           {comReparos && <option value="reparo_sem_fotos">Só reparos, sem fotos</option>}
+          {/* Relação de pendências (01/12/2026): lista simples por ambiente, para entregar ao prestador. */}
+          {comReparos && <option value="pendencias">Relação de pendências (para o prestador)</option>}
           {comReparos && <option value="comparativo">{`${(laudo?.rotulo_anterior ?? 'Entrada')} × ${laudo?.tipo_rotulo ?? 'Saída'}, lado a lado`}</option>}
           {/* Parecer comparativo (30/11/2026): só na saída. Só os apontamentos, com classificação, responsável e providência. */}
           {comReparos && (laudo?.rotulo_anterior ?? 'Entrada') === 'Entrada' && <option value="parecer">Parecer comparativo, com fotos</option>}
