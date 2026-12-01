@@ -1,7 +1,7 @@
 // Vistorias: a tela "guarda-chuva" do agendamento ao laudo liberado. Junta a antiga Lista e a antiga Revisão
 // (Revisão = etapa "Em revisão" da esteira). Tudo fica no endereço: o menu abre /vistorias?etapa=revisao etc.
 // Gestor: rv_vistorias_painel (uma chamada). Imobiliária: só as dela, 4 etapas, sem ações de edição.
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useRef } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useConta } from '../conta';
 import { dados } from '../dados';
@@ -53,6 +53,15 @@ function TodasVistorias() {
   const aviso = useAviso();
   const est = useEstadoVistorias();
   const { de, ate, filtros, mudar } = est;
+  // Imobiliária (Tiago, 01/12/2026): a tela abre sempre nas LIBERADAS, que é o que ela procura primeiro. As outras
+  // etapas (em campo, agendada…) ela escolhe no filtro. Endereço que já traz etapa, alerta ou busca é respeitado.
+  const abriu = useRef(false);
+  useEffect(() => {
+    if (abriu.current) return;
+    abriu.current = true;
+    if (imob && !filtros.etapa && !filtros.alerta && !filtros.busca) mudar({ etapa: 'liberada' });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const chave = JSON.stringify([de, ate, filtros, conta.escopo.imobId]);
   const { dados: p, erro, carregando, recarregar } = useCarregar(
     () => carregarPainel(de, ate, filtros, conta.escopo, conta.imob?.nome ?? null), [chave], [chave], { aoVivo: 30000 });
