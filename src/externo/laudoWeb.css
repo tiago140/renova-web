@@ -46,6 +46,18 @@
 /* Versão "só reparos": cada item só com a situação atual e o REPARO NECESSÁRIO, sem o texto e as fotos da vistoria
    anterior (igual ao PDF dessa versão). */
 .lw-pagina:has(select[data-variante^="reparo"]) :is(.lw-quadro .ant, .lw-foto[data-anterior]) { display: none; }
+/* Versão "Relação de pendências": só a lista simples para o prestador; o resto do laudo some da tela e da impressão. */
+.lw-pend { display: none; }
+.lw-pagina:has(select[data-variante="pendencias"]) .lw-corpo > :not(.lw-pend) { display: none !important; }
+.lw-pagina:has(select[data-variante="pendencias"]) .lw-pend { display: block; }
+.lw-pend h2 { margin: 0 0 4px; font-size: 20px; letter-spacing: .04em; text-transform: uppercase; color: #b42318; }
+.lw-pend-sub { margin: 0 0 6px; font-weight: 600; }
+.lw-pend-nota { margin: 0 0 16px; font-size: 12.5px; color: #6b7684; }
+.lw-pend-amb { margin-bottom: 18px; break-inside: avoid-page; }
+.lw-pend-amb h3 { margin: 0 0 4px; font-size: 16px; color: #b42318; }
+.lw-pend-linha { display: flex; gap: 10px; align-items: flex-start; padding: 6px 0; border-bottom: 1px solid #e3e6ea; line-height: 1.45; break-inside: avoid; }
+.lw-pend-linha > i { flex: 0 0 14px; height: 14px; margin-top: 3px; border: 1.5px solid #1c2733; border-radius: 2px; }
+.lw-pend-linha .n { font-family: var(--mono, ui-monospace, monospace); font-weight: 700; color: #b42318; }
 /* Versão "Entrada × Saída, lado a lado": pares na ordem das fotos (anterior à esquerda, atual à direita). */
 .lw-foto-vazia { display: none; }
 .lw-pagina:has(select[data-variante="comparativo"]) .lw-fotos[data-pares] > .lw-foto { order: var(--par, 0); }

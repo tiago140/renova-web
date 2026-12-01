@@ -107,6 +107,7 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
             <h1 style={{ color: laudo.cor }}>{titulo}</h1>
           </div>
         )}
+        {saida && <RelacaoPendencias laudo={laudo} />}
         <Cartao laudo={laudo} logo={marca?.logo_url} />
         <CartoesVistoria laudo={laudo} parte="fotos" />
 
@@ -428,6 +429,32 @@ function SeloAlerta({ selo, cor }: { selo: string; cor: string }) {
   return <span className="lw-alerta" style={{ color: cor }}><i style={{ background: cor }}>!</i>{selo}</span>;
 }
 
+const semPontuacao = (t: string | null | undefined) => (t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.,]/g, ' ').replace(/\s+/g, ' ').trim();
+const mesmoTexto = (a: string | null | undefined, b: string | null | undefined) => semPontuacao(a) === semPontuacao(b);
+
+/** Relação de pendências (Tiago, 01/12/2026): a lista simples para o prestador — ambiente e, em cada linha, o
+ *  quadrinho de marcar, o número, o item e o que fazer. Só aparece com a versão "Relação de pendências" escolhida
+ *  (laudoWeb.css esconde o resto). Revistoria: só o que foi reprovado. */
+function RelacaoPendencias({ laudo }: { laudo: LaudoWebDados }) {
+  const blocos = laudo.ambientes.map((a) => ({ a, itens: a.itens.filter(ehItemSaida).filter((i) => semPontuacao(i.selo) !== 'aprovado') })).filter((b) => b.itens.length);
+  const total = blocos.reduce((s, b) => s + b.itens.length, 0);
+  const texto = (i: ItemSaidaWeb) => (!i.atual ? i.reparo : mesmoTexto(i.reparo, i.atual) || !i.reparo ? i.atual : `${i.atual.replace(/[.\s]+$/, '')}. Reparo: ${i.reparo}`);
+  return (
+    <section className="lw-pend" aria-label="Relação de pendências">
+      <h2>Relação de pendências</h2>
+      <p className="lw-pend-sub">{laudo.cabecalho?.imovel} · {laudo.codigo} · {total} {total === 1 ? 'pendência' : 'pendências'} em {blocos.length} {blocos.length === 1 ? 'ambiente' : 'ambientes'}</p>
+      <p className="lw-pend-nota">Lista do que precisa ser feito no imóvel, por ambiente. Marque o quadrinho de cada item concluído. As fotos e os detalhes estão no laudo completo.</p>
+      {!blocos.length && <p>Nenhuma pendência nesta vistoria.</p>}
+      {blocos.map(({ a, itens }) => (
+        <div key={a.id ?? a.numero} className="lw-pend-amb">
+          <h3>{Number(a.numero) || a.numero} - {a.nome}</h3>
+          {itens.map((i) => <div key={i.numero + i.nome} className="lw-pend-linha"><i aria-hidden /><span><span className="n">{i.numero}</span> - <b>{i.nome}:</b> {texto(i)}</span></div>)}
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function QuadroSaida({ i, a, laudo, abrir }: { i: ItemSaidaWeb; a: AmbienteWeb; laudo: LaudoWebDados; abrir: AbrirFotos }) {
   const ant = laudo.rotulo_anterior ?? 'Entrada';
   const fotos = [...i.fotos, ...i.fotos_anteriores];
@@ -437,7 +464,8 @@ function QuadroSaida({ i, a, laudo, abrir }: { i: ItemSaidaWeb; a: AmbienteWeb; 
         <div className="tit"><span className="lw-num">{i.numero}</span> {i.nome}{i.novo && <span className="novo">ITEM NOVO</span>}</div>
         {i.anterior && <p className="ant"><span className="rot">{ant.toUpperCase()}:</span> {i.anterior}</p>}
         {i.atual !== null && <p className="atu"><span className="rot">{laudo.tipo_rotulo.toUpperCase()}:</span> {i.atual}</p>}
-        <div className="rep"><SeloAlerta selo={i.selo} cor={i.selo_cor} /><b>{i.reparo}</b></div>
+        {/* Sem redundância (Tiago, 01/12/2026): reparo igual ao texto da saída não é escrito duas vezes; fica o selo. */}
+        <div className="rep"><SeloAlerta selo={i.selo} cor={i.selo_cor} />{!mesmoTexto(i.reparo, i.atual) && <b>{i.reparo}</b>}</div>
       </div>
       {fotos.length > 0 && <GradeFotos fotos={fotos} ambiente={a.nome} tipo={laudo.tipo_rotulo} abrir={abrir} inicioAnteriores={i.fotos.length} rotuloAnterior={ant} />}
     </div>
