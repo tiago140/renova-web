@@ -18,6 +18,7 @@ import { corDoTipo, corTipo, diaLongo, hojeIso, HORARIOS, mensagemErro, rotuloTi
 import { SegVisao, destinoLinha, haQuanto, imobPodeEditar, textoFotos, type VisaoLista } from './Lista';
 import { iniciais, nomeImob, nomeLugar } from './rotulos';
 import { baixarXlsx } from '../../dados/xlsx';
+import { DEMO } from '../../config';
 
 /** Locador e locatário do agendamento (só nomes; no máximo 2 por lado, ou empresa + 1 nome). Vem de rv_agendas_partes_resumo. */
 export type PartesV = Record<string, { locador: string[]; locatario: string[] }>;
@@ -84,7 +85,7 @@ function Andamento({ l, imob }: { l: LinhaV; imob: boolean }) {
 
 /** Acesso rápido da linha (Tiago, 28/11/2026): baixar o laudo, o ZIP das fotos e copiar os links de fotos e de
  *  contestação sem abrir a vistoria. PDF e ZIP abrem a vistoria já baixando; os links são lidos na hora e copiados. */
-interface FixinV { id?: string; numero?: string | number; status?: string; status_txt?: string; total?: number | null; pdf_url?: string | null; prazo_dias?: number | null; erro?: string; pedido_em?: string }
+interface FixinV { id?: string; numero?: string | number; status?: string; status_txt?: string; total?: number | null; pdf_url?: string | null; pdf2_url?: string | null; prazo_dias?: number | null; erro?: string; pedido_em?: string; itens?: { ambiente?: string; servico: string; descricao?: string | null; valor: number }[]; expira_em?: string | null; expirado?: boolean; aprovado_em?: string | null; aprovado_por?: string; rodada?: number }
 const brl = (n: number | null | undefined) => (n ?? 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
 /** Orçamento da FixIn ligado à vistoria: pede (uma vez) e mostra o que voltou, sem sair da lista. */
@@ -93,12 +94,24 @@ function ModalOrcamentoFixin({ v, endereco, aoFechar }: { v: string; endereco: s
   const [d, setD] = useState<{ fixin: FixinV | null; reparos: number; itens: number } | null>(null);
   const [erro, setErro] = useState('');
   const [ocupado, setOcupado] = useState(false);
-  async function chamar(acao: 'fixin_vistoria' | 'fixin_vistoria_pedir') {
+  const [baixou, setBaixou] = useState(false);
+  async function chamar(acao: 'fixin_vistoria' | 'fixin_vistoria_pedir' | 'fixin_vistoria_aprovar', novo = false) {
     setOcupado(true); setErro('');
+    if (DEMO) {   // modo demonstração: orçamento fictício, sem ir ao servidor
+      const itens = [['1.1 - Paredes', '1 - Cozinha', 'Pintura usada, fazer pintura na mesma cor.', 980], ['1.2 - Pia', '1 - Cozinha', 'Filtro com vazamento, fazer reparo.', 260], ['3.2 - Gabinete', '3 - Banheiro', 'Lateral com inchamento leve, fazer reparo geral.', 748], ['4.1 - Paredes', '4 - Dormitório 1', 'Pintura usada, fazer pintura.', 1429], ['5.1 - Paredes', '5 - Dormitório 2', 'Pintura usada na cor branca, fazer pintura na mesma cor.', 1429]]
+        .map(([servico, ambiente, descricao, valor]) => ({ servico: String(servico), ambiente: String(ambiente), descricao: String(descricao), valor: Number(valor) }));
+      const base: FixinV = { id: 'demo', numero: 'RV-ORC-0002', status: 'enviado', status_txt: 'Orçamento pronto', total: 4846, pdf_url: '#', pdf2_url: '#', pedido_em: new Date().toISOString(), itens };
+      setD({ fixin: acao === 'fixin_vistoria_aprovar' ? { ...base, numero: 'ORC-0190', status: 'aprovado', aprovado_em: new Date().toISOString(), aprovado_por: 'equipe Renova' } : base, reparos: 5, itens: 5 });
+      setOcupado(false); return;
+    }
     try {
-      const r = await sb().functions.invoke('devolucao', { body: { acao, vistoria_id: v } });
-      const j = r.data as { ok?: boolean; motivo?: string; fixin?: FixinV | null; reparos?: number; itens?: number } | null;
+      const r = await sb().functions.invoke('devolucao', { body: { acao, vistoria_id: v, novo } });
+      let j = r.data as { ok?: boolean; motivo?: string; fixin?: FixinV | null; reparos?: number; itens?: number } | null;
+      // recusa do servidor (ex.: "ainda tem item sem valor"): o motivo vem no corpo da resposta de erro
+      if (r.error && !j) { try { j = await (r.error as { context?: Response }).context?.json() ?? null; } catch { /* sem corpo */ } }
       if (r.error || !j?.ok) throw new Error(j?.motivo ?? r.error?.message ?? 'A FixIn não respondeu.');
+      if (acao === 'fixin_vistoria_aprovar') aviso(`Orçamento nº ${j.fixin?.numero ?? '—'} aprovado. O pagamento segue direto com a FixIn.`);
+      if (acao === 'fixin_vistoria_pedir' && novo) setBaixou(false);
       setD((x) => ({ fixin: j.fixin ?? null, reparos: j.reparos ?? x?.reparos ?? j.itens ?? 0, itens: j.itens ?? 0 }));
       if (acao === 'fixin_vistoria_pedir') aviso(j.fixin?.erro ? `FixIn: ${j.fixin.erro}` : `Pedido enviado à FixIn (nº ${j.fixin?.numero ?? '—'}).`, !!j.fixin?.erro);
     } catch (e) { setErro(mensagemErro(e)); } finally { setOcupado(false); }
@@ -106,8 +119,23 @@ function ModalOrcamentoFixin({ v, endereco, aoFechar }: { v: string; endereco: s
   useEffect(() => { void chamar('fixin_vistoria'); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [v]);
   const f = d?.fixin;
   const pronto = f?.total != null;
+  // Validade (Tiago, 01/12/2026): o pré-orçamento fica 15 dias na FixIn. Sem aprovação, no 14º dia já dá para pedir
+  // outro; no 15º ele é excluído lá e some daqui. Aprovado não vence.
+  const aprovado = ['aprovado', 'em_execucao', 'finalizado'].includes(f?.status ?? '');
+  const fim = f?.expira_em ? new Date(f.expira_em) : f?.pedido_em ? new Date(new Date(f.pedido_em).getTime() + 15 * 864e5) : null;
+  const faltam = fim ? Math.ceil((fim.getTime() - Date.now()) / 864e5) : null;
+  const vencido = !aprovado && (f?.expirado === true || (faltam != null && faltam <= 0));
+  const podeNovo = !aprovado && (vencido || (faltam != null && faltam <= 1));
+  function baixarOsDois() {
+    for (const u of [f?.pdf_url, f?.pdf2_url]) if (u) window.open(u, '_blank', 'noopener');
+    setBaixou(true);
+  }
+  function aprovar() {
+    if (!f || !window.confirm(`Aprovar o Orçamento 1 (o mais barato), de ${brl(f.total)}?\n\nEle vira orçamento definitivo na FixIn. O pagamento e a execução seguem direto com a FixIn.`)) return;
+    void chamar('fixin_vistoria_aprovar');
+  }
   return (
-    <Modal titulo="Orçamento · FixIn" aoFechar={aoFechar} largura={480}>
+    <Modal titulo="Orçamento · FixIn" aoFechar={aoFechar} largura={600}>
       <div className="pilha-p">
         <div className="suave pequeno">{endereco}</div>
         {!d && !erro && <div className="suave">Consultando a FixIn…</div>}
@@ -122,25 +150,62 @@ function ModalOrcamentoFixin({ v, endereco, aoFechar }: { v: string; endereco: s
         )}
         {d && f?.id && (
           <>
-            <div className="linha-entre" style={{ gap: 8, flexWrap: 'wrap' }}>
-              <b>FixIn nº {String(f.numero ?? '—')}</b>
-              <span className={`selo ${pronto ? 'selo-verde' : 'selo-aviso'}`}>{f.status_txt ?? (pronto ? 'Orçado' : 'Recebido pela FixIn')}</span>
+            <div className="fx-topo">
+              <div><span className="fx-rot">Pedido na FixIn</span><b>{String(f.numero ?? '—')}</b></div>
+              <span className={`selo ${aprovado ? 'selo-verde' : vencido ? 'selo-vermelho' : pronto ? 'selo-verde' : 'selo-aviso'}`}>{aprovado ? 'Aprovado' : vencido ? 'Expirado' : f.status_txt ?? (pronto ? 'Orçamento pronto' : 'Recebido pela FixIn')}</span>
             </div>
-            {pronto
-              ? <div style={{ fontSize: '1.5rem', fontWeight: 800 }}>{brl(f.total)}{f.prazo_dias ? <span className="suave pequeno" style={{ fontWeight: 500 }}> · execução em {f.prazo_dias} dia(s)</span> : null}</div>
-              : <div className="suave pequeno">A FixIn ainda não publicou o orçamento. Ele aparece aqui sozinho quando ela publicar.</div>}
-            {/* validade (Tiago, 01/12/2026): os orçamentos da Renova ficam 15 dias na FixIn e depois são excluídos */}
-            {(() => {
-              if (!f.pedido_em) return <div className="aviso"><Icone nome="info" /><span>O orçamento fica disponível por <b>15 dias</b>. Depois ele é excluído da FixIn e é preciso pedir de novo.</span></div>;
-              const fim = new Date(new Date(f.pedido_em).getTime() + 15 * 864e5), faltam = Math.ceil((fim.getTime() - Date.now()) / 864e5);
-              return faltam > 0
-                ? <div className="aviso"><Icone nome="info" /><span>Disponível por <b>15 dias</b>: até {fim.toLocaleDateString('pt-BR')} ({faltam === 1 ? 'falta 1 dia' : `faltam ${faltam} dias`}). Depois ele é excluído da FixIn e é preciso pedir de novo.</span></div>
-                : <div className="aviso aviso-erro"><Icone nome="alerta" /><span>O prazo de 15 dias deste orçamento terminou em {fim.toLocaleDateString('pt-BR')}. Ele pode já ter sido excluído da FixIn: peça um novo.</span></div>;
-            })()}
-            <div className="linha" style={{ gap: 8, flexWrap: 'wrap' }}>
-              {f.pdf_url && <a className="btn btn-primario" href={f.pdf_url} target="_blank" rel="noreferrer"><Icone nome="baixo" tam={16} />Abrir o orçamento (PDF)</a>}
-              <button className="btn" disabled={ocupado} onClick={() => chamar('fixin_vistoria')}><Icone nome="refazer" tam={14} />{ocupado ? 'Consultando…' : 'Atualizar'}</button>
+            {!pronto && !vencido && <div className="aviso"><Icone nome="relogio" /><span>A FixIn está montando os dois orçamentos. Eles aparecem aqui sozinhos, juntos, quando ficarem prontos.</span></div>}
+            {pronto && !vencido && (
+              <div className="fx-opcoes">
+                <div className={`fx-op fx-op1${aprovado ? ' fx-aprovado' : ''}`}>
+                  <div className="fx-op-cab"><span>Orçamento 1</span><em>{aprovado ? 'Aprovado' : 'Mais barato'}</em></div>
+                  <div className="fx-valor">{brl(f.total)}</div>
+                  <div className="fx-sub">{f.prazo_dias ? `Execução em ${f.prazo_dias} dia(s)` : 'É este que vale na aprovação'}</div>
+                  {f.pdf_url && <a className="btn btn-p" href={f.pdf_url} target="_blank" rel="noreferrer" onClick={() => setBaixou(true)}><Icone nome="baixo" tam={14} />Abrir PDF</a>}
+                </div>
+                <div className="fx-op">
+                  <div className="fx-op-cab"><span>Orçamento 2</span><em className="fx-cinza">30% acima</em></div>
+                  <div className="fx-valor fx-valor2">{brl(Math.round((f.total ?? 0) * 1.3 * 100) / 100)}</div>
+                  <div className="fx-sub">Valor aproximado; o exato está no PDF</div>
+                  {f.pdf2_url ? <a className="btn btn-p" href={f.pdf2_url} target="_blank" rel="noreferrer" onClick={() => setBaixou(true)}><Icone nome="baixo" tam={14} />Abrir PDF</a> : <span className="suave pequeno">PDF ainda não enviado</span>}
+                </div>
+              </div>
+            )}
+            {pronto && !vencido && (f.itens?.length ?? 0) > 0 && (
+              <details className="fx-itens">
+                <summary>Ver os {f.itens!.length} itens do Orçamento 1</summary>
+                <table>
+                  <tbody>
+                    {f.itens!.map((i, k) => (
+                      <tr key={k}>
+                        <td><b>{i.servico}</b>{i.ambiente ? <span> · {i.ambiente}</span> : null}{i.descricao ? <div>{i.descricao}</div> : null}</td>
+                        <td>{brl(i.valor)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot><tr><td>Total</td><td>{brl(f.total)}</td></tr></tfoot>
+                </table>
+              </details>
+            )}
+            {aprovado ? (
+              <div className="aviso"><Icone nome="ok" /><span><b>Aprovado</b>{f.aprovado_em ? ` em ${new Date(f.aprovado_em).toLocaleDateString('pt-BR')}` : ''}{f.aprovado_por ? ` por ${f.aprovado_por}` : ''}. O pagamento e a execução seguem direto com a FixIn.</span></div>
+            ) : vencido ? (
+              <div className="aviso aviso-erro"><Icone nome="alerta" /><span>O prazo de <b>15 dias</b> deste orçamento terminou{fim ? ` em ${fim.toLocaleDateString('pt-BR')}` : ''} e ele foi excluído da FixIn. Peça um novo.</span></div>
+            ) : (
+              <div className="fx-prazo">
+                <div className="fx-prazo-txt"><Icone nome="relogio" tam={14} /><span>Disponível por <b>15 dias</b>{fim ? <>, até <b>{fim.toLocaleDateString('pt-BR')}</b> ({faltam === 1 ? 'falta 1 dia' : `faltam ${faltam} dias`})</> : null}. Sem aprovação, é excluído da FixIn.</span></div>
+                {faltam != null && <div className="fx-barra"><i style={{ width: `${Math.max(4, Math.min(100, (faltam / 15) * 100))}%` }} className={faltam <= 3 ? 'fx-fim' : ''} /></div>}
+              </div>
+            )}
+            <div className="fx-acoes">
+              {!vencido && f.pdf_url && f.pdf2_url && <button className="btn" onClick={baixarOsDois}><Icone nome="baixo" tam={16} />Baixar os 2 PDFs</button>}
+              {pronto && !aprovado && !vencido && (
+                <button className="btn btn-ok" disabled={ocupado || !baixou} title={baixou ? 'Aprova o Orçamento 1, o mais barato' : 'Abra ou baixe os orçamentos antes de aprovar'} onClick={aprovar}><Icone nome="ok" tam={16} />{ocupado ? 'Aprovando…' : 'Aprovar orçamento'}</button>
+              )}
+              {podeNovo && <button className="btn" disabled={ocupado} onClick={() => chamar('fixin_vistoria_pedir', true)}><Icone nome="ferramenta" tam={14} />{ocupado ? 'Enviando…' : 'Pedir novo orçamento'}</button>}
+              <button className="btn btn-fantasma" disabled={ocupado} onClick={() => chamar('fixin_vistoria')}><Icone nome="refazer" tam={14} />{ocupado ? 'Consultando…' : 'Atualizar'}</button>
             </div>
+            {pronto && !aprovado && !vencido && !baixou && <div className="suave pequeno">Abra os orçamentos para liberar o botão de aprovar. A aprovação vale sempre para o Orçamento 1.</div>}
           </>
         )}
       </div>
@@ -469,6 +534,11 @@ export function Tabela({ p, imob, visao, aoVisao, titulo, aoLiberar, liberando, 
   useEffect(() => {
     let vivo = true;
     if (!idsAgenda) { setPartes({}); return; }
+    if (DEMO) {   // modo demonstração: nomes fictícios, sem ir ao servidor
+      const P = ['Marina Duarte Lopes', 'Henrique Sales Moura', 'Construtora Vale Verde Ltda', 'Celina Prado Teixeira'], L = ['Rafael Antunes Prado', 'Bianca Nogueira Reis', 'Otávio Mendes Faria', 'Lívia Campos Arruda'];
+      setPartes(Object.fromEntries(idsAgenda.split(',').map((id, i) => [id, { locador: [P[i % P.length]], locatario: [L[i % L.length]] }])));
+      return;
+    }
     void sb().rpc('rv_agendas_partes_resumo', { p_agendas: idsAgenda.split(',') }).then((r) => { if (vivo && !r.error) setPartes((r.data as PartesV | null) ?? {}); });
     return () => { vivo = false; };
   }, [idsAgenda]);

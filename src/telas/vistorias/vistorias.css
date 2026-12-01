@@ -332,3 +332,34 @@
 .vtt-partes b { font-weight: 700; color: var(--texto-2, #5b6676); flex: none; }
 .vtt-partes span { white-space: normal; }
 .vtt-partes span + span::before { content: " · "; }
+
+/* Orçamento FixIn na vistoria: os dois orçamentos lado a lado (Tiago, 01/12/2026) */
+.fx-topo { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.fx-topo > div { display: flex; flex-direction: column; line-height: 1.2; }
+.fx-rot { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.fx-topo b { font-size: 16px; color: var(--ink); }
+.fx-opcoes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.fx-op { border: 1px solid var(--line); border-radius: 12px; padding: 14px; display: flex; flex-direction: column; gap: 6px; background: var(--panel); min-width: 0; }
+.fx-op1 { border: 2px solid var(--ok); background: color-mix(in srgb, var(--ok) 6%, var(--panel)); }
+.fx-op-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.fx-op-cab span { font-weight: 700; color: var(--ink); }
+.fx-op-cab em { font-style: normal; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; background: var(--ok); color: #fff; white-space: nowrap; }
+.fx-op-cab em.fx-cinza { background: var(--line); color: var(--muted); }
+.fx-valor { font-size: 1.55rem; font-weight: 800; color: var(--ink); line-height: 1.15; overflow-wrap: anywhere; }
+.fx-valor2 { color: var(--muted); }
+.fx-sub { font-size: 11.5px; color: var(--muted); min-height: 2.6em; }
+.fx-op .btn { align-self: flex-start; }
+.fx-itens { border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; }
+.fx-itens summary { cursor: pointer; padding: 10px 0; font-weight: 600; font-size: 12.5px; color: var(--ink); }
+.fx-itens table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 10px; }
+.fx-itens td { padding: 7px 0; border-top: 1px solid var(--line); vertical-align: top; }
+.fx-itens td:last-child { text-align: right; white-space: nowrap; padding-left: 12px; font-weight: 600; }
+.fx-itens td span, .fx-itens td div { color: var(--muted); }
+.fx-itens tfoot td { font-weight: 800; color: var(--ink); }
+.fx-prazo { display: flex; flex-direction: column; gap: 6px; }
+.fx-prazo-txt { display: flex; gap: 6px; align-items: flex-start; font-size: 12px; color: var(--muted); }
+.fx-barra { height: 5px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.fx-barra i { display: block; height: 100%; border-radius: 999px; background: var(--ok); }
+.fx-barra i.fx-fim { background: var(--pendente); }
+.fx-acoes { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+@media (max-width: 520px) { .fx-opcoes { grid-template-columns: 1fr; } }
