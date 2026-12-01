@@ -17,6 +17,12 @@ import { rotuloEtapa, type EtapaV, type LinhaV, type PainelV } from '../../dados
 import { corDoTipo, corTipo, diaLongo, hojeIso, HORARIOS, mensagemErro, rotuloTipo, somarDias, urlDoLink } from '../../util';
 import { SegVisao, destinoLinha, haQuanto, imobPodeEditar, textoFotos, type VisaoLista } from './Lista';
 import { iniciais, nomeImob, nomeLugar } from './rotulos';
+import { baixarXlsx } from '../../dados/xlsx';
+
+/** Locador e locatário do agendamento (só nomes; no máximo 2 por lado, ou empresa + 1 nome). Vem de rv_agendas_partes_resumo. */
+export type PartesV = Record<string, { locador: string[]; locatario: string[] }>;
+const textoPartes = (x: { locador: string[]; locatario: string[] } | undefined) =>
+  x ? [x.locador.join(' / '), x.locatario.join(' / ')].filter(Boolean).join(' - ') : '';
 
 const PASSOS = ['Agendada', 'Em campo', 'Revisão', 'Liberada'];
 const PASSO: Record<EtapaV, number> = { agendada: 0, frustrada: 1, campo: 1, recebida: 2, revisao: 2, ajustes: 2, liberada: 3, contestacao: 3 };
@@ -292,7 +298,7 @@ function ModalReplicar({ agendaId, tipo, endereco, aoFechar }: { agendaId: strin
   );
 }
 
-function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; aoLiberar: (l: LinhaV) => void; liberando: boolean }) {
+function Linha({ l, imob, aoLiberar, liberando, partes }: { l: LinhaV; imob: boolean; aoLiberar: (l: LinhaV) => void; liberando: boolean; partes?: PartesV[string] }) {
   const navegar = useNavigate();
   const aviso = useAviso();
   const { master } = useConta();
@@ -378,6 +384,13 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
         {l.codigo_rv && cli && editCli === null && <div className="vtt-cli">Contrato {cli}</div>}
         {/* tipo bem visível (Tiago, 28/11/2026): cor cheia, caixa alta e uma seta por tipo */}
         <span className={`selo vtt-tipo ${corTipo(l.tipo)}`}>{laudoPronto && <Icone nome="cadeado" tam={11} />}{rotuloTipo(l.tipo)}</span>
+        {/* locador e locatário em letra pequena, embaixo do tipo (Tiago, 01/12/2026) */}
+        {partes && (partes.locador.length > 0 || partes.locatario.length > 0) && (
+          <div className="vtt-partes">
+            {partes.locador.length > 0 && <div title={`Locador: ${partes.locador.join(' / ')}`}><b>Prop.</b> {partes.locador.map((n, i) => <span key={i}>{n}</span>)}</div>}
+            {partes.locatario.length > 0 && <div title={`Locatário: ${partes.locatario.join(' / ')}`}><b>Loc.</b> {partes.locatario.map((n, i) => <span key={i}>{n}</span>)}</div>}
+          </div>
+        )}
       </td>
       <td className="vtt-c-imovel" data-rot="Imóvel">
         <div className="vtt-end" title={l.endereco ?? ''}>{l.endereco || 'Sem endereço'}</div>
@@ -442,6 +455,27 @@ export function Tabela({ p, imob, visao, aoVisao, titulo, aoLiberar, liberando, 
   const [qtd, setQtd] = useState(50);
   const [legenda, setLegenda] = useState(false);
   useEffect(() => setQtd(50), [p]);
+  const [partes, setPartes] = useState<PartesV>({});
+  const idsAgenda = [...new Set(p.linhas.map((l) => l.agenda_id).filter((x): x is string => !!x))].sort().join(',');
+  useEffect(() => {
+    let vivo = true;
+    if (!idsAgenda) { setPartes({}); return; }
+    void sb().rpc('rv_agendas_partes_resumo', { p_agendas: idsAgenda.split(',') }).then((r) => { if (vivo && !r.error) setPartes((r.data as PartesV | null) ?? {}); });
+    return () => { vivo = false; };
+  }, [idsAgenda]);
+  /** Excel da lista que está na tela (com os filtros aplicados): uma vistoria por linha, com proprietário e locatário. */
+  function exportar() {
+    const linhas = p.linhas.filter((l, i, a) => a.findIndex((x) => x.chave === l.chave) === i).map((l) => {
+      const ag = l.agendada_para ?? l.data, x = l.agenda_id ? partes[l.agenda_id] : undefined;
+      const quem = textoPartes(x);
+      return [ag ? new Date(ag).toLocaleDateString('pt-BR') : '', l.agendada_para ? hora(l.agendada_para) : '', l.codigo_rv ?? '', l.codigo_imovel ?? '', rotuloTipo(l.tipo),
+        [l.endereco ?? '', quem].filter(Boolean).join(' · '), l.endereco ?? '', l.cidade ? nomeLugar(l.cidade) : '', x?.locador.join(' / ') ?? '', x?.locatario.join(' / ') ?? '',
+        nomeImob(l.imobiliaria), l.vistoriador ?? '', l.cancelada ? 'Cancelada' : rotuloEtapa(l.etapa, imob), l.obs ?? ''];
+    });
+    baixarXlsx(`vistorias_${hojeIso()}.xlsx`, [{ nome: 'Vistorias',
+      cabecalho: ['Dia', 'Horário', 'Código', 'Contrato', 'Tipo', 'Endereço com prop - locatário', 'Endereço', 'Cidade', 'Proprietário', 'Locatário', 'Imobiliária', 'Vistoriador', 'Situação', 'Observação'],
+      linhas, larguras: [11, 8, 18, 12, 13, 70, 42, 16, 30, 30, 26, 22, 16, 30] }]);
+  }
   // Chave única por linha (uma linha repetida deixava linhas velhas na tela ao trocar o filtro) e dias em ordem: as
   // canceladas vêm no fim da lista e, sem ordenar, o mesmo dia virava dois grupos com a mesma chave.
   const vistas = new Set<string>();
@@ -463,6 +497,7 @@ export function Tabela({ p, imob, visao, aoVisao, titulo, aoLiberar, liberando, 
       <div className="vt-lista-cab">
         <h2>{titulo}<small>{p.total_linhas} {p.total_linhas === 1 ? 'vistoria' : 'vistorias'}</small></h2>
         <div className="vtt-cab-dir">
+          {p.linhas.length > 0 && <button className="btn btn-fantasma" title="Baixa em Excel a lista que está na tela, com os filtros aplicados" onClick={exportar}><Icone nome="baixar" tam={15} />Exportar Excel</button>}
           <button className="btn btn-fantasma" aria-expanded={legenda} onClick={() => setLegenda((v) => !v)}>
             <Icone nome="info" tam={15} />{legenda ? 'Fechar explicação' : 'Como ler'}
           </button>
@@ -483,7 +518,7 @@ export function Tabela({ p, imob, visao, aoVisao, titulo, aoLiberar, liberando, 
               {dias.map((g, gi) => (
                 <tbody key={`${g.d}#${gi}`}>
                   <tr className="vtt-dia"><th colSpan={6} scope="colgroup">{nomeDia(g.d)}<span>{g.itens.length}</span></th></tr>
-                  {g.itens.map((l) => <Linha key={l.chave} l={l} imob={imob} aoLiberar={aoLiberar} liberando={liberando === l.chave} />)}
+                  {g.itens.map((l) => <Linha key={l.chave} l={l} imob={imob} aoLiberar={aoLiberar} liberando={liberando === l.chave} partes={l.agenda_id ? partes[l.agenda_id] : undefined} />)}
                 </tbody>
               ))}
             </table>

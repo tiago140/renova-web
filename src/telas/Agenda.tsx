@@ -678,12 +678,17 @@ function ExportarAgenda({ de, ate, aoFechar }: { de: string; ate: string; aoFech
         return linhas;
       };
       const alfa = (a: string, b: string) => a.localeCompare(b, 'pt-BR');
+      // proprietário e locatário (só nomes) junto do endereço e em colunas próprias (Tiago, 01/12/2026)
+      const rp = await sb().rpc('rv_agendas_partes_resumo', { p_agendas: ord.map((a) => a.id) });
+      const partes = ((rp.error ? null : rp.data) ?? {}) as Record<string, { locador: string[]; locatario: string[] }>;
+      const prop = (a: Agendamento) => partes[a.id]?.locador.join(' / ') ?? '', loc = (a: Agendamento) => partes[a.id]?.locatario.join(' / ') ?? '';
+      const comPartes = (a: Agendamento) => [a.imovel, [prop(a), loc(a)].filter(Boolean).join(' - ')].filter(Boolean).join(' · ');
       baixarXlsx(`agenda_${ini}_a_${fim}.xlsx`, [
         {
           nome: 'Agenda',
-          cabecalho: ['Dia', 'Dia da semana', 'Cidade', 'Tipo', 'Horário', 'Imobiliária', 'Endereço', 'Bairro', 'm²', 'Mobília', 'Vistoriador', 'Código', 'Região', 'Garantia', 'Observações'],
-          linhas: ord.map((a) => [br(a.dia), dataLocal(a.dia).toLocaleDateString('pt-BR', { weekday: 'long' }), cidade(a), tipo(a), hora(a), a.empresa, a.imovel, a.bairro, a.m2,
-            a.mobilia ? ROTULO_MOBILIA[a.mobilia] : a.mobiliado ? 'Mobiliado' : '', a.vist_nome ?? 'Sem vistoriador', a.codigo_rv ?? a.codigo_cliente ?? '', a.grupo, a.garantia ? rotuloGarantia(a.garantia) : '', a.obs]),
+          cabecalho: ['Dia', 'Dia da semana', 'Cidade', 'Tipo', 'Horário', 'Imobiliária', 'Endereço', 'Bairro', 'm²', 'Mobília', 'Vistoriador', 'Código', 'Região', 'Garantia', 'Observações', 'Proprietário', 'Locatário'],
+          linhas: ord.map((a) => [br(a.dia), dataLocal(a.dia).toLocaleDateString('pt-BR', { weekday: 'long' }), cidade(a), tipo(a), hora(a), a.empresa, comPartes(a), a.bairro, a.m2,
+            a.mobilia ? ROTULO_MOBILIA[a.mobilia] : a.mobiliado ? 'Mobiliado' : '', a.vist_nome ?? 'Sem vistoriador', a.codigo_rv ?? a.codigo_cliente ?? '', a.grupo, a.garantia ? rotuloGarantia(a.garantia) : '', a.obs, prop(a), loc(a)]),
         },
         { nome: 'Por dia', cabecalho: ['Dia', 'Dia da semana', ...tipos, 'Total'], linhas: cruzar((a) => a.dia, (k) => (k ? [br(k), dataLocal(k).toLocaleDateString('pt-BR', { weekday: 'long' })] : ['', '']), alfa) },
         { nome: 'Por cidade', cabecalho: ['Cidade', ...tipos, 'Total'], linhas: cruzar(cidade, (k) => [k], alfa) },
