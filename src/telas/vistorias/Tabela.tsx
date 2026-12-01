@@ -116,6 +116,7 @@ function ModalOrcamentoFixin({ v, endereco, aoFechar }: { v: string; endereco: s
           <>
             <div>{d.reparos ? <>Esta vistoria tem <b>{d.reparos}</b> {d.reparos === 1 ? 'reparo apontado' : 'reparos apontados'}. O pedido leva o endereço, os reparos e o link do laudo (sem nome nem CPF).</> : 'Esta vistoria não tem reparos apontados para orçar.'}</div>
             {f?.erro && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>Não foi para a FixIn: {f.erro}</span></div>}
+            {!!d.reparos && <div className="aviso"><Icone nome="info" /><span>O orçamento fica disponível por <b>15 dias</b> a partir do pedido. Depois desse prazo ele é excluído da FixIn e é preciso pedir de novo.</span></div>}
             <button className="btn btn-primario" disabled={ocupado || !d.reparos} onClick={() => chamar('fixin_vistoria_pedir')}><Icone nome="ferramenta" tam={16} />{ocupado ? 'Enviando…' : 'Pedir orçamento à FixIn'}</button>
           </>
         )}
@@ -128,6 +129,14 @@ function ModalOrcamentoFixin({ v, endereco, aoFechar }: { v: string; endereco: s
             {pronto
               ? <div style={{ fontSize: '1.5rem', fontWeight: 800 }}>{brl(f.total)}{f.prazo_dias ? <span className="suave pequeno" style={{ fontWeight: 500 }}> · execução em {f.prazo_dias} dia(s)</span> : null}</div>
               : <div className="suave pequeno">A FixIn ainda não publicou o orçamento. Ele aparece aqui sozinho quando ela publicar.</div>}
+            {/* validade (Tiago, 01/12/2026): os orçamentos da Renova ficam 15 dias na FixIn e depois são excluídos */}
+            {(() => {
+              if (!f.pedido_em) return <div className="aviso"><Icone nome="info" /><span>O orçamento fica disponível por <b>15 dias</b>. Depois ele é excluído da FixIn e é preciso pedir de novo.</span></div>;
+              const fim = new Date(new Date(f.pedido_em).getTime() + 15 * 864e5), faltam = Math.ceil((fim.getTime() - Date.now()) / 864e5);
+              return faltam > 0
+                ? <div className="aviso"><Icone nome="info" /><span>Disponível por <b>15 dias</b>: até {fim.toLocaleDateString('pt-BR')} ({faltam === 1 ? 'falta 1 dia' : `faltam ${faltam} dias`}). Depois ele é excluído da FixIn e é preciso pedir de novo.</span></div>
+                : <div className="aviso aviso-erro"><Icone nome="alerta" /><span>O prazo de 15 dias deste orçamento terminou em {fim.toLocaleDateString('pt-BR')}. Ele pode já ter sido excluído da FixIn: peça um novo.</span></div>;
+            })()}
             <div className="linha" style={{ gap: 8, flexWrap: 'wrap' }}>
               {f.pdf_url && <a className="btn btn-primario" href={f.pdf_url} target="_blank" rel="noreferrer"><Icone nome="baixo" tam={16} />Abrir o orçamento (PDF)</a>}
               <button className="btn" disabled={ocupado} onClick={() => chamar('fixin_vistoria')}><Icone nome="refazer" tam={14} />{ocupado ? 'Consultando…' : 'Atualizar'}</button>
