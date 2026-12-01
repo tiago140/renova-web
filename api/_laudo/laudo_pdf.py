@@ -320,6 +320,7 @@ def _desenhar_logo(c, x, y, larg, alt, alinhar="esquerda"):
     return w
 REPARO = colors.HexColor("#E0592A")        # filete/quadro da SUGESTÃO DE REPAROS (laranja-avermelhado)
 REPARO_FUNDO = colors.white  # cabeçalho da tabela de reparos
+REPARO_TEXTO = colors.HexColor("#B42318")   # título e reparo sugerido em vermelho e negrito (Tiago, 01/12/2026)
 
 
 def _sem_acento(texto):
@@ -872,7 +873,7 @@ class BarraAmbiente(Flowable):
         c.setFillColor(self.cor_titulo or NUMERO)
         c.setFont(MONO_B, _f(11.5))
         c.drawString(0, 2.6 * mm, num)
-        xn = c.stringWidth(num, MONO_B, _f(11.5)) + 3 * mm
+        xn = c.stringWidth(num, MONO_B, _f(11.5)) + 3 * mm if num else 0   # sem número (sugestão de reparos): título na margem
         larg_res = c.stringWidth(self.resumo, SANS, _f(7.6)) + 6 * mm if self.resumo else 0
         c.setFillColor(self.cor_titulo or ESCURO)
         c.setFont(SANS_X, _f(11))
@@ -2774,7 +2775,8 @@ def _bloco_reparos(reparos, seq_por_id):
 
     # Ambiente e item numa coluna só ("LOCAL": ambiente em cima, item embaixo) — com colunas estreitas separadas as
     # palavras quebravam no meio ("Calç-ada"); fotos duas por linha
-    dados = [[Paragraph(x, estilo_cab) for x in ("Nº", "LOCAL", "DEFEITO CONSTATADO", "REPARO SUGERIDO", "FOTOS")]]
+    dados = [[Paragraph(x, estilo_cab) for x in ("Nº", "LOCAL", "DEFEITO CONSTATADO")]
+             + [Paragraph(f'<font color="{_hex(REPARO_TEXTO)}">REPARO SUGERIDO</font>', estilo_cab), Paragraph("FOTOS", estilo_cab)]]
     for r in reparos:
         fotos = [x for x in dict.fromkeys(ref(f) for f in (r.get("fotos") or [])) if x]   # sem repetir (agrupadas)
         linhas_fotos = ["&nbsp;&nbsp;".join(fotos[i:i + 2]) for i in range(0, len(fotos), 2)]
@@ -2783,7 +2785,7 @@ def _bloco_reparos(reparos, seq_por_id):
             Paragraph(f'<font name="{MONO_B}" color="{_hex(NUMERO)}">{r.get("numero", "")}</font>', estilo_item),
             Paragraph(local, estilo_rep_local),
             Paragraph(r.get("defeito") or "—", estilo_rep),
-            Paragraph(r.get("reparo") or "—", estilo_rep),
+            Paragraph(f'<font name="{SANS_X}" color="{_hex(REPARO_TEXTO)}">{r.get("reparo") or "—"}</font>', estilo_rep),
             Paragraph(f'<font name="{MONO}" size="{_f(7.5)}">{"<br/>".join(linhas_fotos) or "—"}</font>', estilo_rep),
         ])
     larg = [14 * mm, 38 * mm, 0, 0, 25 * mm]
@@ -3059,9 +3061,10 @@ def _gerar_laudo(laudo, saida, pers, colunas, cache, processos, estilo_itens, fo
         reparos = laudo.get("reparos") or []
         resumo = (f"{len(reparos)} {'reparo' if len(reparos) == 1 else 'reparos'}" if reparos
                   else "nenhum defeito")
-        cab_rep = [BarraAmbiente("!", "Sugestão de reparos", resumo, cor=REPARO), Spacer(1, 2 * mm),
-                   Paragraph("Defeitos constatados nesta vistoria, descritos um a um — registrados para evitar "
-                             "cobranças indevidas no futuro.", estilo_texto), Spacer(1, 2 * mm)]
+        # sem o "!" na frente; título em vermelho e negrito (Tiago, 01/12/2026)
+        cab_rep = [BarraAmbiente("", "Sugestão de reparos", resumo, cor=REPARO, cor_titulo=REPARO_TEXTO), Spacer(1, 2 * mm),
+                   Paragraph("Defeitos constatados nesta vistoria, com o reparo indicado para cada um. Ficam "
+                             "registrados para evitar cobranças indevidas no futuro.", estilo_texto), Spacer(1, 2 * mm)]
         corpo_rep = _bloco_reparos(reparos, seq_por_id)
         story += [CondPageBreak(BarraAmbiente.ALTURA + 45 * mm), KeepTogether(cab_rep + corpo_rep[:1])]
         story += corpo_rep[1:]

@@ -103,7 +103,7 @@ export function padraoPersonalizacao(imobId: string, nome = ''): Personalizacao 
     imob_id: imobId, nome_cadastro: nome, versao: 0, personalizada: false, nome_exibicao: nome, nome_exibicao_proprio: null,
     logo_path: null, logo_url: null, cor_primaria: COR_PRIMARIA_PADRAO, cor_destaque: COR_DESTAQUE_PADRAO,
     consideracoes_iniciais: { ...INICIAIS_PADRAO }, consideracoes_finais: { ...FINAIS_PADRAO },
-    mostrar_sugestao_reparos: false, assinatura_vistoriador: false, assinatura_renova: false, medidores_posicao: 'fim', rodape: '', atualizado_em: null, atualizado_por: null,
+    mostrar_sugestao_reparos: true, assinatura_vistoriador: false, assinatura_renova: false, medidores_posicao: 'fim', rodape: '', atualizado_em: null, atualizado_por: null,
   };
 }
 
@@ -300,7 +300,7 @@ export function personalizacaoDemo(imobId = 'imob-demo', nome = 'Imobiliária Ex
       entrada: 'A **{imobiliaria}** agradece a confiança. Guarde este laudo junto com o seu contrato.',
       saida: 'Agende a revistoria com a {imobiliaria} assim que os reparos estiverem concluídos.',
     },
-    mostrar_sugestao_reparos: false,
+    mostrar_sugestao_reparos: true,
     medidores_posicao: 'fim',
     rodape: 'Horizonte Imóveis Exemplo · (15) 0000-0000 · contato@horizonte.exemplo',
     atualizado_em: '2026-10-20T13:00:00Z', atualizado_por: 'gestor@renova.exemplo',

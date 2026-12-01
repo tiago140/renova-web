@@ -203,12 +203,13 @@ def validar(d):
 # ---------------------------------------------------------------- mescla com o padrão
 
 def padrao(imob_nome=""):
-    """Personalização-padrão (versão 0): o laudo Renova de hoje. Desde 30/11/2026 (Tiago) a sugestão de reparos, a
-    assinatura do vistoriador e a da Renova ficam FORA do automático: só entram se a imobiliária marcar."""
+    """Personalização-padrão (versão 0): o laudo Renova de hoje. Desde 30/11/2026 (Tiago) a assinatura do vistoriador
+    e a da Renova ficam FORA do automático: só entram se marcadas. A sugestão de reparos VOLTOU ao automático em
+    01/12/2026 (Tiago): sai sempre, e a imobiliária ou a opção de impressão podem tirar."""
     return {"versao": 0, "personalizada": False, "imob_id": None, "nome_exibicao": imob_nome or "",
             "logo_path": None, "logo": None, "cor_primaria": COR_PRIMARIA_PADRAO, "cor_destaque": COR_DESTAQUE_PADRAO,
             "consideracoes_iniciais": dict(INICIAIS_PADRAO), "consideracoes_finais": dict(FINAIS_PADRAO),
-            "mostrar_sugestao_reparos": False, "assinatura_vistoriador": False, "assinatura_renova": False,
+            "mostrar_sugestao_reparos": True, "assinatura_vistoriador": False, "assinatura_renova": False,
             "medidores_posicao": "fim", "rodape": ""}
 
 
@@ -241,6 +242,8 @@ def mesclar(dados=None, imob_nome=""):
     for campo in ("mostrar_sugestao_reparos", "assinatura_vistoriador", "assinatura_renova"):
         if d.get(campo) is True:
             p[campo] = True
+    if d.get("mostrar_sugestao_reparos") is False:   # a imobiliária tirou a seção
+        p["mostrar_sugestao_reparos"] = False
     if d.get("medidores_posicao") == "inicio":   # padrão "fim" (como era); valor desconhecido vira o padrão
         p["medidores_posicao"] = "inicio"
     p["rodape"] = str(d.get("rodape") or "").strip()[:LIMITES["rodape"]]

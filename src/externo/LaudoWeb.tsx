@@ -346,7 +346,7 @@ function BarraAmbiente({ numero, nome, resumo, cor }: { numero: string | number;
   const n = String(numero);
   return (
     <div className="lw-amb">
-      <span className="n" style={cor ? { color: cor } : undefined}>{/^\d$/.test(n) ? n.padStart(2, '0') : n}</span>
+      {n && <span className="n" style={cor ? { color: cor } : undefined}>{/^\d$/.test(n) ? n.padStart(2, '0') : n}</span>}
       <span className="nome" style={cor ? { color: cor } : undefined}>{nome}</span>
       {resumo && <span className="res">{resumo}</span>}
     </div>
@@ -746,22 +746,23 @@ function Reparos({ laudo }: { laudo: LaudoWebDados }) {
   const reparos = laudo.reparos ?? [];
   return (
     <section className="lw-ambiente lw-sec-reparos" style={{ marginTop: 22 }}>
-      <BarraAmbiente numero="!" nome="Sugestão de reparos" resumo={laudo.reparos_resumo} />
-      <p className="lw-nota">Defeitos constatados nesta vistoria, descritos um a um — registrados para evitar cobranças indevidas no futuro.</p>
+      {/* sem o "!" na frente; título e reparo em vermelho e negrito (Tiago, 01/12/2026) */}
+      <BarraAmbiente numero="" nome="Sugestão de reparos" resumo={laudo.reparos_resumo} cor="#B42318" />
+      <p className="lw-nota">Defeitos constatados nesta vistoria, com o reparo indicado para cada um. Ficam registrados para evitar cobranças indevidas no futuro.</p>
       {reparos.length === 0 ? (
         <LinhaSelo s={{ selo: 'OK', cor: '#2F9E44', texto_html: '<b>Nenhum defeito constatado.</b> Todos os itens foram verificados nesta vistoria.' }} />
       ) : (
         // ambiente e item numa coluna só (LOCAL): colunas estreitas separadas quebravam as palavras ("Calç ada")
         <table className="lw-tab lw-reparos">
           <colgroup><col className="c-num" /><col className="c-local" /><col className="c-def" /><col className="c-rep" /><col className="c-fot" /></colgroup>
-          <thead><tr><th>Nº</th><th>LOCAL</th><th>DEFEITO CONSTATADO</th><th>REPARO SUGERIDO</th><th>FOTOS</th></tr></thead>
+          <thead><tr><th>Nº</th><th>LOCAL</th><th>DEFEITO CONSTATADO</th><th className="lw-rep-txt">REPARO SUGERIDO</th><th>FOTOS</th></tr></thead>
           <tbody>
             {reparos.map((r, k) => (
               <tr key={k}>
                 <td><span className="lw-num">{r.numero}</span></td>
                 <td className="f" data-r="Local"><span className="lw-rep-amb">{r.ambiente}</span><span className="lw-rep-item">{r.item}</span></td>
                 <td data-r="Defeito constatado">{inicial(r.defeito)}</td>
-                <td data-r="Reparo sugerido">{inicial(r.reparo)}</td>
+                <td data-r="Reparo sugerido" className="lw-rep-txt">{inicial(r.reparo)}</td>
                 <td data-r="Fotos"><span className="lw-rep-fotos">{r.fotos.length ? r.fotos.map((x) => <span key={x}>{x}</span>) : '—'}</span></td>
               </tr>
             ))}

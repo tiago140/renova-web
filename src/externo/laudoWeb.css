@@ -499,3 +499,7 @@ body.lw-sem-reparos .lw-sec-reparos { display: none !important; }
 @media (max-width: 640px) { .lw-cuidados.lw-glos2 { grid-template-columns: 1fr; } }
 
 .lw-ass-papel-nome.lw-ass-pp { text-transform: none; letter-spacing: 0; }
+
+/* sugestão de reparos: título e reparo sugerido em vermelho e negrito (Tiago, 01/12/2026) */
+.lw-sec-reparos .lw-amb .nome { font-weight: 800; color: #B42318; }
+.lw-reparos .lw-rep-txt { color: #B42318; font-weight: 700; }
