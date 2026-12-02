@@ -14,7 +14,7 @@ const ROTULO = { ...Object.fromEntries(PAPEIS), '': 'Parte' } as Record<PapelPar
 
 const NOME_GARANTIA: Record<string, string> = {
   fianca: 'Seguro fiança', caucao: 'Caução', fiador: 'Fiador', titulo: 'Título de capitalização',
-  credaluga: 'Credaluga', garantidora: 'Garantidora', sem: 'Sem garantia',
+  credaluga: 'Credaluga', loft: 'Loft', credpago: 'CredPago', garantidora: 'Garantidora', sem: 'Sem garantia',
 };
 
 /** Papel que não combina com a garantia do contrato (Tiago, 03/11/2026: laudo com "Seguro fiança" e um fiador).

@@ -155,7 +155,7 @@ export interface Imovel {
 }
 
 /** Garantia locatícia (rótulos em ui/Garantia.tsx). */
-export type Garantia = 'fianca' | 'caucao' | 'fiador' | 'titulo' | 'credaluga' | 'garantidora' | 'sem';
+export type Garantia = 'fianca' | 'caucao' | 'fiador' | 'titulo' | 'credaluga' | 'loft' | 'credpago' | 'garantidora' | 'sem';
 
 export interface Locacao {
   id: string;
