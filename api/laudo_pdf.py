@@ -177,6 +177,11 @@ def chaves_do_laudo(d):
     # a quantidade antiga (Tiago, 13/11/2026: "as chaves não atualizaram").
     if not com or (qtd and conversor.L_contar_chaves(v.get("desc_chaves")) not in (None, qtd)):
         v["desc_chaves"] = ""
+    # Texto das chaves escrito pela equipe no painel (Tiago, 02/12/2026): vale no lugar da descrição do app e do
+    # texto do ambiente "Chaves". Só existe a chave "texto" em correções feitas depois desta data.
+    if com and isinstance(ch.get("texto"), str):
+        v["desc_chaves"] = ch["texto"].strip()
+        v["chaves_texto_painel"] = True
     v["chaves_do_painel"] = True
     d["linha"] = dict(d["linha"], snapshot=dict(snap, vistoria=v))
 

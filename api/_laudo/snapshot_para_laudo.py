@@ -997,6 +997,8 @@ def _chaves_entrada(e):
     amb = _chaves_no_ambiente(e)
     onde = _txt(v.get("local_chaves"))
     motivo = _txt(v.get("motivo_sem_chaves"))
+    if v.get("chaves_texto_painel"):
+        amb = []    # a equipe escreveu o texto das chaves no painel: ele substitui o do ambiente "Chaves"
     if v.get("chaves_do_painel"):
         # chaves corrigidas no painel (rv_revisoes.chaves): o texto do ambiente "Chaves" só fica quando não contradiz
         # a correção (sem chaves, ou quantidade diferente da contada ali, some); as fotos continuam

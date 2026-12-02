@@ -944,7 +944,8 @@ export interface VisitaFrustrada {
 
 /** Posição dos medidores neste laudo (rv_medidores_do_laudo): a que vale, se foi escolhida no laudo e o padrão da imobiliária. */
 /** Chaves de um laudo: `com` null = não informado. */
-export interface ChavesLaudo { com: boolean | null; quantidade: number; local: string; motivo: string }
+/** texto: descrição livre das chaves escrita pela equipe (vale no lugar do texto do app). */
+export interface ChavesLaudo { com: boolean | null; quantidade: number; local: string; motivo: string; texto?: string }
 /** rv_chaves_do_laudo: o que vale hoje, se foi corrigido no painel e o que o vistoriador gravou no app. */
 export interface ChavesDoLaudo { atual: ChavesLaudo; propria: boolean; do_app: ChavesLaudo }
 

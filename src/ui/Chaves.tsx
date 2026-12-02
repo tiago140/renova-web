@@ -36,6 +36,7 @@ function ModalChaves({ vistoriaId, aoFechar, aoSalvar }: { vistoriaId: string; a
   const [qtd, setQtd] = useState('');
   const [local, setLocal] = useState('');
   const [motivo, setMotivo] = useState('');
+  const [texto, setTexto] = useState('');
   const [mexeu, setMexeu] = useState(false);
   const [salvando, setSalvando] = useState(false);
   useEffect(() => {
@@ -44,6 +45,7 @@ function ModalChaves({ vistoriaId, aoFechar, aoSalvar }: { vistoriaId: string; a
     setQtd(info.atual.quantidade > 0 ? String(info.atual.quantidade) : '');
     setLocal(info.atual.local);
     setMotivo(info.atual.motivo);
+    setTexto(info.atual.texto ?? '');
   }, [info]);
   const mudar = <T,>(f: (v: T) => void) => (v: T) => { f(v); setMexeu(true); };
 
@@ -59,7 +61,7 @@ function ModalChaves({ vistoriaId, aoFechar, aoSalvar }: { vistoriaId: string; a
       setSalvando(false);
     }
   }
-  const salvar = () => com !== null && gravar({ com, quantidade: com ? Math.max(0, parseInt(qtd, 10) || 0) : 0, local: com ? local.trim() : '', motivo: com ? '' : motivo.trim() });
+  const salvar = () => com !== null && gravar({ com, quantidade: com ? Math.max(0, parseInt(qtd, 10) || 0) : 0, local: com ? local.trim() : '', motivo: com ? '' : motivo.trim(), ...(com ? { texto: texto.trim() } : {}) });
 
   return (
     <Modal titulo="Chaves do laudo" aoFechar={aoFechar} sujo={mexeu}
@@ -98,6 +100,12 @@ function ModalChaves({ vistoriaId, aoFechar, aoSalvar }: { vistoriaId: string; a
                 </div>
                 <input className="entrada" style={{ marginTop: 8 }} maxLength={200} value={local} onChange={(e) => mudar(setLocal)(e.target.value)} placeholder="Ou escreva à vontade (ex.: com o zelador, no cofre)" />
               </div>
+              <label className="campo">
+                <span>Texto das chaves no laudo</span>
+                <textarea className="entrada" rows={3} maxLength={600} value={texto} onChange={(e) => mudar(setTexto)(e.target.value)}
+                  placeholder="Ex.: duas chaves tetra da porta social, três simples dos quartos e um controle do portão" />
+                <span className="suave pequeno">Edite, complete ou reescreva à vontade: o que estiver aqui é o que sai no laudo, no lugar do texto que o vistoriador digitou. Vazio = só a quantidade.</span>
+              </label>
             </>
           )}
           {com === false && (
