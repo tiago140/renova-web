@@ -64,7 +64,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 43   # 43: saída completa com os itens sem pendência (fotos e vídeos) e faxina item a item ("Realizar limpeza"); 42: sugestão de reparos opcional (ligada em Opções ou na personalização), título e reparo em vermelho; 39: sugestão de reparos e assinaturas do vistoriador/Renova fora do automático; 38: glossário por região (Piracicaba: "pintura usada"); 37: classificação da saída conferida pelo revisor (já constava na entrada, alteração); 36: ritmo único de espaçamento no início e entre os itens do ambiente (entrada ~3,5 mm; saída ~5,3 mm); 35: cor no nome/nº do ambiente e dos itens, ambientes da entrada a partir da pág. 3, constatação com texto próprio e sem contestação, contestação da entrada na saída; 34: empresa assinando por procuração (p.p.); 33: selos novos da saída, reparos por responsável e nome de quem assina pela Renova; 32: dois códigos — o da Renova (REVIST) no título e no rodapé, e o código do contrato (da imobiliária) no cartão; 31: assinaturas sempre em folha nova, empresa junto dos sócios; 30: medidor sem foto não mostra o quadro "FOTO NÃO ENVIADA"; 29: assinatura desenhada do vistoriador e da Renova na folha de assinaturas; 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
+VERSAO_CONVERSOR = 44   # 44: nomes de ambientes e itens sem caixa alta, sempre no mesmo padrão; 43: saída completa com os itens sem pendência (fotos e vídeos) e faxina item a item ("Realizar limpeza"); 42: sugestão de reparos opcional (ligada em Opções ou na personalização), título e reparo em vermelho; 39: sugestão de reparos e assinaturas do vistoriador/Renova fora do automático; 38: glossário por região (Piracicaba: "pintura usada"); 37: classificação da saída conferida pelo revisor (já constava na entrada, alteração); 36: ritmo único de espaçamento no início e entre os itens do ambiente (entrada ~3,5 mm; saída ~5,3 mm); 35: cor no nome/nº do ambiente e dos itens, ambientes da entrada a partir da pág. 3, constatação com texto próprio e sem contestação, contestação da entrada na saída; 34: empresa assinando por procuração (p.p.); 33: selos novos da saída, reparos por responsável e nome de quem assina pela Renova; 32: dois códigos — o da Renova (REVIST) no título e no rodapé, e o código do contrato (da imobiliária) no cartão; 31: assinaturas sempre em folha nova, empresa junto dos sócios; 30: medidor sem foto não mostra o quadro "FOTO NÃO ENVIADA"; 29: assinatura desenhada do vistoriador e da Renova na folha de assinaturas; 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
 #                         numa página; 14: textos do corpo 7% maiores, "Cuide" com fundo branco
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
@@ -134,6 +134,38 @@ def cidade_do_imovel(cidade_agenda, endereco):
 
 def _txt(v):
     return "" if v is None else str(v).strip()
+
+
+# Nomes sempre no mesmo padrão no laudo (Tiago, 01/12/2026): nada em CAIXA ALTA. Ambiente: cada palavra com inicial
+# maiúscula ("Hall Dormitórios", "Varanda Suíte 3"), conectivos em minúscula. Item: só a 1ª letra maiúscula e as palavras
+# digitadas em caixa alta voltam para minúsculas. Siglas curtas (TV, WC, LED, II) ficam como estão.
+_CONECTIVOS = {"de", "da", "do", "das", "dos", "e", "em", "na", "no", "nas", "nos", "com", "para", "a", "o", "ao", "à"}
+_SIGLAS = {"TV", "WC", "BWC", "LED", "AC", "DCE", "PNE", "GLP", "PVC", "MDF", "II", "III", "IV", "VI", "VII", "A/C"}
+
+
+def nome_padrao(nome, titulo=False):
+    t = " ".join(_txt(nome).split())
+    if not t:
+        return t
+    partes = re.split(r"(\s+|[-–/()])", t)
+    saida, primeira = [], True
+    for p in partes:
+        if not p or not any(c.isalpha() for c in p):
+            saida.append(p)
+            continue
+        if p.upper() in _SIGLAS and p == p.upper():
+            pass
+        elif not primeira and p.lower() in _CONECTIVOS:
+            p = p.lower()
+        elif titulo:
+            p = p[:1].upper() + p[1:].lower()
+        elif p == p.upper() and len(p) > 1:
+            p = p.lower()
+        if primeira:
+            p = p[:1].upper() + p[1:]
+        primeira = False
+        saida.append(p)
+    return "".join(saida)
 
 
 def _int(v, padrao=0):
@@ -559,11 +591,12 @@ def _estrutura(snapshot, correcoes, fotos_servidor=None):
             lista.append((p, n))
             subs = [x for x in do_amb if _txt(x.get("pai_id")) == _txt(p.get("id"))]
             lista += [(x, f"{n}.{si + 1}") for si, x in enumerate(subs)]
-        nome_amb = " – ".join(x for x in (_txt(a.get("nome")), _txt(a.get("complemento"))) if x) or "Ambiente"
+        nome_amb = " – ".join(x for x in (nome_padrao(a.get("nome"), titulo=True),
+                                          nome_padrao(a.get("complemento"), titulo=True)) if x) or "Ambiente"
         itens_amb = []
         for it, numero in lista:
             iid = _txt(it.get("id"))
-            nome = _txt(it.get("nome")) or "Item"
+            nome = nome_padrao(it.get("nome")) or "Item"
             original = _txt(it.get("descricao"))
             fotos = [_novo_foto(f, numero, nome, servidor) for f in fotos_por_item.get(iid, [])]
             itens_amb.append({"id": iid, "numero": numero, "nome": nome, "texto": texto_vigente(original, por_item_cor.get(iid)),
