@@ -42,6 +42,7 @@ rv_ajustes.painel_url) e CORS_ORIGENS (só se o painel ficar em outro domínio q
 """
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -229,14 +230,14 @@ def hash_de(d):
     return conversor.hash_versao(snap, d["correcoes"], d["revisao"], d["codigo_rv"], extra)
 
 
-def converter(d):
+def converter(d, versao_partes=None):
     # ADM master (painel-laudo-dados devolve master: true) imprime em qualquer situação, sem trava.
     return conversor.converter(d["linha"]["snapshot"], d["correcoes"], d["revisao"], d["imobiliaria"], d["codigo_rv"],
                                fotos_servidor=d["fotos"], entrada=d["entrada"], links=d["links"], nomes=d["nomes"],
                                personalizacao=d.get("personalizacao"), agendamento=d.get("agendamento"),
                                partes=d.get("partes"), vistoriadores=d.get("vistoriadores"),
                                assinatura_renova=d.get("assinatura_renova"), entrada_zip=d.get("entrada_zip"),
-                               exigir_liberada=not d.get("master"))
+                               exigir_liberada=not d.get("master"), versao_partes=versao_partes)
 
 
 # ---------------------------------------------------------------- fotos
@@ -380,6 +381,8 @@ def acao_pdf(cli, alvo, jwt, base_links="", gerar=None):
     return _resposta_pdf(reg, url, nome, False, **extra)
 
 
+IMOBS_DUAS_VIAS = {"ae-patrimonio"}   # imobiliárias em que a entrada sai em duas vias para assinar
+
 VARIANTES = {   # versões extras do laudo (o PDF oficial continua o completo com fotos; estas não ficam registradas)
     "completo": {"somente_reparo": False, "fotos_no_pdf": True, "nome": "completo"},   # só com assinaturas=False
     "sem_fotos": {"somente_reparo": False, "fotos_no_pdf": False, "nome": "sem fotos"},           # todos os tipos
@@ -391,6 +394,10 @@ VARIANTES = {   # versões extras do laudo (o PDF oficial continua o completo co
     "parecer_sem_fotos": {"somente_reparo": False, "fotos_no_pdf": False, "parecer": True, "nome": "parecer sem fotos"},
     # Relação de pendências (Tiago, 01/12/2026): lista simples para o prestador, por ambiente, sem fotos.
     "pendencias": {"somente_reparo": False, "fotos_no_pdf": False, "pendencias": True, "nome": "relação de pendências"},
+    # Vias separadas para assinar (Tiago, 02/12/2026 — AE Patrimônio, só na entrada): o mesmo laudo completo, cada
+    # um só com as partes do seu lado e "Versão locador" / "Versão locatário" no título.
+    "versao_locador": {"somente_reparo": False, "fotos_no_pdf": True, "versao_partes": "locador", "nome": "versão locador"},
+    "versao_locatario": {"somente_reparo": False, "fotos_no_pdf": True, "versao_partes": "locatario", "nome": "versão locatário"},
 }
 
 
@@ -401,7 +408,9 @@ def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinatur
     op = VARIANTES[variante]
     d = carregar(cli, alvo, jwt, "pdf", base_links)
     baixar_logo(cli, d)
-    conv = converter(d)
+    conv = converter(d, op.get("versao_partes"))
+    if op.get("versao_partes") and conv.get("tipo") != "entrada":
+        raise Erro(400, "As versões locador e locatário existem só para a vistoria de entrada.")
     if (op["somente_reparo"] or op.get("lado_a_lado")) and conv["gerador"] != "saida":
         raise Erro(400, "A versão só com os reparos existe para a vistoria de saída e a revistoria.")
     if op.get("pendencias") and conv["gerador"] != "saida":
@@ -450,6 +459,8 @@ def acao_variante(cli, alvo, jwt, variante, base_links="", gerar=None, assinatur
         nome = "Parecer_" + nome
     if op.get("pendencias"):
         nome = "Pendencias_" + nome
+    if op.get("versao_partes"):   # os dois arquivos baixam juntos: o nome diz qual é qual
+        nome = re.sub(r"\.pdf$", "", nome) + ("_Versao_Locador" if op["versao_partes"] == "locador" else "_Versao_Locatario") + ".pdf"
     url = _com_download(url, nome)
     return {"url": url, "versao": versao, "caminho": up["caminho"], "bytes": len(dados), "variante": variante,
             "registrado": False, "paginas": estat.get("paginas"), "fotos_falharam": len(falhas)}
@@ -523,6 +534,11 @@ def acao_web(cli, alvo, jwt, base_links=""):
         web["reparos"], web["reparos_resumo"] = [], ""
     if (d.get("personalizacao") or {}).get("logo_path"):
         web["marca"]["logo_url"] = d.get("logo_url")
+    # Entrada em duas vias (versão locador e versão locatário), só para as imobiliárias da lista e só no painel:
+    # o botão de baixar entrega os dois PDFs de uma vez (Tiago, 02/12/2026).
+    if (not alvo.get("token") and conv.get("tipo") == "entrada"
+            and str((d.get("personalizacao") or {}).get("imob_id") or "") in IMOBS_DUAS_VIAS):
+        web["duas_vias"] = True
     urls = d.get("urls_fotos") or {}
 
     def fotos_web(x):

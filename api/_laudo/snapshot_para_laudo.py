@@ -663,8 +663,10 @@ def _medidor_basico(m, rotulo):
 
 def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_rv=None, *, fotos_servidor=None,
               entrada=None, links=None, nomes=None, agora=None, exigir_liberada=True, personalizacao=None,
-              agendamento=None, partes=None, vistoriadores=None, assinatura_renova=None, entrada_zip=None):
+              agendamento=None, partes=None, vistoriadores=None, assinatura_renova=None, entrada_zip=None,
+              versao_partes=None):
     """Snapshot + correções + revisão -> {"gerador", "tipo", "laudo"} (ver docstring do módulo).
+    versao_partes: "locador" ou "locatario" — a mesma vistoria só com as partes daquele lado (ver partes_da_versao).
     entrada_zip: índice das fotos da entrada vindas do ZIP da Guess (portal_agenda.entrada_fotos) — a saída montada pelo
     PDF não tem vistoria de origem no sistema; as fotos entram em cada item pelo nome do ambiente e do item."""
     rev = revisao or {}
@@ -735,7 +737,17 @@ def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_r
     else:
         conv = {"gerador": "laudo", "tipo": tipo, "laudo": _converter_laudo(base, e)}
     lau = conv["laudo"]
+    if versao_partes in VERSOES_PARTES:
+        partes = partes_da_versao(partes, versao_partes)
     ass = assinaturas_do_laudo(partes)
+    if versao_partes in VERSOES_PARTES:
+        # só o lado da versão; sem nome cadastrado, a linha sai em branco para assinar (Tiago, 02/12/2026)
+        alvo, outro, rot = (("LOCADOR", "LOCAT", "Locador") if versao_partes == "locador" else ("LOCATÁRIO", "LOCAD", "Locatário"))
+        ass["grupos"] = [g for g in ass["grupos"] if not g["titulo"].startswith(outro)]
+        if not any(g["titulo"].startswith(alvo[:5]) for g in ass["grupos"]):
+            ass["grupos"].insert(0, {"titulo": alvo, "itens": [_pessoa("", rot)]})
+        lau["titulo"] = f'{lau["titulo"]} · {VERSOES_PARTES[versao_partes]}'
+        lau["versao_partes"] = versao_partes
     # Renova e vistoriador(es) também assinam (Tiago, 16/11/2026), de forma automática: o vistoriador ao concluir a
     # vistoria no app, a Renova ao liberar o laudo. Por laudo, a equipe pode desligar (rv_revisoes.assinaturas).
     quem = vistoriadores_do_laudo(vistoriadores, lau.get("vistoriador"), v.get("fim"))
@@ -743,6 +755,8 @@ def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_r
         lau["vistoriador"] = "\n".join(q["nome"] + (" (líder)" if q.get("lider") else "") for q in quem)
     ass["grupos"] = ass["grupos"] + assinaturas_renova(quem, rev, nomes, assinatura_renova, base.get("personalizacao"))
     tipo_txt = "Laudo de REVISTORIA" if tipo == "revistoria" else f"Laudo de vistoria de {rotulo.upper()}"
+    if versao_partes in VERSOES_PARTES:
+        tipo_txt = f"{tipo_txt} ({VERSOES_PARTES[versao_partes].lower()})"
     ass["subtitulo"] = " · ".join(x for x in [tipo_txt, lau["codigo"], lau["imovel"], lau["data_laudo"]] if x)
     ass["fotos"] = _n_fotos_proprias(lau)
     ass["prazo"] = lau["prazo_contestacao"]
@@ -843,6 +857,28 @@ def partes_cabecalho(partes):
     # Um nome por linha (Tiago, 16/11/2026): com vírgula, dois locadores pareciam um só. O PDF e a web põem cada
     # nome na sua linha, com a cor do papel (laudo_pdf.COR_PAPEL / .lw-papel-*).
     return [(rot[k][len(v) > 1], "\n".join(v)) for k, v in grupos.items() if v]
+
+
+VERSOES_PARTES = {"locador": "Versão locador", "locatario": "Versão locatário"}
+_LADO_DO_PAPEL = {"locador": "locador", "locatario": "locatario", "fiador": "locatario", "caucionante": "locatario"}
+
+
+def partes_da_versao(partes, lado):
+    """Partes de UMA versão do laudo (Tiago, 02/12/2026 — AE Patrimônio, entrada: locador e locatário assinam em
+    vias separadas). Locador: os locadores. Locatário: locatários, fiadores e caucionantes. A administradora /
+    imobiliária, testemunhas e outras partes entram nas duas; o procurador segue quem ele representa."""
+    lista = [p for p in (partes or []) if isinstance(p, dict)]
+    nome_lado = {_sem_acento(_txt(p.get("nome"))): _LADO_DO_PAPEL[_sem_acento(p.get("papel"))]
+                 for p in lista if _sem_acento(p.get("papel")) in _LADO_DO_PAPEL and _txt(p.get("nome"))}
+    saida = []
+    for p in lista:
+        papel = _sem_acento(p.get("papel"))
+        de = _LADO_DO_PAPEL.get(papel)
+        if papel == "procurador":
+            de = nome_lado.get(_sem_acento(_txt(p.get("procurador_de"))))
+        if de in (None, lado):
+            saida.append(p)
+    return saida
 
 
 def assinaturas_do_laudo(partes):

@@ -1022,6 +1022,25 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
         aposMudar?.().catch(() => {});
       }
     }
+    // Entrada em duas vias (AE Patrimônio, 02/12/2026): o "completo" baixa as duas versões de uma vez, cada uma só com
+    // as partes do seu lado, para o locador e o locatário assinarem separados.
+    if (laudo?.duas_vias && variante === 'completo' && comAss) {
+      setGerando(true);
+      try {
+        for (const v of ['versao_locador', 'versao_locatario'] as const) {
+          const r = await pdfDoLaudo(alvo, forcar, v, true, temReparos && comRep !== padraoRep ? comRep : undefined);
+          setFaltaram(Math.max(0, Number(r.fotos_falharam) || 0));
+          baixar(r.url);
+          await new Promise((ok) => setTimeout(ok, 1200));   // o navegador não descarta o 2º download
+        }
+        aviso('Baixadas as duas vias: versão locador e versão locatário.');
+      } catch (e) {
+        aviso(mensagemErro(e), true);
+      } finally {
+        setGerando(false);
+      }
+      return;
+    }
     // "Salvar como" do Windows (Chrome/Edge): pergunta a pasta antes de gerar; nos outros navegadores baixa como sempre.
     const usarPronto = !forcar && pronto && variante === 'completo' && comAss && (comRep === padraoRep || !temReparos);
     const destino = await escolherOnde(nomeDoLink(usarPronto ? pronto?.url : null) || (laudo ? nomeDoArquivoLaudo(laudo) : '') || `Laudo ${laudo?.codigo ?? ''}`, TIPO_PDF);
@@ -1060,7 +1079,9 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
       <div className="lw-barra-grupo">
         <select className="entrada" style={{ width: 'auto' }} aria-label="Versão do laudo" value={variante} data-variante={variante}
           onChange={(e) => setVariante(e.target.value as VariantePdf)} disabled={gerando}>
-          <option value="completo">Completo, com fotos</option>
+          <option value="completo">{laudo?.duas_vias ? 'Completo, com fotos (duas vias: locador e locatário)' : 'Completo, com fotos'}</option>
+          {laudo?.duas_vias && <option value="versao_locador">Só a versão locador</option>}
+          {laudo?.duas_vias && <option value="versao_locatario">Só a versão locatário</option>}
           <option value="sem_fotos">Completo, sem fotos</option>
           {comReparos && <option value="reparo">Só reparos, com fotos</option>}
           {comReparos && <option value="reparo_sem_fotos">Só reparos, sem fotos</option>}

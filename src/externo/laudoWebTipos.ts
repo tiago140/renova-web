@@ -166,6 +166,8 @@ export interface LaudoWebDados {
   contestacao_entrada?: { parte: string; local: string; texto: string; situacao: string; resposta: string }[];
   texto_legal?: string;
   rotulo_anterior?: string;
+  /** Entrada em duas vias (versão locador e versão locatário): o painel baixa os dois PDFs de uma vez. */
+  duas_vias?: boolean;
   conclusao?: SeloWeb;
   /** Saída: reparos por responsável (locatário, locador · estrutura, desgaste natural), no fim do laudo. */
   reparos_resp?: { chave: string; titulo: string; artigos: string; cor: string; itens: { numero: string; ambiente: string; item: string; reparo: string }[] }[];
