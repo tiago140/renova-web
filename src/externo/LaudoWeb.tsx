@@ -1133,7 +1133,7 @@ function IconeDica({ nome }: { nome: string }) {
 /** Termo do glossário → [barras cheias, total] da figura de nível (igual a nivel_do_termo em tools/laudo_pdf.py). */
 function nivelDoTermo(termo: string): [number, number] | null {
   const t = String(termo ?? '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-  if (t.includes('pintura')) return t.includes('nova') ? [3, 3] : t.includes('bom') ? [2, 3] : t.includes('velha') ? [1, 3] : null;
+  if (t.includes('pintura')) return t.includes('nova') ? [3, 3] : t.includes('bom') ? [2, 3] : (t.includes('velha') || t.includes('usada')) ? [1, 3] : null;
   return t.startsWith('nov') ? [4, 4] : t.includes('bom estado') ? [3, 4] : t.includes('desgaste') ? [2, 4] : t.includes('danificad') ? [1, 4] : null;
 }
 /** Glossário em destaque, no visual das "Dicas para uma locação tranquila" (Tiago, 28/11/2026): figura de nível por termo. */

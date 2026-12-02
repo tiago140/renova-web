@@ -2804,10 +2804,10 @@ def _bloco_reparos(reparos, seq_por_id):
 
 def nivel_do_termo(termo):
     """Termo do glossário → (barras cheias, total) da figura de nível; None = termo fora da escala.
-    Pintura: nova 3/3, em bom estado 2/3, velha 1/3. Estado: novo 4/4, bom 3/4, desgastes 2/4, danificado 1/4."""
+    Pintura: nova 3/3, em bom estado 2/3, velha ou usada 1/3. Estado: novo 4/4, bom 3/4, desgastes 2/4, danificado 1/4."""
     t = "".join(c for c in unicodedata.normalize("NFD", str(termo or "").lower()) if unicodedata.category(c) != "Mn")
     if "pintura" in t:
-        return (3, 3) if "nova" in t else (2, 3) if "bom" in t else (1, 3) if "velha" in t else None
+        return (3, 3) if "nova" in t else (2, 3) if "bom" in t else (1, 3) if ("velha" in t or "usada" in t) else None
     return (4, 4) if t.startswith("nov") else (3, 4) if "bom estado" in t else (2, 4) if "desgaste" in t else \
         (1, 4) if "danificad" in t else None
 
