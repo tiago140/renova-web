@@ -534,9 +534,9 @@ def acao_web(cli, alvo, jwt, base_links=""):
         web["reparos"], web["reparos_resumo"] = [], ""
     if (d.get("personalizacao") or {}).get("logo_path"):
         web["marca"]["logo_url"] = d.get("logo_url")
-    # Entrada em duas vias (versão locador e versão locatário), só para as imobiliárias da lista e só no painel:
-    # o botão de baixar entrega os dois PDFs de uma vez (Tiago, 02/12/2026).
-    if (not alvo.get("token") and conv.get("tipo") == "entrada"
+    # Entrada em duas vias (versão locador e versão locatário), só para as imobiliárias da lista: no painel e no
+    # link público do laudo, o botão de baixar entrega os dois PDFs de uma vez (Tiago, 02/12/2026).
+    if (conv.get("tipo") == "entrada"
             and str((d.get("personalizacao") or {}).get("imob_id") or "") in IMOBS_DUAS_VIAS):
         web["duas_vias"] = True
     urls = d.get("urls_fotos") or {}
