@@ -368,6 +368,8 @@ export interface Laudo {
   medidores?: MedidorLaudo[];
   /** Fotos das chaves (item `chaves:{vistoria}` do app): entram no ZIP de fotos. */
   fotosChaves?: FotoLaudo[];
+  /** Fotos das chaves tiradas do laudo pelo painel (para restaurar). */
+  fotosChavesRemovidas?: FotoLaudo[];
   totalFotos: number;
   fotosFaltando: number;
 }

@@ -306,6 +306,9 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
             {laudo.ambientes.length > 0 && (
               <Medidores ms={laudo.medidores ?? []} numero={laudo.ambientes.length + 1} rc={rc} urls={urls} recarregar={r.recarregar} abrir={(fotos, i) => setVer({ fotos, i })} />
             )}
+            {conta.gestor && laudo.ambientes.length > 0 && (
+              <FotosChaves numero={laudo.ambientes.length + 2} rc={rc} urls={urls} recarregar={r.recarregar} abrir={(fotos, i) => setVer({ fotos, i })} />
+            )}
             {!laudo.ambientes.length && <div className="card suave">Esta vistoria ainda não tem ambientes.</div>}
           </div>
         </div>
@@ -370,12 +373,13 @@ function useUrlsFotos(rc: RevisaoCompleta | undefined) {
   const [falhas, setFalhas] = useState(0);
   const [versao, setVersao] = useState(0);
   const ultima = useRef(0);
-  const chave = rc ? `${rc.resumo.id}:${rc.laudo.totalFotos}:${itensDoLaudo(rc.laudo).map((i) => `${i.fotos.length}.${i.fotosRemovidas?.length ?? 0}`).join(',')}:${(rc.laudo.medidores ?? []).map((m) => m.fotos.length).join(',')}` : '';
+  const chave = rc ? `${rc.resumo.id}:${rc.laudo.totalFotos}:${itensDoLaudo(rc.laudo).map((i) => `${i.fotos.length}.${i.fotosRemovidas?.length ?? 0}`).join(',')}:${(rc.laudo.medidores ?? []).map((m) => m.fotos.length).join(',')}:${rc.laudo.fotosChaves?.length ?? 0}.${rc.laudo.fotosChavesRemovidas?.length ?? 0}` : '';
   useEffect(() => {
     if (!rc) return;
     const fotos = [
       ...itensDoLaudo(rc.laudo).flatMap((i) => [...i.fotos, ...(i.fotosRemovidas ?? []), ...(i.entrada?.fotos ?? [])]),
       ...(rc.laudo.medidores ?? []).flatMap((m) => m.fotos),
+      ...(rc.laudo.fotosChaves ?? []), ...(rc.laudo.fotosChavesRemovidas ?? []),
     ].filter((f) => f.confirmada || f.url);
     // vídeo: só a miniatura (poster) é assinada aqui; o .mp4 é assinado no clique (dados.urlVideo) — egress, 30/10/2026
     const caminhos = fotos.flatMap((f) => (f.midia === 'video' ? [miniaturaNoServidor(f.caminho)] : [f.caminho, miniaturaNoServidor(f.caminho)]));
@@ -1116,6 +1120,50 @@ function ModalMedidor({ m, vistoriaId, aoFechar, aoSalvar }: { m: MedidorLaudo; 
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Fotos das chaves (Tiago, 02/12/2026): a equipe Renova inclui, tira do laudo e restaura. O texto fica no botão "Chaves". */
+function FotosChaves({ numero, rc, urls, recarregar, abrir }: { numero: number; rc: RevisaoCompleta; urls: Urls; recarregar: () => void; abrir: (f: FotoVer[], i: number) => void }) {
+  const aviso = useAviso();
+  const [ocupado, setOcupado] = useState(false);
+  const fotos = rc.laudo.fotosChaves ?? [];
+  const itemId = `chaves:${rc.resumo.id}`;
+  async function acao(f: () => Promise<void>, ok: string) {
+    setOcupado(true);
+    try {
+      await f();
+      aviso(ok);
+      recarregar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setOcupado(false);
+    }
+  }
+  function remover(f: FotoLaudo) {
+    if (ocupado) return;
+    const nome = f.midia === 'video' ? 'este vídeo' : 'esta foto';
+    if (f.painel) {
+      if (!confirm(`Excluir ${nome}, incluído pelo painel? Sai do laudo, do PDF e dos links.`)) return;
+      void acao(() => dados.ajustarMidia(rc.resumo.id, 'excluir', f.id), 'Excluída do laudo.');
+    } else {
+      if (!confirm(`Tirar ${nome} do laudo? Sai do PDF, da versão web e dos links. O original fica guardado e dá para restaurar.`)) return;
+      void acao(() => dados.ajustarMidia(rc.resumo.id, 'ocultar', f.id), 'Tirada do laudo. Para desfazer, use "Removidas" nas chaves.');
+    }
+  }
+  return (
+    <section className="card ambiente" id="amb-chaves">
+      <div className="ambiente-cab">
+        <span className="num">{String(numero).padStart(2, '0')}</span>
+        <div className="cresce">
+          <h2>Chaves</h2>
+          <div className="suave pequeno">{fotos.length} {fotos.length === 1 ? 'foto' : 'fotos'} · o texto e a quantidade ficam no botão "Chaves", no topo</div>
+        </div>
+      </div>
+      <Fotos fotos={fotos} urls={urls} rotulo="Chaves" abrir={abrir} remover={remover} />
+      <MidiasMaster i={{ id: itemId, fotos, fotosRemovidas: rc.laudo.fotosChavesRemovidas }} vistoriaId={rc.resumo.id} urls={urls} ocupado={ocupado} acao={acao} />
+    </section>
   );
 }
 
