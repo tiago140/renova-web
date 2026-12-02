@@ -305,6 +305,22 @@ _PREFIXO_DEFEITO = "Defeito: "
 def _re_defeito(padrao):
     return re.compile(f"(?<![a-zà-ú])({padrao})(?![a-zà-ú])", re.IGNORECASE)
 
+_TODOS_DEFEITOS = re.compile(f"(?<![a-zà-ú])({'|'.join(_DEFEITOS.values())})(?![a-zà-ú])", re.IGNORECASE)
+_LIGA_NEGACAO = {"nem", "ou", "e", "nenhum", "nenhuma", "nenhuns", "nenhumas", "qualquer"}
+
+
+def _negado_em(t, pos):
+    """O defeito que começa em `pos` está negado? "sem manchas", "sem nenhum risco ou mancha", "sem riscos nem manchas":
+    voltando palavra a palavra, só valem ligações (nem, ou, e, nenhum) e outros defeitos até chegar em "sem"."""
+    palavras = re.findall(r"[a-zà-ú]+|[,;.]", t[:pos])
+    for w in reversed(palavras):
+        if w == "sem":
+            return True
+        if w in _LIGA_NEGACAO or _TODOS_DEFEITOS.fullmatch(w):
+            continue
+        return False
+    return False
+
 
 def defeitos_no_texto(texto):
     """Defeitos citados de forma afirmativa ("sem manchas" não conta), na ordem de _DEFEITOS."""
@@ -314,7 +330,7 @@ def defeitos_no_texto(texto):
         ms = list(_re_defeito(padrao).finditer(t))
         if not ms:
             continue
-        negado = all(t[:m.start()].rstrip().endswith(("sem", "nenhum", "nenhuma")) for m in ms)
+        negado = all(_negado_em(t, m.start()) for m in ms)
         if not negado:
             saida.append(nome)
     return saida
