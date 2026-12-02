@@ -8,6 +8,7 @@ import { useConta } from '../../conta';
 import { Icone } from '../../ui/Icone';
 import { MenuMais, type ItemMenu } from '../../ui/MenuMais';
 import { ModalApagarVistoria, useSouDono } from '../../ui/ApagarVistoria';
+import { ModalCancelar } from '../../ui/CancelarVistoria';
 import { copiar, Modal, useAviso } from '../../ui/comum';
 import { sb } from '../../dados/supabase';
 import { abrirLaudoContestacao, baixar, pdfDoLaudo } from '../../externo/laudoWebApi';
@@ -379,6 +380,7 @@ function Linha({ l, imob, aoLiberar, liberando, partes }: { l: LinhaV; imob: boo
   const souDono = useSouDono();
   const [apagar, setApagar] = useState(false);
   const [replicar, setReplicar] = useState(false);
+  const [cancelar, setCancelar] = useState(false);
   const destino = destinoLinha(l, imob);
   const laudoPronto = l.etapa === 'liberada' || l.etapa === 'contestacao';
   // Código do contrato (o da imobiliária, ex.: CA0028): fica embaixo do REVIST e vai no cartão do laudo. A própria
@@ -430,6 +432,11 @@ function Linha({ l, imob, aoLiberar, liberando, partes }: { l: LinhaV; imob: boo
   }
   // Replicar (Tiago, 28/11/2026): agendamento novo com o mesmo imóvel, só escolhendo dia, horário e vistoriador
   if (!imob && l.agenda_id && !l.cancelada) menu.push({ rotulo: 'Replicar vistoria (novo agendamento)', ic: 'copiar', ao: () => setReplicar(true) });
+  // Cancelar pela lista (Tiago, 01/12/2026): a mesma regra da agenda. A imobiliária cancela enquanto a vistoria não está
+  // no app; a equipe Renova, até a liberação. O banco confere de novo (rv_cancelar_bloqueio).
+  if (l.agenda_id && !l.cancelada && l.etapa !== 'frustrada' && (imob ? l.etapa === 'agendada' && !v : !laudoPronto)) {
+    menu.push({ rotulo: 'Cancelar vistoria', ic: 'cancelar', ao: () => setCancelar(true) });
+  }
   if (souDono && v) menu.push({ rotulo: 'Apagar vistoria de teste', ic: 'lixo', ao: () => setApagar(true) });
   menu.push({
     rotulo: 'Copiar código', ic: 'copiar',
@@ -492,6 +499,7 @@ function Linha({ l, imob, aoLiberar, liberando, partes }: { l: LinhaV; imob: boo
       <td className="vtt-c-and" data-rot="Andamento"><Andamento l={l} imob={imob} /></td>
       <td className="vtt-c-acao"><div>{principal}<MenuMais itens={menu} /></div>
         {replicar && l.agenda_id && <ModalReplicar agendaId={l.agenda_id} tipo={l.tipo} endereco={l.endereco ?? ''} aoFechar={() => setReplicar(false)} />}
+        {cancelar && l.agenda_id && <ModalCancelar agendaId={l.agenda_id} aoFechar={() => setCancelar(false)} aoCancelar={() => { setCancelar(false); if (!DEMO) window.location.reload(); }} />}
         {apagar && v && <ModalApagarVistoria vistoriaId={v} aoFechar={() => setApagar(false)} aoApagar={() => { setApagar(false); window.location.reload(); }} />}</td>
     </tr>
   );

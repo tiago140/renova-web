@@ -20,7 +20,7 @@ export function BotaoCancelarVistoria({ agendaId, aoCancelar, bloco }: { agendaI
   );
 }
 
-function ModalCancelar({ agendaId, aoFechar, aoCancelar }: { agendaId: string; aoFechar: () => void; aoCancelar: () => void }) {
+export function ModalCancelar({ agendaId, aoFechar, aoCancelar }: { agendaId: string; aoFechar: () => void; aoCancelar: () => void }) {
   const conta = useConta();
   const aviso = useAviso();
   const [motivo, setMotivo] = useState('');
