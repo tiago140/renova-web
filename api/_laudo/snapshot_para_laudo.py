@@ -768,7 +768,7 @@ def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_r
 # ---------------------------------------------------------------- partes do contrato (folha de assinaturas)
 
 PAPEIS = {"locador": "Locador", "locatario": "Locatário", "fiador": "Fiador", "caucionante": "Caucionante",
-          "procurador": "Procurador", "testemunha": "Testemunha", "administradora": "Administradora",
+          "procurador": "Procurador", "testemunha": "Testemunha", "administradora": "Imobiliária",
           "outro": "Outro"}
 GRUPOS_PARTES = [("locador", "LOCADOR", "LOCADORES"), ("locatario", "LOCATÁRIO", "LOCATÁRIOS"),
                  (None, "OUTRAS PARTES", "OUTRAS PARTES")]
@@ -828,7 +828,9 @@ def _assinado(v):
 
 
 def _pessoa(nome, linha, assinado_em=None):
-    return {"tipo": "pessoa", "nome": nome, "linha": linha, "assinado": _assinado(assinado_em)}
+    # Nome em CAIXA ALTA na folha de assinaturas (Tiago, 02/12/2026): pessoas e empresas no mesmo padrão. Passar
+    # para "Primeira Maiúscula" erraria siglas e partículas (LTDA, S.A., "AE", "de").
+    return {"tipo": "pessoa", "nome": _txt(nome).upper(), "linha": linha, "assinado": _assinado(assinado_em)}
 
 
 LIMITE_PARTES_CABECALHO = 7   # a partir daqui o cabeçalho mostra só locadores e locatários
@@ -894,7 +896,9 @@ def assinaturas_do_laudo(partes):
     # A imobiliária que assina (parte "Outro" com o papel "Imobiliária", criada pelo seletor do painel) tem grupo
     # próprio, IMOBILIÁRIA, no mesmo padrão de LOCADOR e LOCATÁRIO (Tiago, 02/12/2026).
     def eh_imob(p):
-        return _sem_acento(p.get("papel")) == "outro" and _sem_acento(_txt(p.get("papel_livre"))).startswith("imobiliaria")
+        # "Administradora" é a imobiliária: assina como IMOBILIÁRIA (Tiago, 02/12/2026)
+        return _sem_acento(p.get("papel")) == "administradora" or (
+            _sem_acento(p.get("papel")) == "outro" and _sem_acento(_txt(p.get("papel_livre"))).startswith(("imobiliaria", "administradora")))
 
     for chave, um, varios in GRUPOS_PARTES[:2] + [("#imob", "IMOBILIÁRIA", "IMOBILIÁRIAS")] + GRUPOS_PARTES[2:]:
         sel = [p for p in lista if (eh_imob(p) if chave == "#imob" else

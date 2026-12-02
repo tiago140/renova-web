@@ -8,7 +8,7 @@ import './partes.css';
 
 export const PAPEIS: [PapelParte, string][] = [
   ['locador', 'Locador'], ['locatario', 'Locatário'], ['fiador', 'Fiador'], ['caucionante', 'Caucionante'],
-  ['procurador', 'Procurador'], ['testemunha', 'Testemunha'], ['administradora', 'Administradora'], ['outro', 'Outro'],
+  ['procurador', 'Procurador'], ['testemunha', 'Testemunha'], ['administradora', 'Imobiliária'], ['outro', 'Outro'],
 ];
 const ROTULO = { ...Object.fromEntries(PAPEIS), '': 'Parte' } as Record<PapelParte, string>;
 
@@ -240,7 +240,7 @@ export function EditorPartes({ valor, aoMudar, contato = true, garantia, razoes 
   function escolherRazao(nome: string) {
     const sem = valor.filter((p) => !ehRazao(p));
     const r = lista.find((x) => x.nome === nome);
-    aoMudar(r ? [...sem, { papel: 'outro', papel_livre: 'Imobiliária', tipo: 'pj', nome: r.nome, documento: r.cnpj || null }] : sem);
+    aoMudar(r ? [...sem, { papel: 'administradora', tipo: 'pj', nome: r.nome, documento: r.cnpj || null }] : sem);
   }
   const nomes = (i: number) => valor.filter((x, k) => k !== i && x.papel !== 'procurador' && x.nome.trim()).map((x) => x.nome.trim());
   function proximoPapel(): PapelParte {
