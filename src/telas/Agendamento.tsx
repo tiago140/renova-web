@@ -86,6 +86,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
   const [feito, setFeito] = useState<(Agendado & { dia: string; quando: string; leitura?: string }) | null>(null);
   const [vist, setVist] = useState(a?.vist_email?.toLowerCase() ?? '');
   const [imobId, setImobId] = useState<string | null>(im0?.imob_id ?? null);
+  const razoesImob = useCarregar(() => dados.razoesImobiliaria({ imobId }).catch(() => []), [imobId]);
   const [m2, setM2] = useState<number | null>(a?.m2 ?? im0?.m2 ?? null);
   const [mobilia, setMobilia] = useState<Mobilia | null>(a?.mobilia ?? im0?.mobilia ?? (a?.mobiliado ? 'mobiliado' : null));
   const [planejados, setPlanejados] = useState<boolean | null>(a?.planejados ?? im0?.planejados ?? null);
@@ -321,7 +322,7 @@ function Formulario({ existente, diaInicial, imovelInicial = null, tipoInicial =
             <h2>4. Partes do contrato <span className="suave" style={{ fontWeight: 500 }}>(opcional)</span></h2>
             <p className="suave pequeno" style={{ margin: '4px 0 0' }}>Locadores, locatários, fiador, procurador… Só o nome é obrigatório. Os dados ficam só neste agendamento e no laudo (não há cadastro de pessoas) e saem na folha de assinaturas.</p>
           </div>
-          <EditorPartes valor={partes} aoMudar={setPartes} garantia={garantia} />
+          <EditorPartes valor={partes} aoMudar={setPartes} garantia={garantia} razoes={razoesImob.dados ?? undefined} />
         </section>
 
         <section className="card pilha">

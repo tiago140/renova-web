@@ -64,6 +64,7 @@ function Bloqueado({ a }: { a: AgendamentoImob }) {
 
 function Pedido({ existente }: { existente: Existente | null }) {
   const conta = useConta();
+  const razoesImob = useCarregar(() => dados.razoesImobiliaria({ imobId: conta.imob?.id }).catch(() => []), [conta.imob?.id]);
   const a = existente?.a ?? null;
   const im0 = existente?.imovel ?? null;
   /** Pedido feito pela própria imobiliária no painel: muda também imóvel, tipo e observações. */
@@ -336,7 +337,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
             <h2>4. Partes do contrato <span className="suave" style={{ fontWeight: 500 }}>(opcional)</span></h2>
             <p className="suave pequeno" style={{ margin: '4px 0 0' }}>Locadores, locatários, fiador, procurador… Só o nome é obrigatório. Os dados ficam só neste pedido e no laudo (não há cadastro de pessoas) e saem na folha de assinaturas. Dá para informar depois, na hora de imprimir.</p>
           </div>
-          <EditorPartes valor={partes} aoMudar={setPartes} garantia={garantia} />
+          <EditorPartes valor={partes} aoMudar={setPartes} garantia={garantia} razoes={razoesImob.dados ?? undefined} />
         </section>
 
         {erro && <div className="aviso aviso-erro" role="alert"><Icone nome="alerta" />{erro}</div>}

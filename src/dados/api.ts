@@ -199,6 +199,8 @@ export interface Dados {
   partesVistoria(vistoriaId: string): Promise<PartesVistoria | null>;
   /** Grava as partes do laudo (rv_vistoria_partes_salvar: gestor, ADM master ou admin da imobiliária). */
   salvarPartesVistoria(vistoriaId: string, partes: Parte[]): Promise<Parte[]>;
+  /** Razões sociais (com CNPJ) da imobiliária da vistoria ou do id dado, para ela assinar como parte. */
+  razoesImobiliaria(alvo: { vistoriaId?: string; imobId?: string | null }): Promise<{ nome: string; cnpj: string }[]>;
 
   // Revisão da IA (Edge Function painel-ia; resultados em rv_correcoes e rv_ia_achados)
   iaRevisarGeral(vistoriaId: string): Promise<void>;

@@ -914,6 +914,7 @@ export const dadosDemo: Dados = {
     if (!vistorias.some((x) => x.id === id)) throw new Error('Vistoria não encontrada.');
     return achar(id, 0);
   },
+  async razoesImobiliaria() { return [{ nome: 'IMOBILIÁRIA EXEMPLO LTDA', cnpj: '11222333000181' }]; },
   async salvarPartesVistoria(id, partes) {
     await espera(200);
     if (!vistorias.some((x) => x.id === id)) throw new Error('Vistoria não encontrada.');

@@ -148,6 +148,7 @@ function PartesParaAssinatura({ vistoriaId, acao, aoFim }: { vistoriaId: string;
   const carga = useCarregar(() => dados.partesVistoria(vistoriaId), [vistoriaId]);
   // garantia do contrato (só a equipe Renova lê; para a imobiliária vem nula e não trava): fiador só com Fiador
   const gar = useCarregar(() => dados.garantiaDaVistoria(vistoriaId).catch(() => null), [vistoriaId]);
+  const razoes = useCarregar(() => dados.razoesImobiliaria({ vistoriaId }).catch(() => []), [vistoriaId]);
   const [partes, setPartes] = useState<Parte[] | null>(null);
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
@@ -192,7 +193,7 @@ function PartesParaAssinatura({ vistoriaId, acao, aoFim }: { vistoriaId: string;
       </p>
       {carga.erro ? <Erro erro={carga.erro} tentar={carga.recarregar} />
         : semServidor ? <div className="aviso aviso-info pequeno"><Icone nome="info" />O servidor ainda não guarda as partes do laudo: o laudo sai com as linhas de assinatura em branco.</div>
-        : partes ? <EditorPartes valor={partes} aoMudar={setPartes} contato={false} garantia={gar.dados} />
+        : partes ? <EditorPartes valor={partes} aoMudar={setPartes} contato={false} garantia={gar.dados} razoes={razoes.dados ?? undefined} />
         : <Carregando texto="Lendo as partes…" />}
       {erro && <div className="aviso aviso-erro" role="alert" style={{ marginTop: 10 }}><Icone nome="alerta" />{erro}</div>}
     </Modal>

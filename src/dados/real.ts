@@ -829,6 +829,11 @@ export const real: Dados = {
     const d = ok(r, 'ler as partes do contrato') as PartesVistoria | null;
     return { partes: Array.isArray(d?.partes) ? d!.partes : [], origem: d?.origem ?? 'nenhuma' };
   },
+  async razoesImobiliaria(alvo) {
+    if (!alvo.vistoriaId && !alvo.imobId) return [];
+    const x = await sb().rpc('rv_razoes_imobiliaria', { p_vistoria: alvo.vistoriaId ?? null, p_imob: alvo.imobId ?? null });
+    return x.error || !Array.isArray(x.data) ? [] : (x.data as { nome: string; cnpj: string }[]);
+  },
   async salvarPartesVistoria(vistoriaId, partes) {
     const r = await sb().rpc('rv_vistoria_partes_salvar', { p_vistoria_id: vistoriaId, p_partes: partes });
     if (r.error && semFuncao(r.error)) throw new ErroDados('O servidor ainda não guarda as partes do laudo. Gere o laudo sem elas ou tente mais tarde.');
