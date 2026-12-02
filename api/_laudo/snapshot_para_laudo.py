@@ -845,6 +845,8 @@ def partes_cabecalho(partes):
         papel = _sem_acento(p.get("papel"))
         if papel in ("locador", "locatario", "fiador"):
             grupos[papel].append(_txt(p.get("nome")))
+        elif papel == "administradora" or (papel == "outro" and _sem_acento(_txt(p.get("papel_livre"))).startswith(("imobiliaria", "administradora"))):
+            continue   # administradora e imobiliária só assinam: não entram como parte no cabeçalho (Tiago, 02/12/2026)
         else:
             grupos["outras"].append(f"{_txt(p.get('nome'))} ({_papel_rotulo(p)})")
     rot = {"locador": ("Locador", "Locadores"), "locatario": ("Locatário", "Locatários"),
@@ -889,9 +891,15 @@ def assinaturas_do_laudo(partes):
     vira um bloco só, com o CNPJ). Sem partes: linhas em branco para o locador e o locatário."""
     lista = [p for p in (partes or []) if isinstance(p, dict) and _txt(p.get("nome"))]
     grupos = []
-    for chave, um, varios in GRUPOS_PARTES:
-        sel = [p for p in lista if (_sem_acento(p.get("papel")) == chave if chave
-                                    else _sem_acento(p.get("papel")) not in ("locador", "locatario"))]
+    # A imobiliária que assina (parte "Outro" com o papel "Imobiliária", criada pelo seletor do painel) tem grupo
+    # próprio, IMOBILIÁRIA, no mesmo padrão de LOCADOR e LOCATÁRIO (Tiago, 02/12/2026).
+    def eh_imob(p):
+        return _sem_acento(p.get("papel")) == "outro" and _sem_acento(_txt(p.get("papel_livre"))).startswith("imobiliaria")
+
+    for chave, um, varios in GRUPOS_PARTES[:2] + [("#imob", "IMOBILIÁRIA", "IMOBILIÁRIAS")] + GRUPOS_PARTES[2:]:
+        sel = [p for p in lista if (eh_imob(p) if chave == "#imob" else
+                                    _sem_acento(p.get("papel")) == chave if chave
+                                    else _sem_acento(p.get("papel")) not in ("locador", "locatario") and not eh_imob(p))]
         itens = []
         for p in sel:
             nome, papel = _txt(p.get("nome")), _papel_rotulo(p)
@@ -904,7 +912,7 @@ def assinaturas_do_laudo(partes):
                 como = ("por procuração, conforme abaixo" if n_pp == len(socios)
                         else "pelos sócios e por procuração, conforme abaixo" if n_pp else "pelos sócios abaixo")
                 texto = f"Pessoa jurídica, representada {como}"
-                if not chave:
+                if not chave or chave == "#imob":
                     texto = f"{papel} · pessoa jurídica, representada {como}"
                 itens.append({"tipo": "empresa", "titulo": " · ".join(x for x in [nome.upper(), doc] if x),
                               "texto": texto, "assinado": _assinado(p.get("assinado_em")),
@@ -920,9 +928,12 @@ def assinaturas_do_laudo(partes):
                 itens.append(_pessoa(nome, " · ".join(x for x in [papel, doc] if x), p.get("assinado_em")))
         if itens:
             grupos.append({"titulo": um if len(itens) == 1 else varios, "itens": itens})
-    if not grupos:
-        grupos = [{"titulo": "LOCADOR", "itens": [_pessoa("", "Locador")]},
-                  {"titulo": "LOCATÁRIO", "itens": [_pessoa("", "Locatário")]}]
+    # Sem nome de locador ou de locatário, a linha dele sai em branco para assinar à mão — também quando há outras
+    # partes (só a imobiliária, por exemplo). Antes só saía em branco se não houvesse parte nenhuma (Tiago, 02/12/2026).
+    if not any(g["titulo"].startswith("LOCAD") for g in grupos):
+        grupos.insert(0, {"titulo": "LOCADOR", "itens": [_pessoa("", "Locador")]})
+    if not any(g["titulo"].startswith("LOCAT") for g in grupos):
+        grupos.insert(1, {"titulo": "LOCATÁRIO", "itens": [_pessoa("", "Locatário")]})
     return {"grupos": grupos, "vazio": not lista}
 
 

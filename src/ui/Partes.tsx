@@ -232,14 +232,15 @@ export interface RazaoImob { nome: string; cnpj: string }
 const cnpjFmt = (c: string) => (c.length === 14 ? c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : c);
 
 export function EditorPartes({ valor, aoMudar, contato = true, garantia, razoes }: { valor: Parte[]; aoMudar: (p: Parte[]) => void; contato?: boolean; garantia?: Garantia | string | null; razoes?: RazaoImob[] }) {
-  // A imobiliária assina (Tiago, 02/12/2026): escolhe a razão social do contrato; vira uma parte "Administradora".
+  // A imobiliária assina (Tiago, 02/12/2026): escolhe a razão social do contrato; vira a parte "Imobiliária" da folha.
   const lista = razoes ?? [];
-  const ehRazao = (p: Parte) => p.papel === 'administradora' && p.tipo === 'pj' && lista.some((r) => r.nome === p.nome.trim());
+  const ehRazao = (p: Parte) => p.tipo === 'pj' && lista.some((r) => r.nome === p.nome.trim())
+    && (p.papel === 'administradora' || (p.papel === 'outro' && /^imobili[aá]ria/i.test(p.papel_livre?.trim() ?? '')));
   const atual = valor.find(ehRazao)?.nome.trim() ?? '';
   function escolherRazao(nome: string) {
     const sem = valor.filter((p) => !ehRazao(p));
     const r = lista.find((x) => x.nome === nome);
-    aoMudar(r ? [...sem, { papel: 'administradora', tipo: 'pj', nome: r.nome, documento: r.cnpj || null }] : sem);
+    aoMudar(r ? [...sem, { papel: 'outro', papel_livre: 'Imobiliária', tipo: 'pj', nome: r.nome, documento: r.cnpj || null }] : sem);
   }
   const nomes = (i: number) => valor.filter((x, k) => k !== i && x.papel !== 'procurador' && x.nome.trim()).map((x) => x.nome.trim());
   function proximoPapel(): PapelParte {
@@ -249,12 +250,6 @@ export function EditorPartes({ valor, aoMudar, contato = true, garantia, razoes 
   }
   return (
     <div className="ped">
-      {valor.length === 0 && <p className="suave pequeno ped-vazio">Nenhuma parte informada. No laudo impresso, a folha de assinaturas sai com linhas em branco para o locador e o locatário.</p>}
-      {valor.map((p, i) => (
-        <EditorParte key={i} p={p} outras={nomes(i)} contato={contato} garantia={garantia}
-          aoMudar={(x) => aoMudar(valor.map((y, k) => (k === i ? x : y)))}
-          aoRemover={() => aoMudar(valor.filter((_, k) => k !== i))} />
-      ))}
       {lista.length > 0 && (
         <label className="campo" style={{ maxWidth: 560, margin: '10px 0' }}>
           <span>Imobiliária assina o laudo</span>
@@ -262,9 +257,15 @@ export function EditorPartes({ valor, aoMudar, contato = true, garantia, razoes 
             <option value="">Não assina</option>
             {lista.map((r) => <option key={r.nome + r.cnpj} value={r.nome}>{r.nome}{r.cnpj ? ` · CNPJ ${cnpjFmt(r.cnpj)}` : ''}</option>)}
           </select>
-          <span className="suave pequeno">Entra na folha de assinaturas como administradora, com a razão social e o CNPJ do contrato.</span>
+          <span className="suave pequeno">Entra na folha de assinaturas como IMOBILIÁRIA, com a razão social e o CNPJ do contrato.</span>
         </label>
       )}
+      {valor.length === 0 && <p className="suave pequeno ped-vazio">Nenhuma parte informada. No laudo impresso, a folha de assinaturas sai com linhas em branco para o locador e o locatário.</p>}
+      {valor.map((p, i) => (
+        <EditorParte key={i} p={p} outras={nomes(i)} contato={contato} garantia={garantia}
+          aoMudar={(x) => aoMudar(valor.map((y, k) => (k === i ? x : y)))}
+          aoRemover={() => aoMudar(valor.filter((_, k) => k !== i))} />
+      ))}
       {pessoaRepetida(valor) && <div className="aviso pequeno">{pessoaRepetida(valor)}</div>}
       {valor.length < MAX_PARTES && (
         <button type="button" className="btn btn-p ped-adicionar" onClick={() => aoMudar([...valor, parteVazia(proximoPapel())])}><Icone nome="mais_" tam={14} />Adicionar parte</button>
