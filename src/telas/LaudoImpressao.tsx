@@ -31,7 +31,7 @@ export default function LaudoImpressao() {
   // Partes para assinatura (folha final do laudo): gestor, ADM master e o administrador da imobiliária conferem e
   // editam antes de gerar o PDF ou imprimir; os demais geram direto.
   const podePartes = conta.gestor || conta.master || !!conta.imob?.admin;
-  const [pedido, setPedido] = useState<{ acao: 'pdf' | 'imprimir'; responder: (r: 'seguir' | 'mudou' | null) => void } | null>(null);
+  const [pedido, setPedido] = useState<{ acao: 'pdf' | 'imprimir'; responder: (r: 'seguir' | 'mudou' | 'sem_assinaturas' | null) => void } | null>(null);
   const [webNovo, setWebNovo] = useState<RespostaLaudoWeb | null>(null);
   const preparar: PrepararLaudo | undefined = podePartes ? (acao) => new Promise((responder) => setPedido({ acao, responder })) : undefined;
   // Avaliação do vistoriador: pedida uma vez por pessoa e por laudo, na hora de imprimir ou baixar. Pular não trava.
@@ -144,7 +144,7 @@ const ORIGEM: Record<PartesVistoria['origem'], string> = {
 
 /** "Partes para assinatura": confere e edita as partes antes de gerar o PDF ou imprimir. Salvar grava na vistoria
  *  (rv_vistoria_partes_salvar) e o PDF sai novo (as partes entram no código do PDF). */
-function PartesParaAssinatura({ vistoriaId, acao, aoFim }: { vistoriaId: string; acao: 'pdf' | 'imprimir'; aoFim: (r: 'seguir' | 'mudou' | null) => void }) {
+function PartesParaAssinatura({ vistoriaId, acao, aoFim }: { vistoriaId: string; acao: 'pdf' | 'imprimir'; aoFim: (r: 'seguir' | 'mudou' | 'sem_assinaturas' | null) => void }) {
   const carga = useCarregar(() => dados.partesVistoria(vistoriaId), [vistoriaId]);
   // garantia do contrato (só a equipe Renova lê; para a imobiliária vem nula e não trava): fiador só com Fiador
   const gar = useCarregar(() => dados.garantiaDaVistoria(vistoriaId).catch(() => null), [vistoriaId]);
@@ -160,6 +160,24 @@ function PartesParaAssinatura({ vistoriaId, acao, aoFim }: { vistoriaId: string;
   // vindas de fora da vistoria (agendamento, origem, locação): gravar fixa estas partes no laudo
   const mudou = !!partes && (assinaturaPartes(partes) !== assinaturaPartes(original) || (carga.dados?.origem !== 'vistoria' && partesParaSalvar(partes).length > 0));
   const verbo = acao === 'pdf' ? 'gerar o PDF' : 'imprimir';
+  // Partes que vieram de antes (agendamento, entrada, cadastro): antes de imprimir, confirma de novo se este laudo
+  // vai mesmo precisar das assinaturas; só então abre a conferência das partes (Tiago, 02/12/2026).
+  const [confirmou, setConfirmou] = useState(false);
+  const origem = carga.dados?.origem;
+  if (!confirmou && (origem === 'agendamento' || origem === 'entrada' || origem === 'locacao') && (carga.dados?.partes.length ?? 0) > 0) {
+    return (
+      <Modal titulo="Este laudo vai precisar das assinaturas?" largura={520} aoFechar={() => aoFim(null)}
+        rodape={(
+          <>
+            <button className="btn" onClick={() => aoFim(null)}>Cancelar</button>
+            <button className="btn" onClick={() => aoFim('sem_assinaturas')}>Não, {verbo} sem assinaturas</button>
+            <button className="btn btn-primario" onClick={() => setConfirmou(true)}>Sim, conferir as partes</button>
+          </>
+        )}>
+        <p style={{ margin: 0 }}>{ORIGEM[origem]} Confirme se as assinaturas continuam necessárias. Se sim, a tela das partes abre de novo para você conferir os nomes antes de {verbo}.</p>
+      </Modal>
+    );
+  }
   async function salvarEGerar() {
     if (semServidor) return aoFim('seguir');
     if (!partes) return;

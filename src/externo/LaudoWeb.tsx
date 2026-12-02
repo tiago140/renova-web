@@ -958,7 +958,7 @@ async function imprimir() {
  *  completo ou sem fotos (todos os tipos); só reparos com/sem fotos (saída e revistoria: `comReparos`). */
 /** Antes de gerar/imprimir (painel: "Partes para assinatura"): null = cancelou; 'mudou' = as partes mudaram (o PDF sai
  *  novo e a tela do laudo é recarregada antes de imprimir); 'seguir' = nada mudou. */
-export type PrepararLaudo = (acao: 'pdf' | 'imprimir') => Promise<'seguir' | 'mudou' | null>;
+export type PrepararLaudo = (acao: 'pdf' | 'imprimir') => Promise<'seguir' | 'mudou' | 'sem_assinaturas' | null>;
 
 export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo, pdfPronto, antesDeSair }: { alvo: Alvo; antes?: ReactNode; comReparos?: boolean; preparar?: PrepararLaudo; /** Painel: roda antes de imprimir ou baixar (avaliação do vistoriador). Nunca impede o laudo de sair. */ antesDeSair?: () => Promise<void>; aposMudar?: () => Promise<void>; laudo?: LaudoWebDados; pdfPronto?: PdfLaudo | null }) {
   const aviso = useAviso();
@@ -1016,6 +1016,11 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
     await antesDeSair?.().catch(() => {});
     const r = preparar && comAss ? await preparar('imprimir') : 'seguir';
     if (!r) return;
+    if (r === 'sem_assinaturas') {   // a pessoa disse que este laudo não precisa das assinaturas: sai sem a folha
+      setComAss(false);
+      document.body.classList.add('lw-sem-assinaturas');
+      await new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+    }
     if (r === 'mudou' && aposMudar) {
       try {
         await aposMudar();
@@ -1027,9 +1032,11 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
   }
   async function pdf(forcar = false, comPartes = false) {
     if (comPartes) await antesDeSair?.().catch(() => {});
+    let ass = comAss;
     if (comPartes && preparar && comAss) {
       const r = await preparar('pdf');
       if (!r) return;
+      if (r === 'sem_assinaturas') { ass = false; setComAss(false); }
       if (r === 'mudou') {
         forcar = true;
         aposMudar?.().catch(() => {});
@@ -1037,7 +1044,7 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
     }
     // Entrada em duas vias (AE Patrimônio, 02/12/2026): o "completo" baixa as duas versões de uma vez, cada uma só com
     // as partes do seu lado, para o locador e o locatário assinarem separados.
-    if (laudo?.duas_vias && variante === 'completo' && comAss) {
+    if (laudo?.duas_vias && variante === 'completo' && ass) {
       setGerando(true);
       try {
         for (const v of ['versao_locador', 'versao_locatario'] as const) {
@@ -1055,7 +1062,7 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
       return;
     }
     // "Salvar como" do Windows (Chrome/Edge): pergunta a pasta antes de gerar; nos outros navegadores baixa como sempre.
-    const usarPronto = !forcar && pronto && variante === 'completo' && comAss && (comRep === padraoRep || !temReparos);
+    const usarPronto = !forcar && pronto && variante === 'completo' && ass && (comRep === padraoRep || !temReparos);
     const destino = await escolherOnde(nomeDoLink(usarPronto ? pronto?.url : null) || (laudo ? nomeDoArquivoLaudo(laudo) : '') || `Laudo ${laudo?.codigo ?? ''}`, TIPO_PDF);
     if (destino === 'cancelou') return;
     const entregar = async (url: string) => {
@@ -1067,7 +1074,7 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
     }
     setGerando(true);
     try {
-      const r = await pdfDoLaudo(alvo, forcar, variante, comAss, temReparos && comRep !== padraoRep ? comRep : undefined);
+      const r = await pdfDoLaudo(alvo, forcar, variante, ass, temReparos && comRep !== padraoRep ? comRep : undefined);
       setFaltaram(Math.max(0, Number(r.fotos_falharam) || 0));
       await entregar(r.url);
       if (r.aviso) aviso(r.aviso, true);
