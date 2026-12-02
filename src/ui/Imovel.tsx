@@ -8,28 +8,6 @@ import { useCarregar } from './comum';
 import { ROTULO_MOBILIA, enderecoLinha, formatarCep, mensagemErro, soDigitos } from '../util';
 
 export const TIPOS_IMOVEL = ['apartamento', 'casa', 'sobrado', 'comercial', 'terreno', 'outro'];
-/** Área em m²: guarda o que a pessoa digita. Antes o campo convertia a cada tecla e engolia a vírgula
- *  ("137,50" virava 13750). Avisa quando a metragem parece errada, sem travar (02/12/2026). */
-export function EntradaM2({ valor, aoMudar }: { valor: number | null; aoMudar: (n: number | null) => void }) {
-  const txt = (n: number | null) => (n == null ? '' : String(n).replace('.', ','));
-  const ler = (t: string) => {
-    const n = Number(t.trim().replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.'));
-    return t.trim() && Number.isFinite(n) && n > 0 ? n : null;
-  };
-  const [texto, setTexto] = useState(txt(valor));
-  useEffect(() => {
-    if (ler(texto) !== valor) setTexto(txt(valor));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [valor]);
-  const n = ler(texto);
-  return (
-    <>
-      <input inputMode="decimal" value={texto} onChange={(e) => { const t = e.target.value.replace(/[^\d.,]/g, ''); setTexto(t); aoMudar(ler(t)); }} onBlur={() => setTexto(txt(ler(texto)))} />
-      {n != null && (n < 10 || n > 1000) && <span className="pequeno" style={{ color: '#B42318' }}>Confira: {txt(n)} m² parece {n < 10 ? 'pouco' : 'muito'} para um imóvel.</span>}
-    </>
-  );
-}
-
 const rotuloTipoImovel = (t: string) => t[0].toUpperCase() + t.slice(1);
 
 /** O que falta para o cadastro do imóvel valer (Tiago, 18/11/2026): sem endereço completo, tipo, m², mobília e
@@ -199,7 +177,7 @@ export function FormImovel({ inicial, aoSalvar, textoSalvar = 'Salvar', aoCancel
           <span>Rua / avenida *</span>
           <input value={v.logradouro ?? ''} onChange={(e) => muda('logradouro', e.target.value)} />
         </label>
-        <label className="campo"><span>Número *</span><input value={v.numero ?? ''} onChange={(e) => muda('numero', e.target.value)} onBlur={(e) => muda('numero', e.target.value.replace(/^[\s,.;]+|[\s,.;]+$/g, ''))} /></label>
+        <label className="campo"><span>Número *</span><input value={v.numero ?? ''} onChange={(e) => muda('numero', e.target.value)} /></label>
         <label className="campo"><span>Complemento</span><input value={v.complemento ?? ''} onChange={(e) => muda('complemento', e.target.value)} placeholder="Ap 32, Bloco B" /></label>
         <label className="campo"><span>Bairro *</span><input value={v.bairro ?? ''} onChange={(e) => muda('bairro', e.target.value)} /></label>
         <label className="campo"><span>Cidade *</span><input value={v.cidade ?? ''} onChange={(e) => muda('cidade', e.target.value)} /></label>
@@ -211,7 +189,7 @@ export function FormImovel({ inicial, aoSalvar, textoSalvar = 'Salvar', aoCancel
             {TIPOS_IMOVEL.map((t) => <option key={t} value={t}>{rotuloTipoImovel(t)}</option>)}
           </select>
         </label>
-        <label className="campo"><span>Área (m²) *</span><EntradaM2 valor={v.m2 ?? null} aoMudar={(n) => muda('m2', n)} /></label>
+        <label className="campo"><span>Área (m²) *</span><input inputMode="decimal" value={v.m2 ?? ''} onChange={(e) => muda('m2', e.target.value ? Number(e.target.value.replace(',', '.')) || null : null)} /></label>
       </div>
       <EscolhaMobilia mobilia={(v.mobilia as Mobilia) ?? null} planejados={v.planejados ?? null} aoMudar={(m, p) => setV((o) => ({ ...o, mobilia: m, planejados: p }))} />
       <label className="campo"><span>Observações do imóvel</span><textarea value={v.obs ?? ''} onChange={(e) => muda('obs', e.target.value)} placeholder="Portaria, acesso, vaga…" style={{ minHeight: 64 }} /></label>
@@ -269,7 +247,7 @@ export function DadosImovelNaVistoria({ m2, mobilia, planejados, aoMudar }: {
   return (
     <div className="pilha" style={{ gap: 10 }}>
       <label className="campo" style={{ maxWidth: 220 }}><span>Área (m²) *</span>
-        <EntradaM2 valor={m2} aoMudar={(n) => aoMudar({ m2: n })} />
+        <input inputMode="decimal" value={m2 ?? ''} onChange={(e) => aoMudar({ m2: e.target.value ? Number(e.target.value.replace(',', '.')) || null : null })} />
       </label>
       <EscolhaMobilia mobilia={mobilia} planejados={planejados} aoMudar={(m, p) => aoMudar({ mobilia: m, planejados: p })} />
     </div>
