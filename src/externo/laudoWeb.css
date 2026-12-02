@@ -510,3 +510,10 @@ body.lw-sem-reparos .lw-sec-reparos { display: none !important; }
 /* sugestão de reparos: título e reparo sugerido em vermelho e negrito (Tiago, 01/12/2026) */
 .lw-sec-reparos .lw-amb .nome { font-weight: 800; color: #B42318; }
 .lw-reparos .lw-rep-txt { color: #B42318; font-weight: 700; }
+
+/* Código da foto na sugestão de reparos: clicável, leva até a foto (Tiago, 02/12/2026) */
+.lw-rep-cod { all: unset; cursor: pointer; white-space: nowrap; font-family: var(--mono); color: var(--lw-destaque, #255EC9); text-decoration: underline; text-underline-offset: 2px; }
+.lw-rep-cod:hover, .lw-rep-cod:focus-visible { text-decoration-thickness: 2px; }
+.lw-foto-alvo { outline: 3px solid #B42318; outline-offset: 3px; border-radius: 6px; animation: lw-alvo 0.9s ease-in-out 3; }
+@keyframes lw-alvo { 50% { outline-color: transparent; } }
+@media print { .lw-rep-cod { color: inherit; text-decoration: none; } }

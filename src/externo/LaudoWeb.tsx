@@ -716,7 +716,7 @@ function GradeFotos({ fotos, ambiente, tipo, abrir, inicioAnteriores, rotuloAnte
       {fotos.map((f, k) => {
         const rot = (f.rotulo || tipo).toUpperCase();
         return (
-          <figure key={`${f.id}-${k}`} className="lw-foto" style={{ margin: 0, ...(parear ? { ['--par' as string]: ordem(k) } : {}) }} data-anterior={inicioAnteriores !== undefined && k >= inicioAnteriores ? '' : undefined}>
+          <figure key={`${f.id}-${k}`} className="lw-foto" data-seq={f.seq ? String(f.seq).padStart(4, '0') : undefined} style={{ margin: 0, ...(parear ? { ['--par' as string]: ordem(k) } : {}) }} data-anterior={inicioAnteriores !== undefined && k >= inicioAnteriores ? '' : undefined}>
             <button type="button" onClick={() => abrir(fotos, k)} aria-label={`Abrir ${f.video ? 'vídeo' : 'foto'} ${f.seq ? `#${String(f.seq).padStart(4, '0')} ` : ''}${f.nome}`}>
               <div className={`lw-img${f.video ? ' lw-video' : ''}`}>
                 <MidiaDaFoto f={f} />
@@ -762,6 +762,19 @@ function LinhaSelo({ s }: { s: SeloWeb }) {
   );
 }
 
+/** Clique no código da foto na sugestão de reparos (#0660): rola até a foto e destaca por uns segundos. */
+function irParaFoto(codigo: string) {
+  const n = codigo.replace(/\D/g, '').padStart(4, '0');
+  const alvos = [...document.querySelectorAll<HTMLElement>(`.lw-foto[data-seq="${n}"]`)].filter((e) => e.offsetParent !== null);
+  const el = alvos[0];
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.remove('lw-foto-alvo');
+  void el.offsetWidth;
+  el.classList.add('lw-foto-alvo');
+  setTimeout(() => el.classList.remove('lw-foto-alvo'), 3500);
+}
+
 function Reparos({ laudo }: { laudo: LaudoWebDados }) {
   const reparos = laudo.reparos ?? [];
   return (
@@ -783,7 +796,7 @@ function Reparos({ laudo }: { laudo: LaudoWebDados }) {
                 <td className="f" data-r="Local"><span className="lw-rep-amb">{r.ambiente}</span><span className="lw-rep-item">{r.item}</span></td>
                 <td data-r="Defeito constatado">{inicial(r.defeito)}</td>
                 <td data-r="Reparo sugerido" className="lw-rep-txt">{inicial(r.reparo)}</td>
-                <td data-r="Fotos"><span className="lw-rep-fotos">{r.fotos.length ? r.fotos.map((x) => <span key={x}>{x}</span>) : '—'}</span></td>
+                <td data-r="Fotos"><span className="lw-rep-fotos">{r.fotos.length ? r.fotos.map((x) => <button key={x} type="button" className="lw-rep-cod" title="Ir até esta foto" onClick={() => irParaFoto(x)}>{x}</button>) : '—'}</span></td>
               </tr>
             ))}
           </tbody>

@@ -37,6 +37,13 @@ function ModalChaves({ vistoriaId, aoFechar, aoSalvar }: { vistoriaId: string; a
   const [local, setLocal] = useState('');
   const [motivo, setMotivo] = useState('');
   const [texto, setTexto] = useState('');
+  const [senha, setSenha] = useState('');
+  const [senha0, setSenha0] = useState('');
+  useEffect(() => {
+    let vivo = true;
+    dados.senhaFechadura(vistoriaId).then((x) => { if (vivo) { setSenha(x); setSenha0(x); } }).catch(() => {});
+    return () => { vivo = false; };
+  }, [vistoriaId]);
   const [mexeu, setMexeu] = useState(false);
   const [salvando, setSalvando] = useState(false);
   useEffect(() => {
@@ -53,7 +60,9 @@ function ModalChaves({ vistoriaId, aoFechar, aoSalvar }: { vistoriaId: string; a
     setSalvando(true);
     try {
       const r = await dados.alterarChaves(vistoriaId, valor);
-      aviso(r.mudou ? 'Chaves salvas. Se o laudo já estava liberado, o PDF está sendo gerado de novo.' : 'Nada mudou.');
+      const mudouSenha = valor !== null && senha.trim() !== senha0;
+      if (mudouSenha) await dados.salvarSenhaFechadura(vistoriaId, senha.trim());
+      aviso(r.mudou ? 'Chaves salvas. Se o laudo já estava liberado, o PDF está sendo gerado de novo.' : mudouSenha ? 'Senha da fechadura salva.' : 'Nada mudou.');
       aoSalvar();
     } catch (e) {
       aviso(mensagemErro(e), true);
@@ -117,6 +126,13 @@ function ModalChaves({ vistoriaId, aoFechar, aoSalvar }: { vistoriaId: string; a
               <input className="entrada" style={{ marginTop: 8 }} maxLength={200} value={motivo} onChange={(e) => mudar(setMotivo)(e.target.value)} placeholder="Ou escreva à vontade" />
             </div>
           )}
+          {com !== null && (
+            <label className="campo">
+              <span>Senha da fechadura eletrônica</span>
+              <input className="entrada" style={{ maxWidth: 260 }} maxLength={60} autoComplete="off" value={senha} onChange={(e) => mudar(setSenha)(e.target.value)} placeholder="Só se houver fechadura com senha" />
+              <span className="suave pequeno">Só a equipe Renova e a imobiliária veem. Não sai no laudo, no PDF nem nos links das partes.</span>
+            </label>
+          )}
           <div className="suave pequeno">
             Vale só para este laudo (PDF e versão web) e funciona em laudo antigo. As fotos das chaves continuam as que o
             vistoriador tirou. Se o laudo já está liberado, o PDF é gerado de novo.
@@ -124,5 +140,18 @@ function ModalChaves({ vistoriaId, aoFechar, aoSalvar }: { vistoriaId: string; a
         </div>
       )}
     </Modal>
+  );
+}
+
+
+/** Senha da fechadura eletrônica na tela da vistoria: equipe Renova e imobiliária; oculta até clicar. */
+export function SenhaFechadura({ vistoriaId, versao }: { vistoriaId: string; versao?: unknown }) {
+  const r = useCarregar(() => dados.senhaFechadura(vistoriaId).catch(() => ''), [vistoriaId, versao]);
+  const [ver, setVer] = useState(false);
+  if (!r.dados) return null;
+  return (
+    <button className="btn" onClick={() => setVer((v) => !v)} title="Senha da fechadura eletrônica. Só a equipe Renova e a imobiliária veem; não sai no laudo.">
+      <Icone nome="cadeado" />Senha da fechadura: <b style={{ fontVariantNumeric: 'tabular-nums' }}>{ver ? r.dados : '••••'}</b>
+    </button>
   );
 }

@@ -656,6 +656,8 @@ export const dadosDemo: Dados = {
     padroesEscritaDemo.set(imobId, { ...(padroesEscritaDemo.get(imobId) ?? {}), [tipo]: texto.trim() || null });
     return { entrada: null, saida: null, constatacao: null, revistoria: null, ...(padroesEscritaDemo.get(imobId) ?? {}) };
   },
+  async senhaFechadura() { return ''; },
+  async salvarSenhaFechadura() { /* demonstração */ },
   async alterarChaves(vistoriaId, chaves) {
     await espera(120);
     if (JSON.stringify(chavesDemo.get(vistoriaId) ?? null) === JSON.stringify(chaves)) return { mudou: false };

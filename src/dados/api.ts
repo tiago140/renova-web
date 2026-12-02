@@ -127,6 +127,9 @@ export interface Dados {
   chavesDoLaudo(vistoriaId: string): Promise<ChavesDoLaudo | null>;
   /** Corrige as chaves neste laudo (null = voltar ao que o app gravou); o PDF liberado sai de novo. */
   alterarChaves(vistoriaId: string, chaves: ChavesLaudo | null): Promise<{ mudou: boolean }>;
+  /** Senha da fechadura eletrônica: só a equipe e a imobiliária da vistoria leem; não vai ao laudo. '' = sem senha. */
+  senhaFechadura(vistoriaId: string): Promise<string>;
+  salvarSenhaFechadura(vistoriaId: string, senha: string): Promise<void>;
   /** Muda a garantia da vistoria (null = não informada); fica no registro e o PDF liberado sai de novo. */
   alterarGarantia(vistoriaId: string, garantia: Garantia | null): Promise<{ mudou: boolean }>;
 
