@@ -64,7 +64,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 42   # 42: sugestão de reparos opcional (ligada em Opções ou na personalização), título e reparo em vermelho; 39: sugestão de reparos e assinaturas do vistoriador/Renova fora do automático; 38: glossário por região (Piracicaba: "pintura usada"); 37: classificação da saída conferida pelo revisor (já constava na entrada, alteração); 36: ritmo único de espaçamento no início e entre os itens do ambiente (entrada ~3,5 mm; saída ~5,3 mm); 35: cor no nome/nº do ambiente e dos itens, ambientes da entrada a partir da pág. 3, constatação com texto próprio e sem contestação, contestação da entrada na saída; 34: empresa assinando por procuração (p.p.); 33: selos novos da saída, reparos por responsável e nome de quem assina pela Renova; 32: dois códigos — o da Renova (REVIST) no título e no rodapé, e o código do contrato (da imobiliária) no cartão; 31: assinaturas sempre em folha nova, empresa junto dos sócios; 30: medidor sem foto não mostra o quadro "FOTO NÃO ENVIADA"; 29: assinatura desenhada do vistoriador e da Renova na folha de assinaturas; 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
+VERSAO_CONVERSOR = 43   # 43: saída completa com os itens sem pendência (fotos e vídeos) e faxina item a item ("Realizar limpeza"); 42: sugestão de reparos opcional (ligada em Opções ou na personalização), título e reparo em vermelho; 39: sugestão de reparos e assinaturas do vistoriador/Renova fora do automático; 38: glossário por região (Piracicaba: "pintura usada"); 37: classificação da saída conferida pelo revisor (já constava na entrada, alteração); 36: ritmo único de espaçamento no início e entre os itens do ambiente (entrada ~3,5 mm; saída ~5,3 mm); 35: cor no nome/nº do ambiente e dos itens, ambientes da entrada a partir da pág. 3, constatação com texto próprio e sem contestação, contestação da entrada na saída; 34: empresa assinando por procuração (p.p.); 33: selos novos da saída, reparos por responsável e nome de quem assina pela Renova; 32: dois códigos — o da Renova (REVIST) no título e no rodapé, e o código do contrato (da imobiliária) no cartão; 31: assinaturas sempre em folha nova, empresa junto dos sócios; 30: medidor sem foto não mostra o quadro "FOTO NÃO ENVIADA"; 29: assinatura desenhada do vistoriador e da Renova na folha de assinaturas; 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
 #                         numa página; 14: textos do corpo 7% maiores, "Cuide" com fundo branco
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
@@ -1630,6 +1630,7 @@ def _web_saida(web, laudo, L, dias, pers):
     n_fotos_apont = 0
     web["rotulo_anterior"] = rot_ant
     _textos_web(web, laudo, L, dias, pers, laudo.get("prazo_obs") or "")
+    web["consideracoes_iniciais_html"] = S.frase_atual(web.get("consideracoes_iniciais_html"))
     # Medidores (entrada × saída): no começo (antes dos ambientes) ou no fim, conforme a personalização da imobiliária.
     def medidores_web(seq):
         meds, mini = [], []
@@ -1668,8 +1669,53 @@ def _web_saida(web, laudo, L, dias, pers):
         web["medidores"], web["medidores_fotos"], seq_ini = medidores_web(0)
     seq, amb_web = seq_ini, []
     n_video = 0   # mesma numeração "VÍDEO n" do PDF (saida_pdf._gerar_saida)
+    # Versão completa (Tiago, 01/12/2026): "ambientes_completos" traz todos os ambientes e itens na ordem da vistoria.
+    # Apontamento = {"ref": k} (o k-ésimo de web["ambientes"] do mesmo ambiente); item sem pendência = quadro próprio
+    # com "conforme": True. As fotos deles continuam a numeração depois dos apontamentos, medidores e chaves.
+    todos_apont = [it for a in ambientes for it in S.apontamentos(a)]
+    seq_c = sum(len(fs) for fs in fotos_med) + len(fotos_chv) + sum(
+        len(L._agrupar(it.get("fotos") or [])) for it in todos_apont)
+    n_video_c = sum(len(it.get("videos_lista") or []) for it in todos_apont)
+    completos = []
+    _n = lambda x: " ".join(L._sem_acento(str(x or "")).replace(".", " ").replace(",", " ").split())
     for amb in ambientes:
         lista = S.apontamentos(amb)
+        if not revistoria:
+            ref = {id(it): k for k, it in enumerate(lista)}
+            itens_c, n_fc = [], 0
+            for it in amb.get("itens", []):
+                if id(it) in ref:
+                    itens_c.append({"ref": ref[id(it)]})
+                    continue
+                fotos_c = []
+                for f, n in L._agrupar(it.get("fotos") or []):
+                    seq_c += 1
+                    fotos_c.append(_foto_web(f, seq_c, n, tipo.upper()))
+                for vd in it.get("videos_lista") or []:
+                    n_video_c += 1
+                    fotos_c.append(_video_web(vd, tipo.upper(), n_video_c))
+                fotos_ce = [_foto_web(f, None, n, rot_ant.upper())
+                            for f, n in L._agrupar(it.get("fotos_entrada") or [])]
+                n_fc += len(fotos_c)
+                ent_c = it.get("entrada_texto") or ""
+                itens_c.append({"numero": str(it.get("numero", "")), "nome": it.get("nome") or "", "novo": False,
+                                "faxina": False, "conforme": True,
+                                "anterior": "" if _n(ent_c) == _n(it.get("descricao")) else ent_c,
+                                "atual": it.get("descricao") or "—", "selo": S.SELO_CONFORME[0].upper(),
+                                "selo_cor": _hexcor(S.SELO_CONFORME[1]), "reparo": "",
+                                "fotos": fotos_c, "fotos_anteriores": fotos_ce})
+            itens_c += [{"ref": k} for k, it in enumerate(lista) if it.get("faxina")]
+            n_it = len(amb.get("itens", []))
+            n_ap_amb = sum(1 for it in lista if not it.get("faxina"))
+            n_f_amb = n_fc + sum(len(L._agrupar(it.get("fotos") or [])) for it in lista)
+            partes_c = [f"{n_it} {'item' if n_it == 1 else 'itens'}",
+                        f"{n_ap_amb} {'alteração' if n_ap_amb == 1 else 'alterações'}" if n_ap_amb else "",
+                        "faxina" if any(it.get("faxina") or S.eh_faxina_item(it) for it in lista) else "",
+                        f"{L._num(n_f_amb)} fotos" if n_f_amb else ""]
+            completos.append({"numero": amb["numero"], "nome": amb["nome"], "id": amb.get("id"),
+                              "resumo": " · ".join(p for p in partes_c if p), "itens": itens_c,
+                              "tem_apontamento": bool(lista),
+                              "cor_titulo": _hexcor(S.cor_titulo_ambiente(lista, revistoria))})
         if not lista:
             continue
         itens_web, n_fotos = [], 0
@@ -1701,9 +1747,14 @@ def _web_saida(web, laudo, L, dias, pers):
                                                   ("Reparo necessário", S.VERMELHO))
                 if L._sem_acento(it.get("classificacao") or "") == "manutencao":
                     reparo = S.reparo_sem_prefixo(reparo) or "Avaliar e reparar"
+                if it.get("faxina"):
+                    selo, cor_selo = S.SELO_FAXINA
+                elif S.eh_faxina_item(it):   # faxina marcada no item: "Realizar limpeza"
+                    selo, cor_selo = S.SELO_FAXINA
+                    reparo = S.texto_faxina_item(it)
                 mostrar_atual = not it.get("faxina")
             itens_web.append({"numero": str(it.get("numero", "")), "nome": it.get("nome") or "", "novo": novo,
-                              "faxina": bool(it.get("faxina")), "anterior": ent,
+                              "faxina": bool(it.get("faxina")), "faxina_item": S.eh_faxina_item(it), "anterior": ent,
                               "atual": (it.get("descricao") or "—") if mostrar_atual else None,
                               "selo": selo.upper(), "selo_cor": _hexcor(cor_selo), "reparo": reparo,
                               "fotos": fotos, "fotos_anteriores": fotos_ent})
@@ -1716,12 +1767,24 @@ def _web_saida(web, laudo, L, dias, pers):
                       f"{L._num(n_fotos)} fotos" if n_fotos else ""]
         else:
             partes = [f"{n_alt} {'alteração' if n_alt == 1 else 'alterações'}" if n_alt else "",
-                      "faxina" if any(it.get("faxina") for it in lista) else "",
+                      "faxina" if any(it.get("faxina") or S.eh_faxina_item(it) for it in lista) else "",
                       f"{L._num(n_fotos)} fotos" if n_fotos else ""]
         amb_web.append({"numero": amb["numero"], "nome": amb["nome"], "id": amb.get("id"),
                         "resumo": " · ".join(p for p in partes if p), "itens": itens_web,
                         "cor_titulo": _hexcor(S.cor_titulo_ambiente(lista, revistoria))})
     web["ambientes"] = amb_web
+    if not revistoria:
+        web["ambientes_completos"] = completos
+        # quadro FAXINA do fim: ambientes inteiros e, item a item, as faxinas marcadas nos itens
+        fx_amb, fx_it = S.faxinas_do_laudo(ambientes)
+        grupos = {}
+        for a, texto in fx_amb:
+            grupos.setdefault(texto, []).append({"numero": str(a.get("numero", "")).zfill(2), "nome": a.get("nome") or ""})
+        for a, it, texto in fx_it:
+            grupos.setdefault("\0" + texto, []).append({"numero": str(it.get("numero", "")),
+                                                        "nome": f"{it.get('nome') or ''} · {a.get('nome') or ''}"})
+        web["faxinas"] = {"resumo": S.resumo_faxinas(len(fx_amb), len(fx_it)),
+                          "grupos": [{"texto": t.lstrip("\0"), "linhas": ls} for t, ls in grupos.items()]}
     web["n_midias"] = n_midias
     web["bloco_externo"] = {
         "titulo": f"VISUALIZAÇÃO EXTERNA DO LAUDO (TOTAL DE {L._num(n_midias)} FOTOS/VÍDEOS)",

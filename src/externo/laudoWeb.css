@@ -46,6 +46,13 @@
 /* Versão "só reparos": cada item só com a situação atual e o REPARO NECESSÁRIO, sem o texto e as fotos da vistoria
    anterior (igual ao PDF dessa versão). */
 .lw-pagina:has(select[data-variante^="reparo"]) :is(.lw-quadro .ant, .lw-foto[data-anterior]) { display: none; }
+/* Versão completa (01/12/2026): todos os itens, os sem pendência com o selo verde. "Só reparos" esconde os itens sem
+   pendência, os ambientes sem apontamento e a faxina de ambiente sem foto (que fica no quadro FAXINA do fim). */
+.lw-so-reparo { display: none; }
+.lw-pagina:has(select[data-variante^="reparo"]) :is(.lw-conforme, .lw-sem-apont, .lw-fax-solta, .lw-so-completo) { display: none; }
+.lw-pagina:has(select[data-variante^="reparo"]) .lw-so-reparo { display: block; }
+/* item sem pendência: as fotos da vistoria anterior só aparecem no "lado a lado" */
+.lw-pagina:not(:has(select[data-variante="comparativo"])) .lw-conforme .lw-foto[data-anterior] { display: none; }
 /* Versão "Relação de pendências": só a lista simples para o prestador; o resto do laudo some da tela e da impressão. */
 .lw-pend { display: none; }
 .lw-pagina:has(select[data-variante="pendencias"]) .lw-corpo > :not(.lw-pend):not(.lw-titulo):not(.lw-cartao) { display: none !important; }

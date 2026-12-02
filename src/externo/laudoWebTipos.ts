@@ -37,6 +37,22 @@ export interface ItemSaidaWeb {
   reparo: string;
   fotos: FotoWeb[];
   fotos_anteriores: FotoWeb[];
+  /** Saída: faxina marcada no item ("Realizar limpeza"). */
+  faxina_item?: boolean;
+  /** Versão completa: item sem pendência (selo verde "Conforme a entrada"). */
+  conforme?: boolean;
+}
+
+/** Versão completa da saída: todos os ambientes e itens na ordem da vistoria. `ref` aponta o k-ésimo apontamento do
+ *  mesmo ambiente em `ambientes`; os demais são itens sem pendência. */
+export interface AmbienteCompletoWeb {
+  numero: number;
+  nome: string;
+  id?: string;
+  resumo: string;
+  cor_titulo?: string;
+  tem_apontamento: boolean;
+  itens: ({ ref: number } | ItemSaidaWeb)[];
 }
 
 export interface AmbienteWeb {
@@ -133,6 +149,9 @@ export interface LaudoWebDados {
   cuidados?: Par[];
   aviso_telas?: string;
   ambientes: AmbienteWeb[];
+  ambientes_completos?: AmbienteCompletoWeb[];
+  /** Quadro FAXINA do fim da saída: ambientes inteiros e faxinas marcadas item a item. */
+  faxinas?: { resumo: string; grupos: { texto: string; linhas: { numero: string; nome: string }[] }[] };
   reparos?: ReparoWeb[];
   reparos_resumo?: string;
   medidores: MedidorWeb[];

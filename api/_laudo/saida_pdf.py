@@ -192,8 +192,8 @@ estilo_reparo = ParagraphStyle("rep", fontName=SANS_X, fontSize=_f(11), leading=
 
 CONSIDERACOES_SAIDA = (
     "Este laudo registra as condições do imóvel na devolução, comparadas item a item com a vistoria de "
-    "entrada{ref}. Constam apenas os itens com alteração e as faxinas necessárias; os demais foram devolvidos "
-    "conforme a entrada. Os reparos devem usar materiais de boa qualidade, mantendo as cores e os acabamentos "
+    "entrada{ref}. Os itens com alteração trazem o reparo necessário e as faxinas são indicadas item a item; os demais foram "
+    "devolvidos conforme a entrada. Os reparos devem usar materiais de boa qualidade, mantendo as cores e os acabamentos "
     "do início da locação. Devem ser devolvidas as mesmas chaves recebidas na entrada, inclusive as cópias. A "
     "rescisão do contrato e a entrega das chaves só ocorrem após a conclusão dos reparos descritos neste laudo, "
     "se houver.")
@@ -244,6 +244,55 @@ def classificacao(item):
 def eh_apontamento(item):
     """Saída: alterado/novo. Revistoria: todo item conferido (aprovado ou reprovado) entra no laudo."""
     return (item.get("situacao") or "") in ("alterado", "novo", "aprovado", "reprovado")
+
+
+FRASE_ANTIGA = ("Constam apenas os itens com alteração e as faxinas necessárias; os demais foram devolvidos "
+                "conforme a entrada.")
+FRASE_NOVA = ("Os itens com alteração trazem o reparo necessário e as faxinas são indicadas item a item; os demais "
+              "foram devolvidos conforme a entrada.")
+
+
+def frase_atual(texto):
+    """Texto das considerações já salvo com a frase antiga ("constam apenas…") passa a usar a nova: desde 01/12/2026 a
+    versão completa traz também os itens sem pendência."""
+    return str(texto or "").replace(FRASE_ANTIGA, FRASE_NOVA)
+
+
+# Faxina item a item (Tiago, 01/12/2026): o vistoriador marca a faxina no item (reparo "Fazer faxina" ou classificação
+# faxina) ou no ambiente inteiro (caixa "Faxina necessária"). No item, o laudo diz "Realizar limpeza".
+LIMPEZA_ITEM = "Realizar limpeza"
+_FAX_RE = re.compile(r"faxin|limpeza|limpar|higieniz")
+_FAX_GENERICO = {"", "fazer faxina", "faxina", "fazer limpeza", "limpeza", "realizar limpeza", "realizar faxina",
+                 "fazer a faxina", "fazer a limpeza"}
+SELO_FAXINA = ("Faxina necessária", ESCURO)
+SELO_CONFORME = ("Conforme a entrada", VERDE)
+
+
+def eh_faxina_item(item):
+    """Apontamento de saída cujo reparo é faxina (não vale para a faxina do ambiente nem para a revistoria)."""
+    if item.get("faxina") or (item.get("situacao") or "") not in ("alterado", "novo"):
+        return False
+    if _sem_acento(item.get("classificacao") or "") == "faxina":
+        return True
+    return bool(_FAX_RE.search(_sem_acento(item.get("reparo") or "")))
+
+
+def texto_faxina_item(item):
+    """"Realizar limpeza", ou o reparo escrito pelo vistoriador quando ele detalhou a limpeza."""
+    r = str(item.get("reparo") or "").strip()
+    return LIMPEZA_ITEM if _sem_acento(r).rstrip(".") in _FAX_GENERICO else r
+
+
+def eh_conforme(item):
+    """Item sem pendência (devolvido conforme a entrada): só aparece na versão completa."""
+    return not item.get("faxina") and not eh_apontamento(item)
+
+
+def itens_do_ambiente(amb, completo=False):
+    """Só reparos: os apontamentos. Completo: todos os itens na ordem da vistoria + a faxina do ambiente no fim."""
+    if not completo:
+        return apontamentos(amb)
+    return list(amb.get("itens", [])) + [x for x in apontamentos(amb) if x.get("faxina")]
 
 
 def apontamentos(amb):
@@ -487,7 +536,8 @@ class Selo(Flowable):
             self.p.drawOn(c, self.sw + 2.5 * mm, y)
 
 
-def _quadro_item(it, cor_tipo, rot_ant="Entrada", rot_atual="Saída", mostrar_anterior=True, cor_num=None):
+def _quadro_item(it, cor_tipo, rot_ant="Entrada", rot_atual="Saída", mostrar_anterior=True, cor_num=None,
+                 conforme=False):
     """Quadro do apontamento na saída: nº + nome, ENTRADA (cinza), SAÍDA e REPARO NECESSÁRIO (vermelho;
     desgaste natural em cinza e estrutura do locador em azul). Revistoria: SAÍDA (cinza), REVISTORIA e o selo
     APROVADO (verde) / REPROVADO (vermelho)."""
@@ -504,6 +554,9 @@ def _quadro_item(it, cor_tipo, rot_ant="Entrada", rot_atual="Saída", mostrar_an
         ent = it.get("entrada_texto") or ""
     else:
         ent = it.get("entrada_texto") or (f"item não constava na {ant}." if novo else f"sem descrição na {ant}.")
+    _n = lambda x: " ".join(_sem_acento(str(x or "")).lower().replace(".", " ").replace(",", " ").split())
+    if conforme and _n(ent) == _n(it.get("descricao")):
+        ent = ""   # item sem pendência com o mesmo texto da entrada: não repete
     if ent and mostrar_anterior:
         linhas.append([Paragraph(f'<font name="{SANS_X}" size="{_f(8.6)}">{_txt(rot_ant.upper())}:</font>&nbsp;'
                                  f'{_txt(ent)}', estilo_entrada)])
@@ -511,9 +564,18 @@ def _quadro_item(it, cor_tipo, rot_ant="Entrada", rot_atual="Saída", mostrar_an
         linhas.append([Paragraph(f'<font name="{SANS_X}" size="{_f(8.8)}" color="{_hex(ESCURO)}">'
                                  f'{_txt(rot_atual.upper())}:</font>&nbsp;{_txt(it.get("descricao")) or "—"}',
                                  estilo_saida)])
-    if rev:
+    if conforme:
+        selo, cor = SELO_CONFORME
+        reparo = ""
+    elif rev:
         selo, cor, padrao = rev
         reparo = it.get("reparo") or padrao
+    elif it.get("faxina"):
+        selo, cor = SELO_FAXINA
+        reparo = it.get("reparo") or it.get("descricao") or FAXINA_PADRAO
+    elif eh_faxina_item(it):
+        selo, cor = SELO_FAXINA
+        reparo = texto_faxina_item(it)
     else:
         reparo = it.get("reparo") or it.get("descricao") or "Fazer reparo"
         selo, cor = SELO_SAIDA.get(_sem_acento(it.get("classificacao") or ""), ("Reparo necessário", VERMELHO))
@@ -521,8 +583,7 @@ def _quadro_item(it, cor_tipo, rot_ant="Entrada", rot_atual="Saída", mostrar_an
             reparo = reparo_sem_prefixo(reparo) or "Avaliar e reparar"
     # Sem redundância (Tiago, 01/12/2026): quando o reparo repete o texto da saída, fica só o selo
     # ("Reparo necessário") depois da descrição; o texto não é impresso duas vezes.
-    _n = lambda x: " ".join(_sem_acento(str(x or "")).lower().replace(".", " ").replace(",", " ").split())
-    repetido = not rev and not it.get("faxina") and _n(reparo) == _n(it.get("descricao"))
+    repetido = conforme or (not rev and not it.get("faxina") and _n(reparo) == _n(it.get("descricao")))
     linhas.append([Selo(selo, cor, None if repetido else _txt(reparo), solido=False)])
     t = Table(linhas, colWidths=[LARGURA_UTIL], splitInRow=1)
     t.setStyle(TableStyle([
@@ -622,21 +683,43 @@ def bloco_chaves(chaves):
 COR_FAXINA = CLASSIFICACOES["faxina"]["cor"]
 
 
-def _quadro_faxinas(faxinas, cor_tipo):
+def faxinas_do_laudo(ambientes):
+    """([(ambiente, texto)], [(ambiente, item, texto)]): faxinas de ambiente inteiro e faxinas marcadas no item."""
+    de_amb, de_item = [], []
+    for amb in ambientes:
+        for it in apontamentos(amb):
+            if it.get("faxina"):
+                de_amb.append((amb, it.get("descricao") or FAXINA_PADRAO))
+            elif eh_faxina_item(it):
+                de_item.append((amb, it, texto_faxina_item(it)))
+    return de_amb, de_item
+
+
+def resumo_faxinas(n_amb, n_itens):
+    return " · ".join(p for p in [f"{n_amb} {'ambiente' if n_amb == 1 else 'ambientes'}" if n_amb else "",
+                                  f"{n_itens} {'item' if n_itens == 1 else 'itens'}" if n_itens else ""] if p)
+
+
+def _quadro_faxinas(faxinas, cor_tipo, itens_fax=()):
     """Um quadro só para as faxinas: "Realizar faxina completa ... em N ambientes:" + lista numerada em colunas
     (em vez de um bloco repetido por ambiente). Textos diferentes viram grupos separados."""
     grupos = {}
     for amb, texto in faxinas:
         grupos.setdefault(texto, []).append(amb)
-    total = len(faxinas)
-    barra = BarraAmbiente("—", "Faxina", f"{total} {'ambiente' if total == 1 else 'ambientes'}",
-                          cor=COR_FAXINA)
+    barra = BarraAmbiente("—", "Faxina", resumo_faxinas(len(faxinas), len(itens_fax)), cor=COR_FAXINA)
     corpo = []
-    for texto, ambs in grupos.items():
+    # item a item: "6.5 Piso · Banheiro" (um grupo por texto; "Realizar limpeza" é o padrão)
+    grupos_it = {}
+    for amb, it, texto in itens_fax:
+        grupos_it.setdefault(texto, []).append((amb, it))
+    blocos_fax = [(texto, [Paragraph(f'<font name="{MONO_B}" color="{_hex(NUMERO)}">{str(a.get("numero", "")).zfill(2)}'
+                                     f'</font>&nbsp;&nbsp;{_txt(a.get("nome"))}', estilo_saida) for a in ambs], 3)
+                  for texto, ambs in grupos.items()]
+    blocos_fax += [(texto, [Paragraph(f'<font name="{MONO_B}" color="{_hex(NUMERO)}">{_txt(it.get("numero", ""))}'
+                                      f'</font>&nbsp;&nbsp;{_txt(it.get("nome"))} · {_txt(a.get("nome"))}', estilo_saida)
+                            for a, it in pares], 2) for texto, pares in grupos_it.items()]
+    for texto, cel, ncol in blocos_fax:
         corpo.append(Selo("Faxina necessária", ESCURO, _txt(texto), solido=False))
-        cel = [Paragraph(f'<font name="{MONO_B}" color="{_hex(NUMERO)}">{str(a.get("numero", "")).zfill(2)}'
-                         f'</font>&nbsp;&nbsp;{_txt(a.get("nome"))}', estilo_saida) for a in ambs]
-        ncol = 3
         while len(cel) % ncol:
             cel.append("")
         lc = (LARGURA_UTIL - 8 * mm) / ncol
@@ -697,22 +780,27 @@ def fecho(vistoria):
 
 
 def gerar_saida(vistoria: dict, saida, fotos_entrada=False, colunas=4, cache=None, processos=None,
-                fotos_no_pdf=None, personalizacao=None, somente_reparo=False, lado_a_lado=False):
+                fotos_no_pdf=None, personalizacao=None, somente_reparo=False, lado_a_lado=False, completo=None):
     """PDF da vistoria de saída. Formato do dict no topo do módulo.
     fotos_entrada=True acrescenta, depois das fotos da saída de cada item, as fotos da entrada do mesmo item.
     `personalizacao` (ou vistoria["personalizacao"]): white-label da imobiliária (docs/WHITE_LABEL.md). Na saída e
     na revistoria o REPARO NECESSÁRIO de cada item é o próprio conteúdo do laudo: não é ocultado por
-    mostrar_sugestao_reparos (que vale para a seção SUGESTÃO DE REPAROS da entrada/constatação)."""
+    mostrar_sugestao_reparos (que vale para a seção SUGESTÃO DE REPAROS da entrada/constatação).
+    completo (padrão: tudo que não é "só reparos"): traz também os itens sem pendência, com as fotos e os vídeos da
+    saída (Tiago, 01/12/2026); com lado_a_lado, esses itens também vêm em pares entrada × saída."""
+    if completo is None:
+        completo = not somente_reparo
     pers = personalizacao_do(vistoria, personalizacao)
     with usar_tema(pers):
         estat = _gerar_saida(vistoria, saida, pers, (fotos_entrada or lado_a_lado) and not somente_reparo, colunas,
-                             cache, processos, fotos_no_pdf, somente_reparo, lado_a_lado and not somente_reparo)
+                             cache, processos, fotos_no_pdf, somente_reparo, lado_a_lado and not somente_reparo,
+                             completo and not somente_reparo)
     estat["personalizacao_versao"] = pers["versao"]
     return estat
 
 
 def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos, fotos_no_pdf, somente_reparo=False,
-                 lado_a_lado=False):
+                 lado_a_lado=False, completo=False):
     """somente_reparo=True: versão "só reparos" — cada item traz só a SAÍDA e o REPARO NECESSÁRIO, sem o texto nem
     as fotos da entrada."""
     v = dict(vistoria)
@@ -731,17 +819,22 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
     n_aprov, n_reprov = sits.count("aprovado"), sits.count("reprovado")
 
     # fotos: só as dos apontamentos entram no PDF (agrupadas como no laudo de entrada)
+    completo = completo and not revistoria
     blocos = []   # [(ambiente, [(item, [(foto, iguais, "SAÍDA"|"ENTRADA")])])]
-    faxinas = []  # [(ambiente, texto)]: faxina sem foto não ganha quadro próprio — vai para um quadro único
+    # faxinas: quadro único no fim com os ambientes inteiros e, item a item, as faxinas marcadas nos itens
+    faxinas, itens_fax = ([], []) if revistoria else faxinas_do_laudo(ambientes)
     videos = {}   # id(item) -> vídeos da saída do apontamento (depois das fotos da saída, antes das da entrada)
+    conformes = set()   # id(item) dos itens sem pendência (só na versão completa)
     for amb in ambientes:
         lista = []
-        for it in apontamentos(amb):
-            if it.get("faxina") and not it.get("fotos"):
-                faxinas.append((amb, it.get("descricao") or FAXINA_PADRAO))
-                continue
+        for it in itens_do_ambiente(amb, completo):
+            if it.get("faxina") and not it.get("fotos") and not completo:
+                continue   # só reparos: faxina de ambiente sem foto fica só no quadro do fim
+            conf = completo and eh_conforme(it)
+            if conf:
+                conformes.add(id(it))
             fs = [(f, n, tipo) for f, n in _agrupar(it.get("fotos") or [])]
-            if fotos_entrada:
+            if (lado_a_lado if conf else fotos_entrada):   # sem pendência: fotos da entrada só no "lado a lado"
                 fs += [(f, n, rot_ant) for f, n in _agrupar(it.get("fotos_entrada") or [])]
             lista.append((it, fs if fotos_no_pdf else []))
             if fotos_no_pdf:
@@ -786,7 +879,7 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
     story = [TituloLaudo(v["titulo"], tipo, centralizado=True), CartaoDestaque(destaques), Spacer(1, 4 * mm)]
     if v.get("introducao"):
         story += [Paragraph(v["introducao"], estilo_texto), Spacer(1, 3 * mm)]
-    texto = (f"{_num(len(reps))} fotos dos apontamentos neste PDF. Todas as fotos e os vídeos em resolução cheia "
+    texto = (f"{_num(len(reps))} fotos {'neste PDF' if completo else 'dos apontamentos neste PDF'}. Todas as fotos e os vídeos em resolução cheia "
              "estão no link abaixo; o laudo completo, no QR VISTORIA." if fotos_no_pdf
              else "Este PDF traz o descritivo. As fotos e os vídeos em resolução cheia estão no link abaixo.")
     story += cartao_fotos(v.get("link_externo"), n_midias, texto)
@@ -795,7 +888,7 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
     pars = (txt["iniciais"] + txt["legal_iniciais"]) if ini is None else ([ini] if ini else [])
     if pars:
         story += [TituloSecao("Considerações iniciais"), Spacer(1, 1.5 * mm)]
-        story += [Paragraph(h, estilo_corrido) for h in pars]
+        story += [Paragraph(frase_atual(h), estilo_corrido) for h in pars]
 
     # Medidores (entrada × saída): posição por imobiliária (personalização "medidores_posicao"): no começo, antes dos
     # ambientes (a numeração "#0001" das fotos começa por eles), ou no fim (padrão).
@@ -831,12 +924,18 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
         parte, seq_inicial = bloco_medidores(0)
         story += parte
 
-    # ambientes: só os apontamentos
+    # ambientes: só os apontamentos; na versão completa, todos os itens (os sem pendência com o selo verde).
+    # A numeração "#0001" dos apontamentos, medidores e chaves não muda; as fotos dos itens sem pendência continuam a
+    # contagem depois deles (o mesmo número vale em todas as versões e na página web).
+    n_ap = sum(1 for _, lista in blocos for it, fs in lista if id(it) not in conformes for _, _, r in fs if r == tipo)
+    seq_c = n_ap + sum(len(fs) for fs in fotos_med) + len(fotos_chv)
+    n_video_c = sum(len(vs) for k, vs in videos.items() if k not in conformes)
     story += [Spacer(1, 5 * mm), CondPageBreak(95 * mm), TituloSecao("Ambientes", filete=False), Spacer(1, 3 * mm)]
     seq = seq_inicial
     n_video = 0   # "VÍDEO 1"… na ordem dos apontamentos (a web numera igual: snapshot_para_laudo._web_saida)
     for amb, lista in blocos:
-        n_alt = sum(1 for it, _ in lista if not it.get("faxina"))
+        apont = [it for it, _ in lista if id(it) not in conformes]
+        n_alt = sum(1 for it in apont if not it.get("faxina"))
         n_fotos = sum(len(fs) for _, fs in lista)
         if revistoria:
             nr = sum(1 for it, _ in lista if it.get("situacao") == "reprovado")
@@ -845,23 +944,33 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
                       f"{na} {'aprovado' if na == 1 else 'aprovados'}" if na else "",
                       f"{_num(n_fotos)} fotos" if n_fotos else ""]
         else:
-            partes = [f"{n_alt} {'alteração' if n_alt == 1 else 'alterações'}" if n_alt else "",
-                      "faxina" if any(it.get("faxina") for it, _ in lista) else "",
+            n_it = len(amb.get("itens", []))
+            partes = [f"{n_it} {'item' if n_it == 1 else 'itens'}" if completo else "",
+                      f"{n_alt} {'alteração' if n_alt == 1 else 'alterações'}" if n_alt else "",
+                      "faxina" if any(it.get("faxina") or eh_faxina_item(it) for it in apont) else "",
                       f"{_num(n_fotos)} fotos" if n_fotos else ""]
+        cor_tit = cor_titulo_ambiente(apont, revistoria)
         barra = BarraAmbiente(amb["numero"], amb["nome"], " · ".join(p for p in partes if p), cor=cor,
-                              cor_titulo=cor_titulo_ambiente([it for it, _ in lista], revistoria))
+                              cor_titulo=cor_tit)
         primeiro = True
         for it, fs in lista:
             cartoes, anteriores = [], []
+            conf = id(it) in conformes
             for f, iguais, rot in fs:
                 if rot == tipo:
-                    seq += 1
-                    cartoes.append((f, iguais, seq, chaves_f[id(f)], rot))
+                    if conf:
+                        seq_c += 1
+                    else:
+                        seq += 1
+                    cartoes.append((f, iguais, seq_c if conf else seq, chaves_f[id(f)], rot))
                 else:
                     anteriores.append((f, iguais, None, chaves_f[id(f)], rot))
             for vd in videos.get(id(it), []):
-                n_video += 1
-                cartoes.append(cartao_video(vd, n_video, chaves_f, v.get("link_externo"), tipo))
+                if conf:
+                    n_video_c += 1
+                else:
+                    n_video += 1
+                cartoes.append(cartao_video(vd, n_video_c if conf else n_video, chaves_f, v.get("link_externo"), tipo))
             if lado_a_lado and anteriores:
                 # Entrada × saída (Tiago, 26/11/2026): pares na ordem das fotos, ENTRADA à esquerda e SAÍDA à direita;
                 # dois pares por linha. Lado sem foto: quadro tracejado (o par seguinte não "escorrega").
@@ -876,15 +985,15 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
             linhas = [LinhaDeFotos(cartoes[i:i + colunas], tipo, amb["nome"], colunas, prontas)
                       for i in range(0, len(cartoes), colunas)]
             quadro = _quadro_item(it, cor, rot_ant, tipo, mostrar_anterior=not somente_reparo,
-                                  cor_num=cor_titulo_ambiente([x for x, _ in lista], revistoria))
+                                  cor_num=cor_tit, conforme=conf)
             cabeca = [barra, Spacer(1, RESPIRO_BLOCO_SAIDA - 2.45 * mm)] if primeiro else []
             primeiro = False
             # quadro preso à barra (1º item) e à 1ª linha de fotos; o resto corre livre
             story += juntos(cabeca + [quadro, Spacer(1, 2 * mm)] + linhas[:1], minimo=50 * mm)
             story += linhas[1:] + ([Spacer(1, RESPIRO_BLOCO_SAIDA - 5.3 * mm)] if RESPIRO_BLOCO_SAIDA > 5.3 * mm else [])
         story.append(Spacer(1, 2.5 * mm))
-    if faxinas:
-        story += _quadro_faxinas(faxinas, cor) + [Spacer(1, 4 * mm)]
+    if faxinas or itens_fax:
+        story += _quadro_faxinas(faxinas, cor, itens_fax) + [Spacer(1, 4 * mm)]
     sem = [a["nome"] for a in ambientes if not apontamentos(a)]
     if revistoria:
         pend = len(sits) - n_aprov - n_reprov
@@ -899,7 +1008,7 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
                                   f"<b>{'O item foi aprovado' if n_aprov == 1 else f'Todos os {_num(n_aprov)} itens foram aprovados'}"
                                   f"</b>: reparos pedidos na saída concluídos.{resto}")
     else:
-        if blocos or faxinas:
+        if cont["apontamentos"]:
             frase = f"<b>{frase_conformes(cont['conformes']) or 'Todos os itens tiveram alteração.'}</b>"
             if sem:
                 frase += f" Ambientes sem apontamentos: {_txt(', '.join(sem))}."

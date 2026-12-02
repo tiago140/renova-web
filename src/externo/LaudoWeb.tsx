@@ -18,7 +18,7 @@ import './laudoWeb.css';
 import { alterarAssinaturasDoLaudo, assinaturasDoLaudo, baixar, carregarLaudoWeb, pdfDoLaudo, type Alvo, type VariantePdf } from './laudoWebApi';
 import { escolherOnde, gravarEm, nomeDoLink, TIPO_PDF } from '../dados/salvarComo';
 import type { PdfLaudo } from './laudoWebTipos';
-import { ehItemSaida, type AmbienteWeb, type AssinaturasWeb, type BlocoAssinaturaWeb, type FotoWeb, type ItemLaudoWeb, type ItemSaidaWeb, type LaudoWebDados, type MarcaWeb, type Par, type SeloWeb } from './laudoWebTipos';
+import { ehItemSaida, type AmbienteCompletoWeb, type AmbienteWeb, type AssinaturasWeb, type BlocoAssinaturaWeb, type FotoWeb, type ItemLaudoWeb, type ItemSaidaWeb, type LaudoWebDados, type MarcaWeb, type Par, type SeloWeb } from './laudoWebTipos';
 
 const html = (h: string) => ({ __html: h });
 const qrUrl = (svg?: string) => (svg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : undefined);
@@ -132,7 +132,9 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
         {laudo.medidores_posicao === 'inicio' && blocoMedidores}
         {/* sem a linha antes do 1º ambiente (Tiago, 30/10/2026) */}
         <TituloSecao semFilete>Ambientes</TituloSecao>
-        {laudo.ambientes.map((a) => (saida ? <AmbienteSaida key={a.id ?? a.numero} a={a} laudo={laudo} abrir={abrir} /> : <AmbienteLaudo key={a.id ?? a.numero} a={a} laudo={laudo} abrir={abrir} />))}
+        {saida && laudo.ambientes_completos?.length
+          ? laudo.ambientes_completos.map((c) => <AmbienteCompleto key={c.id ?? c.numero} c={c} laudo={laudo} abrir={abrir} />)
+          : laudo.ambientes.map((a) => (saida ? <AmbienteSaida key={a.id ?? a.numero} a={a} laudo={laudo} abrir={abrir} /> : <AmbienteLaudo key={a.id ?? a.numero} a={a} laudo={laudo} abrir={abrir} />))}
         {saida && <QuadroFaxinas laudo={laudo} />}
         {saida && laudo.conclusao && <div style={{ marginTop: 12 }}><LinhaSelo s={laudo.conclusao} /></div>}
         {saida && !!laudo.reparos_resp?.length && <ReparosPorResponsavel laudo={laudo} />}
@@ -368,9 +370,7 @@ function AmbienteLaudo({ a, laudo, abrir }: { a: AmbienteWeb; laudo: LaudoWebDad
   );
 }
 
-/** Faxina sem foto não ganha quadro próprio: vai para o quadro único "Faxina" (igual ao PDF). */
-const faxinaSoltas = (a: AmbienteWeb) => a.itens.filter(ehItemSaida).filter((i) => i.faxina && !i.fotos.length);
-
+/** Faxina de ambiente sem foto: na versão "só reparos" fica só no quadro "Faxina" do fim (igual ao PDF). */
 function AmbienteSaida({ a, laudo, abrir }: { a: AmbienteWeb; laudo: LaudoWebDados; abrir: AbrirFotos }) {
   const itens = a.itens.filter(ehItemSaida).filter((i) => !(i.faxina && !i.fotos.length));
   if (!itens.length) return null;
@@ -382,19 +382,38 @@ function AmbienteSaida({ a, laudo, abrir }: { a: AmbienteWeb; laudo: LaudoWebDad
   );
 }
 
+/** Versão completa (01/12/2026): todos os itens do ambiente na ordem da vistoria; os sem pendência com o selo verde. */
+function AmbienteCompleto({ c, laudo, abrir }: { c: AmbienteCompletoWeb; laudo: LaudoWebDados; abrir: AbrirFotos }) {
+  const base = laudo.ambientes.find((x) => (c.id ? x.id === c.id : x.numero === c.numero && x.nome === c.nome));
+  const apont = (base?.itens ?? []).filter(ehItemSaida);
+  const itens = c.itens.map((x) => ('ref' in x ? apont[x.ref] : x)).filter((x): x is ItemSaidaWeb => !!x);
+  if (!itens.length) return null;
+  const a: AmbienteWeb = { numero: c.numero, nome: c.nome, id: c.id, resumo: c.resumo, cor_titulo: c.cor_titulo, itens };
+  return (
+    <section className={`lw-ambiente${c.tem_apontamento ? '' : ' lw-sem-apont'}`} style={{ '--numero': corDoAmbiente(a, laudo) } as CSSProperties}>
+      {/* a barra muda com a versão: completa conta todos os itens; "só reparos", só os apontamentos (CSS) */}
+      <div className="lw-so-completo"><BarraAmbiente numero={c.numero} nome={c.nome} resumo={c.resumo} cor={corDoAmbiente(a, laudo)} /></div>
+      {base && <div className="lw-so-reparo"><BarraAmbiente numero={c.numero} nome={c.nome} resumo={base.resumo} cor={corDoAmbiente(a, laudo)} /></div>}
+      {itens.map((i) => <QuadroSaida key={i.numero + i.nome} i={i} a={a} laudo={laudo} abrir={abrir} />)}
+    </section>
+  );
+}
+
 function QuadroFaxinas({ laudo }: { laudo: LaudoWebDados }) {
-  const grupos = new Map<string, AmbienteWeb[]>();
-  laudo.ambientes.forEach((a) => faxinaSoltas(a).forEach((i) => grupos.set(i.reparo, [...(grupos.get(i.reparo) ?? []), a])));
-  const total = [...grupos.values()].reduce((t, l) => t + l.length, 0);
-  if (!total) return null;
+  // dados antigos (sem "faxinas"): monta como antes, com as faxinas de ambiente sem foto
+  const soltas = laudo.ambientes.flatMap((a) => a.itens.filter(ehItemSaida).filter((i) => i.faxina && !i.fotos.length).map((i) => ({ a, i })));
+  const antigos = new Map<string, { numero: string; nome: string }[]>();
+  soltas.forEach(({ a, i }) => antigos.set(i.reparo, [...(antigos.get(i.reparo) ?? []), { numero: String(a.numero).padStart(2, '0'), nome: a.nome }]));
+  const fx = laudo.faxinas ?? { resumo: `${soltas.length} ${soltas.length === 1 ? 'ambiente' : 'ambientes'}`, grupos: [...antigos.entries()].map(([texto, linhas]) => ({ texto, linhas })) };
+  if (!fx.grupos.length) return null;
   return (
     <section className="lw-ambiente">
-      <BarraAmbiente numero="—" nome="Faxina" resumo={`${total} ${total === 1 ? 'ambiente' : 'ambientes'}`} />
+      <BarraAmbiente numero="—" nome="Faxina" resumo={fx.resumo} />
       <div className="lw-faxinas">
-        {[...grupos.entries()].map(([texto, ambs]) => (
-          <div key={texto}>
-            <div className="rep"><SeloAlerta selo="Faxina necessária" cor="var(--escuro)" /><b>{texto}</b></div>
-            <ul>{ambs.map((a) => <li key={a.id ?? a.numero}><span className="lw-num">{String(a.numero).padStart(2, '0')}</span> {a.nome}</li>)}</ul>
+        {fx.grupos.map((g) => (
+          <div key={g.texto}>
+            <div className="rep"><SeloAlerta selo="Faxina necessária" cor="var(--escuro)" /><b>{g.texto}</b></div>
+            <ul>{g.linhas.map((l) => <li key={l.numero + l.nome}><span className="lw-num">{l.numero}</span> {l.nome}</li>)}</ul>
           </div>
         ))}
       </div>
@@ -460,13 +479,13 @@ function QuadroSaida({ i, a, laudo, abrir }: { i: ItemSaidaWeb; a: AmbienteWeb; 
   const ant = laudo.rotulo_anterior ?? 'Entrada';
   const fotos = [...i.fotos, ...i.fotos_anteriores];
   return (
-    <div style={{ marginBottom: 14 }}>
+    <div style={{ marginBottom: 14 }} className={i.conforme ? 'lw-conforme' : i.faxina && !i.fotos.length ? 'lw-fax-solta' : undefined}>
       <div className="lw-quadro">
         <div className="tit"><span className="lw-num">{i.numero}</span> {i.nome}{i.novo && <span className="novo">ITEM NOVO</span>}</div>
         {i.anterior && <p className="ant"><span className="rot">{ant.toUpperCase()}:</span> {i.anterior}</p>}
         {i.atual !== null && <p className="atu"><span className="rot">{laudo.tipo_rotulo.toUpperCase()}:</span> {i.atual}</p>}
         {/* Sem redundância (Tiago, 01/12/2026): reparo igual ao texto da saída não é escrito duas vezes; fica o selo. */}
-        <div className="rep"><SeloAlerta selo={i.selo} cor={i.selo_cor} />{!mesmoTexto(i.reparo, i.atual) && <b>{i.reparo}</b>}</div>
+        <div className="rep"><SeloAlerta selo={i.selo} cor={i.selo_cor} />{!!i.reparo && !mesmoTexto(i.reparo, i.atual) && <b>{i.reparo}</b>}</div>
       </div>
       {fotos.length > 0 && <GradeFotos fotos={fotos} ambiente={a.nome} tipo={laudo.tipo_rotulo} abrir={abrir} inicioAnteriores={i.fotos.length} rotuloAnterior={ant} />}
     </div>
