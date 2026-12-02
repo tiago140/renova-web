@@ -15,7 +15,7 @@ import { abrirLaudoContestacao, baixar, pdfDoLaudo } from '../../externo/laudoWe
 import { dados } from '../../dados';
 import { baixarZipFotos } from '../../ui/ZipFotos';
 import { rotuloEtapa, type EtapaV, type LinhaV, type PainelV } from '../../dados/painelVistorias';
-import { corDoTipo, corTipo, diaLongo, hojeIso, HORARIOS, mensagemErro, rotuloTipo, somarDias, urlDoLink } from '../../util';
+import { chaveTipo, corDoTipo, corTipo, diaLongo, hojeIso, HORARIOS, mensagemErro, rotuloTipo, somarDias, urlDoLink } from '../../util';
 import { SegVisao, destinoLinha, haQuanto, imobPodeEditar, textoFotos, type VisaoLista } from './Lista';
 import { iniciais, nomeImob, nomeLugar } from './rotulos';
 import { baixarXlsx } from '../../dados/xlsx';
@@ -432,6 +432,11 @@ function Linha({ l, imob, aoLiberar, liberando, partes }: { l: LinhaV; imob: boo
   }
   // Replicar (Tiago, 28/11/2026): agendamento novo com o mesmo imóvel, só escolhendo dia, horário e vistoriador
   if (!imob && l.agenda_id && !l.cancelada) menu.push({ rotulo: 'Replicar vistoria (novo agendamento)', ic: 'copiar', ao: () => setReplicar(true) });
+  // Comparativo (Tiago, 01/12/2026): caso mais complexo vai para a ferramenta Comparativo já montado (entrada do
+  // agendamento ou do sistema, saída do servidor). Só equipe Renova, na vistoria de saída já recebida.
+  if (!imob && v && chaveTipo(l.tipo) === 'saida' && !l.cancelada && !['agendada', 'campo', 'frustrada'].includes(l.etapa)) {
+    menu.push({ rotulo: 'Abrir no Comparativo', ic: 'copiar', ao: () => { window.open(`/comparativo/?vistoria=${encodeURIComponent(v)}`, '_blank', 'noopener'); } });
+  }
   // Cancelar pela lista (Tiago, 01/12/2026): a mesma regra da agenda. A imobiliária cancela enquanto a vistoria não está
   // no app; a equipe Renova, até a liberação. O banco confere de novo (rv_cancelar_bloqueio).
   if (l.agenda_id && !l.cancelada && l.etapa !== 'frustrada' && (imob ? l.etapa === 'agendada' && !v : !laudoPronto)) {
