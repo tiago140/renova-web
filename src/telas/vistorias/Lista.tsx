@@ -9,7 +9,7 @@ import {
 import { corDoTipo, corTipo, diaLongo, hojeIso, rotuloTipo, somarDias } from '../../util';
 import { BotaoReenviar } from '../VistoriaDoApp';
 import { iniciais, nomeImob, nomeLugar } from './rotulos';
-import { QuemLiberou } from './QuemLiberou';
+import { QuemLiberou, TempoLiberacao } from './QuemLiberou';
 
 const H = 3600000;
 export function haQuanto(iso: string | null): string {
@@ -112,10 +112,10 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
         <div className="vt-item-l3">
           {!imob && <span><Icone nome="predio" tam={14} />{nomeImob(l.imobiliaria)}</span>}
           <span title={l.vistoriador_email ?? ''}><span className={`vt-av${l.vistoriador ? '' : ' sem'}`} aria-hidden="true">{l.vistoriador ? iniciais(l.vistoriador) : '?'}</span>{l.vistoriador ?? 'Sem vistoriador'}</span>
-          {!imob && <QuemLiberou l={l} />}
           <span><Icone nome="agenda" tam={14} />{l.data ? `${diaLongo(diaDe(l.data)).replace(/^(\w+)-feira/, '$1')} · ${horaDe(l.data)}` : '—'}</span>
           {fotos.t && <span className={fotos.pend ? 'vt-pend' : ''} title={fotos.dica}><Icone nome="foto" tam={14} />{fotos.t}</span>}
-          {rev && <span className="vt-ia">{l.etapa === 'revisao' || l.etapa === 'recebida' ? <Icone nome="ia" tam={14} /> : null}{rev}</span>}
+          {!imob && l.liberada_em && (l.etapa === 'liberada' || l.etapa === 'contestacao') ? <><QuemLiberou l={l} /><TempoLiberacao l={l} /></> : null}
+          {rev && !(!imob && l.liberada_em && l.etapa === 'liberada') && <span className="vt-ia">{l.etapa === 'revisao' || l.etapa === 'recebida' ? <Icone nome="ia" tam={14} /> : null}{rev}</span>}
         </div>
       </div>
       <div className="vt-item-acoes">

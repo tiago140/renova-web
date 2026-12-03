@@ -366,3 +366,8 @@
 /* Quem liberou e quando (QuemLiberou.tsx), só para a equipe */
 .vt-item-l3 > .vt-lib { color: var(--ok-c, #137a45); font-weight: 600; }
 .vtt-lib { display: flex; align-items: center; gap: 5px; margin-top: 4px; font-size: 12px; font-weight: 600; color: var(--ok-c, #137a45); }
+.vtt-and-nota .vtt-lib { display: inline; margin: 0; font-size: inherit; }
+/* Tempo até a liberação (TempoLiberacao) */
+.vt-perf { font-weight: 600; }
+.vt-perf.ok { color: var(--ok-c, #137a45); }
+.vt-perf.atraso { color: var(--bad, #b42318); }

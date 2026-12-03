@@ -18,7 +18,7 @@ import { rotuloEtapa, type EtapaV, type LinhaV, type PainelV } from '../../dados
 import { chaveTipo, corDoTipo, corTipo, diaLongo, hojeIso, HORARIOS, mensagemErro, rotuloTipo, somarDias, urlDoLink } from '../../util';
 import { SegVisao, destinoLinha, haQuanto, imobPodeEditar, textoFotos, type VisaoLista } from './Lista';
 import { iniciais, nomeImob, nomeLugar } from './rotulos';
-import { QuemLiberou } from './QuemLiberou';
+import { QuemLiberou, TempoLiberacao } from './QuemLiberou';
 import { baixarXlsx } from '../../dados/xlsx';
 import { DEMO } from '../../config';
 
@@ -74,13 +74,17 @@ function Andamento({ l, imob }: { l: LinhaV; imob: boolean }) {
   const t = tom(l);
   const nota = notaAndamento(l, imob);
   const rotulo = l.sem_registro ? 'Sem registro' : rotuloEtapa(l.etapa, imob);
+  // Equipe: data, hora e quem liberou embaixo de "Liberada" (Tiago, 03/12/2026)
+  const liberadaEquipe = !imob && !!l.liberada_em && (l.etapa === 'liberada' || l.etapa === 'contestacao');
   return (
     <div className={`vtt-and t-${t}`}>
       <div className="vtt-trilha" role="img" aria-label={`Passo ${p + 1} de 4: ${rotulo}`}>
         {PASSOS.map((n, i) => <span key={n} title={n} className={i < p ? 'feito' : i === p ? 'atual' : ''} />)}
       </div>
       <div className="vtt-and-rot">{rotulo}</div>
-      {nota && <div className={`vtt-and-nota${nota.alerta ? ' alerta' : ''}`}>{nota.t}</div>}
+      {nota && !(liberadaEquipe && l.etapa === 'liberada') && <div className={`vtt-and-nota${nota.alerta ? ' alerta' : ''}`}>{nota.t}</div>}
+      {liberadaEquipe && <div className="vtt-and-nota"><QuemLiberou l={l} className="vtt-lib" rotulo={l.etapa === 'liberada' ? '' : 'Liberada'} icone={false} /></div>}
+      {liberadaEquipe && <div className="vtt-and-nota"><TempoLiberacao l={l} /></div>}
     </div>
   );
 }
@@ -492,7 +496,6 @@ function Linha({ l, imob, aoLiberar, liberando, partes }: { l: LinhaV; imob: boo
         <div className={`vtt-vist${l.vistoriador ? '' : ' sem'}`} title={l.vistoriador_email ?? ''}>
           <span className="vtt-av" aria-hidden="true">{l.vistoriador ? iniciais(l.vistoriador) : '?'}</span>{l.vistoriador ?? (imob ? 'A definir' : 'Sem vistoriador')}
         </div>
-        {!imob && <QuemLiberou l={l} className="vtt-lib" />}
       </td>
       <td className="vtt-c-quando" data-rot="Quando">
         <div className="vtt-ag">{agendada ? <>{diaCurto(agendada)} <b>{hora(agendada)}</b></> : <span className="suave">Sem agendamento</span>}</div>
