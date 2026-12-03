@@ -297,7 +297,7 @@ function Pedido({ existente }: { existente: Existente | null }) {
             {TIPOS.map((t) => <button key={t} type="button" className="opcao" aria-pressed={tipo === t} disabled={!proprio && tipo !== t} onClick={() => setTipo(t)}>{rotuloTipo(t)}</button>)}
           </div>
           <div className="grade-form">
-            <label className="campo"><span>{a ? 'Data' : 'Data desejada'}</span><input type="date" min={diaMinimo} value={dia} onChange={(e) => { setDia(e.target.value); setHorario((x) => ({ ...x, hora: null })); }} /></label>
+            <label className="campo"><span>{a ? 'Data' : 'Data desejada'}</span><input type="date" min={diaMinimo} value={dia} onChange={(e) => { setDia(e.target.value); setHorario((x) => ({ ...x, hora: null })); }} />{!conta.gestor && <span className="ajuda">Sempre a partir de amanhã e com pelo menos 12 horas de antecedência.</span>}</label>
           </div>
           <EscolhaHorario tipo={tipo} dia={dia} regiao={conta.imob?.regiao ?? null} valor={horario} aoMudar={setHorario} atual={a ? { dia: a.dia, inicio: a.inicio, grupo: a.grupo } : null} />
           {imovel && <DadosImovelNaVistoria m2={m2} mobilia={mobilia} planejados={planejados}

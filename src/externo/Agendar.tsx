@@ -293,7 +293,7 @@ export default function Agendar() {
                 <label className="campo"><span>Data desejada *</span><input required type="date" min={amanha()} value={f.dia_desejado} onChange={muda('dia_desejado')} /></label>
               </div>
               <Chips rotulo="Período *" opcoes={[['qualquer', 'Tanto faz'], ['manha', 'Manhã'], ['tarde', 'Tarde']]} valor={f.periodo} aoMudar={(v) => setF((o) => ({ ...o, periodo: v }))} />
-              <span className="suave pequeno">A data é um pedido: a Renova confirma por e-mail conforme a agenda da região.</span>
+              <span className="suave pequeno">A data é um pedido: a Renova confirma por e-mail conforme a agenda da região. O agendamento é sempre a partir de amanhã e com pelo menos 12 horas de antecedência.</span>
               <Chips rotulo="Alguém vai acompanhar a vistoria? *" opcoes={[['nao', 'Não, sem acompanhamento'], ['sim', 'Sim, acompanhada']]} valor={f.acompanhada} aoMudar={(v) => setF((o) => ({ ...o, acompanhada: v }))} />
               <div className="campo">
                 <span>Serviços extras <span className="suave" style={{ fontWeight: 500 }}>(opcional)</span></span>
