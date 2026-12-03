@@ -18,6 +18,7 @@ import { rotuloEtapa, type EtapaV, type LinhaV, type PainelV } from '../../dados
 import { chaveTipo, corDoTipo, corTipo, diaLongo, hojeIso, HORARIOS, mensagemErro, rotuloTipo, somarDias, urlDoLink } from '../../util';
 import { SegVisao, destinoLinha, haQuanto, imobPodeEditar, textoFotos, type VisaoLista } from './Lista';
 import { iniciais, nomeImob, nomeLugar } from './rotulos';
+import { QuemLiberou } from './QuemLiberou';
 import { baixarXlsx } from '../../dados/xlsx';
 import { DEMO } from '../../config';
 
@@ -491,6 +492,7 @@ function Linha({ l, imob, aoLiberar, liberando, partes }: { l: LinhaV; imob: boo
         <div className={`vtt-vist${l.vistoriador ? '' : ' sem'}`} title={l.vistoriador_email ?? ''}>
           <span className="vtt-av" aria-hidden="true">{l.vistoriador ? iniciais(l.vistoriador) : '?'}</span>{l.vistoriador ?? (imob ? 'A definir' : 'Sem vistoriador')}
         </div>
+        {!imob && <QuemLiberou l={l} className="vtt-lib" />}
       </td>
       <td className="vtt-c-quando" data-rot="Quando">
         <div className="vtt-ag">{agendada ? <>{diaCurto(agendada)} <b>{hora(agendada)}</b></> : <span className="suave">Sem agendamento</span>}</div>
