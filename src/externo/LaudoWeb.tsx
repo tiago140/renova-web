@@ -984,7 +984,8 @@ export function BarraLaudo({ alvo, antes, comReparos, preparar, aposMudar, laudo
   const [variante, setVariante] = useState<VariantePdf>('completo');
   const [comAss, setComAss] = useState(true);
   // Assinaturas automáticas da Renova e do(s) vistoriador(es) (Tiago 16/11/2026): ligadas por padrão; a equipe
-  // Renova desliga por laudo. Só no painel (no link público o laudo sai como foi configurado).
+  // Renova desliga por laudo. Desde 03/12/2026 a imobiliária também escolhe, nos laudos dela. Só no painel (no link
+  // público o laudo sai como foi configurado). O banco decide quem pode (rv_pode_assinaturas_laudo).
   const [assAuto, setAssAuto] = useState<{ renova: boolean; vistoriador: boolean } | null>(null);
   const [salvandoAss, setSalvandoAss] = useState(false);
   const vistoriaDoAlvo = alvo.vistoriaId;
