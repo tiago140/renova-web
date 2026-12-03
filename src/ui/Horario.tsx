@@ -7,7 +7,7 @@ import { dados } from '../dados';
 import type { Periodo, Vaga } from '../dados/tipos';
 import { Icone } from './Icone';
 import { useCarregar } from './comum';
-import { HORA_PERIODO, HORARIOS, ROTULO_PERIODO, faixaDe, sempreAcompanhada } from '../util';
+import { HORA_PERIODO, HORARIOS, ROTULO_PERIODO, faixaDe, sempreAcompanhada, ehSabado, horariosDoDia } from '../util';
 
 export interface ValorHorario {
   acompanhada: boolean;
@@ -58,7 +58,7 @@ export function EscolhaHorario({ tipo, dia, regiao, valor, aoMudar, atual }: {
         <div className="campo">
           <span>Horário{regiao ? ` · região ${regiao}` : ''}</span>
           <div className="grade-horarios">
-            {HORARIOS.map((h) => {
+            {horariosDoDia(dia).map((h) => {
               const { v, ocup, lim, lotado } = ocupacao(h);
               const sel = valor.hora === h;
               return (
@@ -72,7 +72,7 @@ export function EscolhaHorario({ tipo, dia, regiao, valor, aoMudar, atual }: {
           </div>
           {limiteHorario === 0 ? (
             <div className="aviso aviso-erro pequeno"><Icone nome="alerta" /><span><b>Não há vistoriador cadastrado nesta região</b> para vistoria acompanhada. Fale com o administrador da Renova.</span></div>
-          ) : HORARIOS.every((h) => ocupacao(h).lotado) && !valor.hora ? (
+          ) : horariosDoDia(dia).every((h) => ocupacao(h).lotado) && !valor.hora ? (
             <div className="aviso aviso-erro pequeno"><Icone nome="alerta" /><span><b>Todos os horários deste dia estão lotados</b> nesta região. Escolha outro dia ou fale com o administrador da Renova.</span></div>
           ) : (
             <span className="ajuda">{limiteHorario != null ? `Até ${limiteHorario} ${limiteHorario === 1 ? 'vistoria' : 'vistorias'} por horário nesta região (vistoriadores da região menos 1 de folga), somando todas as imobiliárias. Lotou: fale com o administrador da Renova.` : 'Ocupação do horário na mesma região, somando todas as imobiliárias.'}</span>
@@ -83,7 +83,7 @@ export function EscolhaHorario({ tipo, dia, regiao, valor, aoMudar, atual }: {
         <div className="campo">
           <span>Período</span>
           <div className="opcoes">
-            {(['manha', 'tarde'] as Periodo[]).map((p) => {
+            {((ehSabado(dia) ? ['manha'] : ['manha', 'tarde']) as Periodo[]).map((p) => {
               const { ocup, lim, lotado } = ocupacao(p);
               const sel = valor.periodo === p;
               return (
@@ -94,7 +94,7 @@ export function EscolhaHorario({ tipo, dia, regiao, valor, aoMudar, atual }: {
               );
             })}
           </div>
-          <span className="ajuda">Sem acompanhante: o vistoriador passa dentro do período, com as chaves.</span>
+          <span className="ajuda">{ehSabado(dia) ? 'Sábado: só manhã, das 9:00 às 11:00 (não há agendamento à tarde).' : 'Sem acompanhante: o vistoriador passa dentro do período, com as chaves.'}</span>
         </div>
       )}
       {master ? (

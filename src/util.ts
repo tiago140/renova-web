@@ -75,6 +75,10 @@ export const corDoTipo = (t: string | null | undefined) => `var(--tipo-${chaveTi
 
 /** Horários fixos das vistorias acompanhadas (limite por horário e região). */
 export const HORARIOS = ['09:00', '10:30', '12:00', '13:00', '14:30', '16:00'];
+/** Sábado (Tiago, 02/12/2026): só manhã, das 9h às 11h. Acompanhada: 09:00 e 10:30 (2 vagas cada); sem acompanhamento: só Manhã. */
+export const HORARIOS_SABADO = ['09:00', '10:30'];
+export const ehSabado = (dia: string | null | undefined) => !!dia && /^\d{4}-\d{2}-\d{2}$/.test(dia) && new Date(`${dia}T12:00:00`).getDay() === 6;
+export const horariosDoDia = (dia: string | null | undefined) => (ehSabado(dia) ? HORARIOS_SABADO : HORARIOS);
 export const LIMITE_HORARIO = 5;
 export const ROTULO_PERIODO: Record<string, string> = { manha: 'Manhã (9h às 11h30)', tarde: 'Tarde (13h às 16h)' };
 export const ROTULO_PERIODO_CURTO: Record<string, string> = { manha: 'Manhã', tarde: 'Tarde' };

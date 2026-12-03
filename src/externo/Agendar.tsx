@@ -7,7 +7,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config';
 import type { Parte } from '../dados/tipos';
 import { EditorPartes, erroPartes, partesParaSalvar } from '../ui/Partes';
-import { formatarDocumento, soDigitos } from '../util';
+import { ehSabado, formatarDocumento, soDigitos } from '../util';
 
 const URL_FUNCAO = `${SUPABASE_URL}/functions/v1/agendar-externo`;
 
@@ -290,9 +290,10 @@ export default function Agendar() {
             <Bloco titulo="2. Vistoria">
               <Chips rotulo="Tipo *" opcoes={[['ENTRADA', 'Entrada'], ['SAIDA', 'Saída'], ['CONSTATACAO', 'Constatação']]} valor={f.tipo} aoMudar={(v) => setF((o) => ({ ...o, tipo: v }))} />
               <div style={grade}>
-                <label className="campo"><span>Data desejada *</span><input required type="date" min={amanha()} value={f.dia_desejado} onChange={muda('dia_desejado')} /></label>
+                <label className="campo"><span>Data desejada *</span><input required type="date" min={amanha()} value={f.dia_desejado} onChange={(e) => { const d = e.target.value; setF((o) => ({ ...o, dia_desejado: d, periodo: ehSabado(d) ? 'manha' : o.periodo })); }} /></label>
               </div>
-              <Chips rotulo="Período *" opcoes={[['qualquer', 'Tanto faz'], ['manha', 'Manhã'], ['tarde', 'Tarde']]} valor={f.periodo} aoMudar={(v) => setF((o) => ({ ...o, periodo: v }))} />
+              <Chips rotulo="Período *" opcoes={ehSabado(f.dia_desejado) ? [['manha', 'Manhã (9:00–11:00)']] : [['qualquer', 'Tanto faz'], ['manha', 'Manhã'], ['tarde', 'Tarde']]} valor={f.periodo} aoMudar={(v) => setF((o) => ({ ...o, periodo: v }))} />
+              {ehSabado(f.dia_desejado) && <span className="suave pequeno">Sábado: atendimento só de manhã, das 9:00 às 11:00.</span>}
               <span className="suave pequeno">A data é um pedido: a Renova confirma por e-mail conforme a agenda da região. O agendamento é sempre a partir de amanhã e com pelo menos 12 horas de antecedência.</span>
               <Chips rotulo="Alguém vai acompanhar a vistoria? *" opcoes={[['nao', 'Não, sem acompanhamento'], ['sim', 'Sim, acompanhada']]} valor={f.acompanhada} aoMudar={(v) => setF((o) => ({ ...o, acompanhada: v }))} />
               <div className="campo">

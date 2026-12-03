@@ -11,7 +11,7 @@ import { irNoPortal, usePodeNoPortal } from '../ui/portal';
 import { ROTULO_GARANTIA, rotuloGarantia } from '../ui/Garantia';
 import { Icone } from '../ui/Icone';
 import { Carregando, Erro, Modal, Vazio, useAviso, useCarregar } from '../ui/comum';
-import { dataBr, dataHoraBr, mensagemErro } from '../util';
+import { dataBr, dataHoraBr, ehSabado, horariosDoDia, mensagemErro } from '../util';
 
 interface ParteP { papel?: string; papel_livre?: string | null; nome?: string; documento?: string | null }
 interface Pedido {
@@ -295,13 +295,13 @@ function ModalConfirmar({ p, aoFechar, aoFeito }: { p: Pedido; aoFechar: () => v
       rodape={<><button className="btn" onClick={aoFechar}>Voltar</button><button className="btn btn-ok" disabled={salvando || !dia || !hora} onClick={salvar}><Icone nome="ok" />{salvando ? 'Confirmando…' : 'Confirmar e agendar'}</button></>}>
       <p style={{ margin: 0 }}>{p.tipo} em <b>{p.logradouro}, {p.numero}</b> para {p.nome}. Ao confirmar, o sistema cria o imóvel, o agendamento na <b>Renova Vistorias</b>, as partes informadas e o cliente avulso (para a cobrança).</p>
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: '1fr 1fr' }}>
-        <label className="campo"><span>Data</span><input type="date" value={dia} onChange={(e) => setDia(e.target.value)} /></label>
+        <label className="campo"><span>Data</span><input type="date" value={dia} onChange={(e) => { setDia(e.target.value); setHora(''); }} />{ehSabado(dia) && <span className="ajuda">Sábado: só manhã (9:00–11:00). Acompanhada: 09:00 ou 10:30, 2 vagas por horário.</span>}</label>
       </div>
       <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={acomp} disabled={fixa} onChange={(e) => { setAcomp(e.target.checked); setHora(''); }} /><span>Vistoria acompanhada{fixa ? ' (saída é sempre acompanhada)' : ''}</span></label>
       <div className="campo">
         <span>{acomp ? 'Horário *' : 'Período *'}</span>
         <div className="opcoes" role="group">
-          {(acomp ? ['09:00', '10:30', '12:00', '13:00', '14:30', '16:00'] : ['Manhã', 'Tarde']).map((h) => <button key={h} type="button" className="opcao" aria-pressed={hora === h} onClick={() => setHora(h)}>{h}{h === 'Manhã' ? ' (9:00–11:30)' : h === 'Tarde' ? ' (13:00–16:00)' : ''}</button>)}
+          {(acomp ? horariosDoDia(dia) : ehSabado(dia) ? ['Manhã'] : ['Manhã', 'Tarde']).map((h) => <button key={h} type="button" className="opcao" aria-pressed={hora === h} onClick={() => setHora(h)}>{h}{h === 'Manhã' ? (ehSabado(dia) ? ' (9:00–11:00)' : ' (9:00–11:30)') : h === 'Tarde' ? ' (13:00–16:00)' : ''}</button>)}
         </div>
       </div>
       <div className="suave pequeno">O cliente pediu {dataBr(p.dia_desejado)}{p.periodo ? `, ${PERIODO[p.periodo] ?? p.periodo}` : ''}.</div>
