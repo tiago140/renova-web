@@ -1,3 +1,4 @@
+import { AlertaAlteracoesExternas } from './AlertaAlteracoesExternas';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, Outlet, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useConta } from '../conta';
@@ -204,6 +205,7 @@ export function Layout() {
       <main className="conteudo">
         {conta.simples && <BarraSimples />}
         {local.pathname !== '/vistorias' && <BuscaGlobal />}
+        {conta.gestor && <AlertaAlteracoesExternas />}
         <Outlet />
       </main>
     </div>

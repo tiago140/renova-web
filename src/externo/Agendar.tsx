@@ -23,7 +23,22 @@ async function chamar<T>(corpo: Record<string, unknown>): Promise<T> {
   return j as T;
 }
 
-interface Situacao { codigo: string; status: 'pendente' | 'confirmado' | 'recusado' | 'cancelado'; tipo: string; dia_desejado: string; motivo?: string | null; agendado?: { dia: string; inicio: string } | null }
+interface Alteracao { assunto: string; texto: string; criado_em: string; visto: boolean; resposta: string | null }
+interface Situacao {
+  codigo: string; status: 'pendente' | 'confirmado' | 'recusado' | 'cancelado'; tipo: string; dia_desejado: string; imovel?: string; motivo?: string | null;
+  agendado?: { dia: string; inicio: string } | null; liberada?: boolean; documento?: string | null;
+  boleto?: { valor: number; vencimento: string | null; status: string; link: string | null } | null; alteracoes?: Alteracao[];
+}
+const ASSUNTOS: [string, string][] = [['data', 'Data ou horário'], ['endereco', 'Endereço ou dados do imóvel'], ['partes', 'Nomes das partes'], ['chaves', 'Chaves ou acesso'],
+  ['documento', 'Correção no documento da vistoria'], ['cobranca', 'Boleto ou cobrança'], ['cancelar', 'Cancelar o pedido'], ['outro', 'Outro assunto']];
+const reais = (v: number) => v.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+// Exemplo (/agendar?exemplo=1): mostra como o cliente recebe a vistoria e o boleto, com dados fictícios e sem falar com o servidor.
+const exemplo = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('exemplo') === '1';
+const EXEMPLO: Situacao = {
+  codigo: 'PE-EXEMPLO', status: 'confirmado', tipo: 'ENTRADA', dia_desejado: '2026-12-08', imovel: 'Rua das Acácias, 120 - Apto 34', agendado: { dia: '2026-12-08', inicio: '2026-12-08T09:00:00' },
+  liberada: true, documento: '#exemplo', boleto: { valor: 280, vencimento: '2026-12-14', status: 'cobrada', link: '#exemplo' },
+  alteracoes: [{ assunto: 'partes', texto: 'O nome do locatário saiu sem o sobrenome: o correto é João Pereira da Silva.', criado_em: '2026-12-09T10:12:00', visto: true, resposta: 'Corrigido. O documento já está atualizado no mesmo link.' }],
+};
 const ROT_STATUS: Record<Situacao['status'], string> = { pendente: 'Aguardando a confirmação da Renova', confirmado: 'Confirmado', recusado: 'Não confirmado', cancelado: 'Cancelado' };
 const dataBr = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
 const amanha = () => { const d = new Date(Date.now() + 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -40,10 +55,13 @@ const grade = { display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit,
 
 export default function Agendar() {
   const [doc, setDoc] = useState('');
-  const [etapa, setEtapa] = useState<'doc' | 'form' | 'feito' | 'acompanhar'>('doc');
+  const [etapa, setEtapa] = useState<'doc' | 'form' | 'feito' | 'acompanhar'>(exemplo ? 'acompanhar' : 'doc');
   const [conhecido, setConhecido] = useState(false);
   const [codigo, setCodigo] = useState('');
-  const [situacao, setSituacao] = useState<Situacao | null>(null);
+  const [situacao, setSituacao] = useState<Situacao | null>(exemplo ? EXEMPLO : null);
+  const [aba, setAba] = useState<'situacao' | 'alterar'>('situacao');
+  const [alt, setAlt] = useState({ assunto: 'data', texto: '' });
+  const [altOk, setAltOk] = useState(false);
   const [erro, setErro] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [f, setF] = useState({
@@ -79,6 +97,21 @@ export default function Agendar() {
       const r = await chamar<{ pedido: Situacao | null }>({ acao: 'consultar', doc: soDigitos(doc), codigo: codigo.trim() });
       if (!r.pedido) throw new Error('Não encontrei um pedido com este código para este CPF/CNPJ.');
       setSituacao(r.pedido);
+    });
+  };
+  const pedirAlteracao = (e: FormEvent) => {
+    e.preventDefault();
+    void tentar(async () => {
+      if (!situacao) return;
+      if (alt.texto.trim().length < 10) throw new Error('Descreva o que precisa ser alterado.');
+      if (exemplo) { setSituacao({ ...situacao, alteracoes: [{ assunto: alt.assunto, texto: alt.texto.trim(), criado_em: new Date().toISOString(), visto: false, resposta: null }, ...(situacao.alteracoes ?? [])] }); }
+      else {
+        await chamar({ acao: 'alterar', doc: soDigitos(doc), codigo: situacao.codigo, assunto: alt.assunto, texto: alt.texto.trim(), site: f.site });
+        const r = await chamar<{ pedido: Situacao | null }>({ acao: 'consultar', doc: soDigitos(doc), codigo: situacao.codigo });
+        if (r.pedido) setSituacao(r.pedido);
+      }
+      setAlt({ assunto: alt.assunto, texto: '' });
+      setAltOk(true);
     });
   };
   async function buscarCep(valor: string) {
@@ -129,7 +162,7 @@ export default function Agendar() {
 
         {etapa === 'acompanhar' && (
           <Bloco titulo="Acompanhar pedido">
-            <form onSubmit={acompanhar} style={grade}>
+            <form onSubmit={acompanhar} style={{ ...grade, display: exemplo ? 'none' : 'grid' }}>
               <label className="campo"><span>CPF ou CNPJ</span><input inputMode="numeric" value={doc} onChange={(e) => setDoc(formatarDocumento(e.target.value))} /></label>
               <label className="campo"><span>Código do pedido</span><input value={codigo} onChange={(e) => setCodigo(e.target.value.toUpperCase())} placeholder="PE-XXXXXX" /></label>
               <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
@@ -138,11 +171,69 @@ export default function Agendar() {
               </div>
             </form>
             {situacao && (
-              <div className="aviso aviso-info" style={{ display: 'grid', gap: 4 }}>
-                <b>{situacao.codigo}: {ROT_STATUS[situacao.status]}</b>
-                <span>Vistoria de {situacao.tipo.toLowerCase()} · data pedida: {dataBr(situacao.dia_desejado)}</span>
-                {situacao.agendado && <span>Agendada para <b>{dataBr(situacao.agendado.dia)}</b>{/^\d{4}-/.test(situacao.agendado.inicio) ? ` às ${situacao.agendado.inicio.slice(11, 16)}` : ` (${situacao.agendado.inicio.toLowerCase()})`}</span>}
-                {situacao.motivo && <span>Motivo: {situacao.motivo}</span>}
+              <div style={{ display: 'grid', gap: 12 }}>
+                {exemplo && <div className="aviso"><b>Exemplo.</b>&nbsp;Dados fictícios, só para mostrar como o cliente recebe a vistoria e o boleto.</div>}
+                <div role="tablist" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button type="button" role="tab" aria-selected={aba === 'situacao'} className={`btn ${aba === 'situacao' ? 'btn-marinho' : ''}`} onClick={() => setAba('situacao')}>Meu pedido</button>
+                  <button type="button" role="tab" aria-selected={aba === 'alterar'} className={`btn ${aba === 'alterar' ? 'btn-marinho' : ''}`} onClick={() => { setAba('alterar'); setAltOk(false); }}>Solicitar alteração{situacao.alteracoes?.length ? ` (${situacao.alteracoes.length})` : ''}</button>
+                </div>
+                {aba === 'situacao' && (
+                  <>
+                    <div className="aviso aviso-info" style={{ display: 'grid', gap: 4 }}>
+                      <b>{situacao.codigo}: {situacao.liberada ? 'Vistoria liberada' : ROT_STATUS[situacao.status]}</b>
+                      <span>Vistoria de {situacao.tipo.toLowerCase()}{situacao.imovel ? ` · ${situacao.imovel}` : ''} · data pedida: {dataBr(situacao.dia_desejado)}</span>
+                      {situacao.agendado && <span>Agendada para <b>{dataBr(situacao.agendado.dia)}</b>{/^\d{4}-/.test(situacao.agendado.inicio) ? ` às ${situacao.agendado.inicio.slice(11, 16)}` : ` (${situacao.agendado.inicio.toLowerCase()})`}</span>}
+                      {situacao.motivo && <span>Motivo: {situacao.motivo}</span>}
+                    </div>
+                    <ol style={{ display: 'grid', gap: 6, margin: 0, paddingLeft: 20 }}>
+                      {([['Pedido recebido', true], ['Data confirmada pela Renova', situacao.status === 'confirmado'], ['Vistoria realizada e liberada', !!situacao.liberada], ['Boleto emitido', !!situacao.boleto?.link]] as [string, boolean][]).map(([t, ok]) => (
+                        <li key={t} style={{ color: ok ? 'inherit' : 'var(--suave, #5E6B7E)', fontWeight: ok ? 600 : 400 }}>{t}{ok ? ' ✓' : ' (aguardando)'}</li>
+                      ))}
+                    </ol>
+                    <div style={grade}>
+                      <section className="card" style={{ display: 'grid', gap: 8, alignContent: 'start' }}>
+                        <b>Documento da vistoria</b>
+                        {situacao.documento
+                          ? <><span className="suave pequeno">Texto, fotos com data e hora e a folha de assinaturas. Dá para ler no celular e baixar em PDF.</span><a className="btn btn-primario" style={{ justifySelf: 'start' }} href={situacao.documento} target="_blank" rel="noreferrer" onClick={(e) => { if (exemplo) e.preventDefault(); }}>Abrir a vistoria</a></>
+                          : <span className="suave pequeno">{situacao.liberada ? 'O link do documento está sendo preparado. Consulte de novo em instantes.' : 'Fica disponível aqui assim que a vistoria for liberada. Você também recebe por e-mail.'}</span>}
+                      </section>
+                      <section className="card" style={{ display: 'grid', gap: 8, alignContent: 'start' }}>
+                        <b>Boleto</b>
+                        {situacao.boleto?.link
+                          ? <><span><b style={{ fontSize: 20 }}>{reais(+situacao.boleto.valor)}</b>{situacao.boleto.vencimento ? ` · vence em ${dataBr(situacao.boleto.vencimento)}` : ''}</span><span className="suave pequeno">Pagamento por boleto ou Pix, na página segura do banco Asaas.</span><a className="btn btn-primario" style={{ justifySelf: 'start' }} href={situacao.boleto.link} target="_blank" rel="noreferrer" onClick={(e) => { if (exemplo) e.preventDefault(); }}>Abrir o boleto</a></>
+                          : <span className="suave pequeno">O boleto, com vencimento em 5 dias, aparece aqui e chega por e-mail quando a vistoria for liberada.</span>}
+                      </section>
+                    </div>
+                  </>
+                )}
+                {aba === 'alterar' && (
+                  <>
+                    {['pendente', 'confirmado'].includes(situacao.status) ? (
+                      <form onSubmit={pedirAlteracao} style={{ display: 'grid', gap: 12 }}>
+                        <label className="campo" style={{ maxWidth: 360 }}><span>O que precisa mudar *</span>
+                          <select value={alt.assunto} onChange={(e) => setAlt({ ...alt, assunto: e.target.value })}>{ASSUNTOS.map(([v, n]) => <option key={v} value={v}>{n}</option>)}</select>
+                        </label>
+                        <label className="campo"><span>Descreva a alteração *</span>
+                          <textarea value={alt.texto} maxLength={1500} rows={4} onChange={(e) => { setAlt({ ...alt, texto: e.target.value }); setAltOk(false); }} placeholder="Ex.: preciso mudar a data para 10/12 de manhã; o nome correto do locatário é…" />
+                        </label>
+                        <div><button className="btn btn-primario" disabled={ocupado || alt.texto.trim().length < 10}>{ocupado ? 'Enviando…' : 'Enviar solicitação'}</button></div>
+                        {altOk && <div className="aviso aviso-info" role="status">Solicitação enviada. A equipe da Renova recebe na hora e responde por e-mail.</div>}
+                      </form>
+                    ) : <div className="aviso">Este pedido não aceita mais alterações. Faça um novo pedido ou fale com a Renova.</div>}
+                    {!!situacao.alteracoes?.length && (
+                      <div style={{ display: 'grid', gap: 8 }}>
+                        <b>Suas solicitações</b>
+                        {situacao.alteracoes.map((t, i) => (
+                          <section key={i} className="card" style={{ display: 'grid', gap: 4 }}>
+                            <span className="suave pequeno">{(ASSUNTOS.find(([v]) => v === t.assunto) ?? ['', 'Outro'])[1]} · {dataBr(t.criado_em)} · {t.visto ? 'tratada pela Renova' : 'aguardando a equipe'}</span>
+                            <span>{t.texto}</span>
+                            {t.resposta && <span><b>Resposta da Renova:</b> {t.resposta}</span>}
+                          </section>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             )}
           </Bloco>
