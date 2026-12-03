@@ -1,6 +1,7 @@
 // Laudo FINAL no painel (/vistorias/:id/laudo): a tela é a versão web do laudo (o mesmo documento do PDF, montado
 // pela função painel/api/laudo_pdf.py); "Baixar PDF" gera/reaproveita o PDF oficial; "Imprimir" fica de reserva.
 // Só abre com a vistoria liberada (ou depois).
+import { Historico } from '../ui/Historico';
 import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useConta } from '../conta';
@@ -213,6 +214,7 @@ function PartesParaAssinatura({ vistoriaId, acao, aoFim }: { vistoriaId: string;
         : semServidor ? <div className="aviso aviso-info pequeno"><Icone nome="info" />O servidor ainda não guarda as partes do laudo: o laudo sai com as linhas de assinatura em branco.</div>
         : partes ? <EditorPartes valor={partes} aoMudar={setPartes} contato={false} garantia={gar.dados} razoes={razoes.dados ?? undefined} />
         : <Carregando texto="Lendo as partes…" />}
+      <Historico vistoriaId={vistoriaId} campo="partes" />
       {erro && <div className="aviso aviso-erro" role="alert" style={{ marginTop: 10 }}><Icone nome="alerta" />{erro}</div>}
     </Modal>
   );

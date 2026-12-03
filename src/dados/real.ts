@@ -426,6 +426,10 @@ export const real: Dados = {
   async salvarPadraoEscrita(imobId, tipo, texto) {
     return ok(await sb().rpc('rv_padrao_escrita_salvar', { p_imob_id: imobId, p_tipo: tipo, p_texto: texto }) as R<Record<string, string | null>>, 'salvar o padrão de escrita');
   },
+  async historicoCampo(vistoriaId, campo) {
+    const x = await sb().rpc('rv_historico_campo', { p_vistoria: vistoriaId, p_campo: campo });
+    return x.error || !Array.isArray(x.data) ? [] : (x.data as { em: string; quem: string; antes: unknown; depois: unknown }[]);
+  },
   async senhaFechadura(vistoriaId) {
     const x = await sb().rpc('rv_chaves_senha_ler', { p_vistoria: vistoriaId });
     return x.error ? '' : String(x.data ?? '');

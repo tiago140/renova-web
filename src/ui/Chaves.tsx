@@ -1,6 +1,7 @@
 // "Alterar chaves" (Tiago 13/11/2026): a equipe Renova corrige as chaves de um laudo, inclusive antigo. Fica em
 // rv_revisoes.chaves e vale mais que o que o app gravou; se o laudo já foi liberado, o PDF sai de novo.
 // As opções são as mesmas do app (app/lib/dominio/modelos.dart e telas/chaves_sheet.dart), com texto livre.
+import { Historico } from './Historico';
 import { useEffect, useState } from 'react';
 import { dados } from '../dados';
 import type { ChavesLaudo } from '../dados/tipos';
@@ -137,6 +138,7 @@ function ModalChaves({ vistoriaId, aoFechar, aoSalvar }: { vistoriaId: string; a
             Vale só para este laudo (PDF e versão web) e funciona em laudo antigo. As fotos das chaves continuam as que o
             vistoriador tirou. Se o laudo já está liberado, o PDF é gerado de novo.
           </div>
+          <Historico vistoriaId={vistoriaId} campo="chaves" />
         </div>
       )}
     </Modal>

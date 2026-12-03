@@ -656,6 +656,7 @@ export const dadosDemo: Dados = {
     padroesEscritaDemo.set(imobId, { ...(padroesEscritaDemo.get(imobId) ?? {}), [tipo]: texto.trim() || null });
     return { entrada: null, saida: null, constatacao: null, revistoria: null, ...(padroesEscritaDemo.get(imobId) ?? {}) };
   },
+  async historicoCampo() { return []; },
   async senhaFechadura() { return ''; },
   async salvarSenhaFechadura() { /* demonstração */ },
   async alterarChaves(vistoriaId, chaves) {
