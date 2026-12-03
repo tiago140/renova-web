@@ -69,7 +69,7 @@ export function AlertaAlteracoesExternas() {
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         {p.agenda_id && <Link className="btn btn-p" to={`/agenda/${p.agenda_id}`} onClick={fechar}>Abrir agendamento</Link>}
         {p.vistoria_id && <Link className="btn btn-p" to={`/vistorias/${p.vistoria_id}`} onClick={fechar}>Abrir vistoria</Link>}
-        <Link className="btn btn-p" to="/pedidos-externos" onClick={fechar}>Pedidos externos</Link>
+        <Link className="btn btn-p" to="/avulsas" onClick={fechar}>Vistorias avulsas</Link>
       </div>
       <label className="campo"><span>Resposta para o cliente (opcional, vai por e-mail)</span>
         <textarea value={resposta} maxLength={1000} rows={3} onChange={(e) => setResposta(e.target.value)} placeholder="Ex.: data alterada para 10/12 às 9h; nome corrigido no documento…" />

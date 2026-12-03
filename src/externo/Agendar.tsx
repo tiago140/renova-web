@@ -43,6 +43,19 @@ const ROT_STATUS: Record<Situacao['status'], string> = { pendente: 'Aguardando a
 const dataBr = (iso: string) => iso.slice(0, 10).split('-').reverse().join('/');
 const amanha = () => { const d = new Date(Date.now() + 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
+// As mesmas garantias do agendamento padrão (ui/Garantia.tsx › ROTULO_GARANTIA); repetidas aqui para a página pública não carregar o painel.
+const GARANTIAS: [string, string][] = [['fianca', 'Seguro fiança'], ['caucao', 'Caução'], ['fiador', 'Fiador'], ['titulo', 'Título de capitalização'], ['credaluga', 'Credaluga'],
+  ['loft', 'Loft'], ['credpago', 'CredPago'], ['garantidora', 'Garantidora'], ['sem', 'Sem garantia']];
+function Chips({ rotulo, opcoes, valor, aoMudar }: { rotulo: string; opcoes: readonly (readonly [string, string])[]; valor: string; aoMudar: (v: string) => void }) {
+  return (
+    <div className="campo">
+      <span>{rotulo}</span>
+      <div className="opcoes" role="group" aria-label={rotulo}>
+        {opcoes.map(([v, n]) => <button key={v} type="button" className="opcao" aria-pressed={valor === v} onClick={() => aoMudar(v)}>{n}</button>)}
+      </div>
+    </div>
+  );
+}
 function Bloco({ titulo, children }: { titulo: string; children: ReactNode }) {
   return (
     <section className="card" style={{ display: 'grid', gap: 12 }}>
@@ -66,9 +79,11 @@ export default function Agendar() {
   const [ocupado, setOcupado] = useState(false);
   const [f, setF] = useState({
     nome: '', email: '', telefone: '', papel: 'locador', tipo: 'ENTRADA', cep: '', logradouro: '', numero: '', complemento: '', bairro: '', cidade: '', uf: 'SP',
-    tipo_imovel: 'apartamento', m2: '', mobilia: 'sem', chaves_local: '', chaves_contato: '', dia_desejado: amanha(), periodo: 'qualquer', obs: '', site: '',
+    tipo_imovel: 'apartamento', m2: '', mobilia: 'sem', chaves_local: '', contato_nome: '', contato_tel: '', dia_desejado: amanha(), periodo: 'qualquer', obs: '', site: '',
+    planejados: 'nao', acompanhada: 'nao', garantia: '', codigo_contrato: '',
   });
   const [partes, setPartes] = useState<Parte[]>([]);
+  const [extras, setExtras] = useState<string[]>([]);
   const muda = (k: keyof typeof f) => (e: { target: { value: string } }) => setF((o) => ({ ...o, [k]: e.target.value }));
   const docOk = [11, 14].includes(soDigitos(doc).length);
 
@@ -129,7 +144,10 @@ export default function Agendar() {
       if (!(m2 > 0)) throw new Error('Informe a área do imóvel em m².');
       const ep = erroPartes(partes);
       if (ep) throw new Error(ep);
-      const r = await chamar<{ codigo: string }>({ acao: 'criar', cpf_cnpj: soDigitos(doc), ...f, m2, chaves_local: f.chaves_local || null, partes: partesParaSalvar(partes) });
+      if (f.tipo === 'ENTRADA' && !f.garantia) throw new Error('Escolha a garantia locatícia (na entrada é obrigatória).');
+      const r = await chamar<{ codigo: string }>({ acao: 'criar', cpf_cnpj: soDigitos(doc), ...f, m2, chaves_local: f.chaves_local || null,
+        chaves_contato: [f.contato_nome.trim(), f.contato_tel.trim()].filter(Boolean).join(' · '), planejados: f.planejados === 'sim', acompanhada: f.acompanhada === 'sim',
+        garantia: f.garantia || null, extras, partes: partesParaSalvar(partes) });
       setCodigo(r.codigo);
       setEtapa('feito');
       window.scrollTo(0, 0);
@@ -247,26 +265,11 @@ export default function Agendar() {
                 <label className="campo"><span>Nome completo ou razão social *</span><input required minLength={5} maxLength={120} autoComplete="name" value={f.nome} onChange={muda('nome')} /></label>
                 <label className="campo"><span>E-mail *</span><input required type="email" autoComplete="email" value={f.email} onChange={muda('email')} /></label>
                 <label className="campo"><span>WhatsApp com DDD *</span><input required inputMode="tel" autoComplete="tel" value={f.telefone} onChange={muda('telefone')} placeholder="(15) 99999-9999" /></label>
-                <label className="campo"><span>Você é *</span>
-                  <select value={f.papel} onChange={muda('papel')}><option value="corretor">Corretor(a)</option><option value="locador">Locador (proprietário)</option><option value="locatario">Locatário</option><option value="outro">Outro</option></select>
-                </label>
               </div>
+              <Chips rotulo="Você é *" opcoes={[['corretor', 'Corretor(a)'], ['locador', 'Locador (proprietário)'], ['locatario', 'Locatário'], ['outro', 'Outro']]} valor={f.papel} aoMudar={(v) => setF((o) => ({ ...o, papel: v }))} />
             </Bloco>
 
-            <Bloco titulo="Vistoria">
-              <div style={grade}>
-                <label className="campo"><span>Tipo *</span>
-                  <select value={f.tipo} onChange={muda('tipo')}><option value="ENTRADA">Entrada (início da locação)</option><option value="SAIDA">Saída (fim da locação)</option><option value="CONSTATACAO">Constatação</option></select>
-                </label>
-                <label className="campo"><span>Data desejada *</span><input required type="date" min={amanha()} value={f.dia_desejado} onChange={muda('dia_desejado')} /></label>
-                <label className="campo"><span>Período *</span>
-                  <select value={f.periodo} onChange={muda('periodo')}><option value="qualquer">Tanto faz</option><option value="manha">Manhã</option><option value="tarde">Tarde</option></select>
-                </label>
-              </div>
-              <span className="suave pequeno">A data é um pedido: a Renova confirma por e-mail conforme a agenda da região.</span>
-            </Bloco>
-
-            <Bloco titulo="Imóvel">
+            <Bloco titulo="1. Imóvel">
               <div style={grade}>
                 <label className="campo"><span>CEP *</span><input required inputMode="numeric" maxLength={9} value={f.cep} onChange={muda('cep')} onBlur={(e) => void buscarCep(e.target.value)} placeholder="00000-000" /></label>
                 <label className="campo" style={{ gridColumn: 'span 2' }}><span>Rua / avenida *</span><input required maxLength={160} value={f.logradouro} onChange={muda('logradouro')} /></label>
@@ -275,34 +278,51 @@ export default function Agendar() {
                 <label className="campo"><span>Bairro *</span><input required maxLength={80} value={f.bairro} onChange={muda('bairro')} /></label>
                 <label className="campo"><span>Cidade *</span><input required maxLength={80} value={f.cidade} onChange={muda('cidade')} /></label>
                 <label className="campo"><span>UF *</span><input required maxLength={2} value={f.uf} onChange={(e) => setF((o) => ({ ...o, uf: e.target.value.toUpperCase() }))} /></label>
-                <label className="campo"><span>Tipo do imóvel *</span>
-                  <select value={f.tipo_imovel} onChange={muda('tipo_imovel')}><option value="apartamento">Apartamento</option><option value="casa">Casa</option><option value="sobrado">Sobrado</option><option value="comercial">Comercial</option><option value="terreno">Terreno</option><option value="outro">Outro</option></select>
-                </label>
-                <label className="campo"><span>Área (m²) *</span><input required inputMode="decimal" value={f.m2} onChange={(e) => setF((o) => ({ ...o, m2: e.target.value.replace(/[^\d.,]/g, '') }))} placeholder="Ex.: 75" /></label>
-                <label className="campo"><span>Mobília *</span>
-                  <select value={f.mobilia} onChange={muda('mobilia')}><option value="sem">Sem móveis</option><option value="semi">Semimobiliado</option><option value="mobiliado">Mobiliado</option></select>
-                </label>
               </div>
-            </Bloco>
-
-            <Bloco titulo="Chaves">
+              <Chips rotulo="Tipo do imóvel *" opcoes={[['apartamento', 'Apartamento'], ['casa', 'Casa'], ['sobrado', 'Sobrado'], ['comercial', 'Comercial'], ['terreno', 'Terreno'], ['outro', 'Outro']]} valor={f.tipo_imovel} aoMudar={(v) => setF((o) => ({ ...o, tipo_imovel: v }))} />
               <div style={grade}>
-                <label className="campo"><span>Onde estão as chaves</span>
-                  <select value={f.chaves_local} onChange={muda('chaves_local')}><option value="">Não sei / combinar</option><option value="inquilino">Com o locatário</option><option value="portaria">Na portaria</option><option value="cofre">Em cofre de chaves</option><option value="condominio">No condomínio</option><option value="imobiliaria">Na imobiliária</option><option value="outro">Outro</option></select>
-                </label>
-                <label className="campo" style={{ gridColumn: 'span 2' }}><span>Contato para retirar as chaves ou acompanhar</span><input maxLength={120} value={f.chaves_contato} onChange={muda('chaves_contato')} placeholder="Nome e telefone" /></label>
+                <label className="campo"><span>Área (m²) *</span><input required inputMode="decimal" value={f.m2} onChange={(e) => setF((o) => ({ ...o, m2: e.target.value.replace(/[^\d.,]/g, '') }))} placeholder="Ex.: 75" /></label>
+              </div>
+              <Chips rotulo="Mobília *" opcoes={[['sem', 'Sem móveis'], ['semi', 'Semimobiliado'], ['mobiliado', 'Mobiliado']]} valor={f.mobilia} aoMudar={(v) => setF((o) => ({ ...o, mobilia: v }))} />
+              <Chips rotulo="Móveis planejados (armários, cozinha) *" opcoes={[['nao', 'Não tem'], ['sim', 'Tem planejados']]} valor={f.planejados} aoMudar={(v) => setF((o) => ({ ...o, planejados: v }))} />
+            </Bloco>
+
+            <Bloco titulo="2. Vistoria">
+              <Chips rotulo="Tipo *" opcoes={[['ENTRADA', 'Entrada'], ['SAIDA', 'Saída'], ['CONSTATACAO', 'Constatação']]} valor={f.tipo} aoMudar={(v) => setF((o) => ({ ...o, tipo: v }))} />
+              <div style={grade}>
+                <label className="campo"><span>Data desejada *</span><input required type="date" min={amanha()} value={f.dia_desejado} onChange={muda('dia_desejado')} /></label>
+              </div>
+              <Chips rotulo="Período *" opcoes={[['qualquer', 'Tanto faz'], ['manha', 'Manhã'], ['tarde', 'Tarde']]} valor={f.periodo} aoMudar={(v) => setF((o) => ({ ...o, periodo: v }))} />
+              <span className="suave pequeno">A data é um pedido: a Renova confirma por e-mail conforme a agenda da região.</span>
+              <Chips rotulo="Alguém vai acompanhar a vistoria? *" opcoes={[['nao', 'Não, sem acompanhamento'], ['sim', 'Sim, acompanhada']]} valor={f.acompanhada} aoMudar={(v) => setF((o) => ({ ...o, acompanhada: v }))} />
+              <div className="campo">
+                <span>Serviços extras <span className="suave" style={{ fontWeight: 500 }}>(opcional)</span></span>
+                <div className="opcoes" role="group" aria-label="Serviços extras">
+                  {([['telhado', 'Vistoria de telhado'], ['drone', 'Drone']] as const).map(([v, n]) => (
+                    <button key={v} type="button" className="opcao" aria-pressed={extras.includes(v)} onClick={() => setExtras((e) => (e.includes(v) ? e.filter((x) => x !== v) : [...e, v]))}>{n}</button>
+                  ))}
+                </div>
               </div>
             </Bloco>
 
-            <Bloco titulo="Partes do contrato (quem assina a vistoria)">
-              <span className="suave pequeno">Locador, locatário, fiador… Só o nome é obrigatório. Sem nomes, a folha de assinaturas sai com as linhas em branco.</span>
-              <EditorPartes valor={partes} aoMudar={setPartes} />
-            </Bloco>
-
-            <Bloco titulo="Observações">
-              <label className="campo"><span>Algo que a equipe precisa saber</span><textarea maxLength={1000} value={f.obs} onChange={muda('obs')} placeholder="Ponto de referência, animais no imóvel, horário do porteiro…" /></label>
+            <Bloco titulo="3. Chaves e contrato">
+              <Chips rotulo="Onde estão as chaves" opcoes={[['', 'Não sei / combinar'], ['imobiliaria', 'Na imobiliária'], ['portaria', 'Na portaria'], ['inquilino', 'Com o locatário'], ['cofre', 'Em cofre de chaves'], ['condominio', 'No condomínio'], ['outro', 'Outro']]} valor={f.chaves_local} aoMudar={(v) => setF((o) => ({ ...o, chaves_local: v }))} />
+              <div style={grade}>
+                <label className="campo"><span>Contato para as chaves (nome)</span><input maxLength={70} value={f.contato_nome} onChange={muda('contato_nome')} placeholder="Ex.: Maria (zeladora)" autoComplete="off" /></label>
+                <label className="campo"><span>Telefone do contato</span><input maxLength={20} inputMode="tel" value={f.contato_tel} onChange={muda('contato_tel')} placeholder="(15) 99999-9999" autoComplete="off" /></label>
+              </div>
+              <Chips rotulo={`Garantia locatícia${f.tipo === 'ENTRADA' ? ' *' : ''}`} opcoes={GARANTIAS} valor={f.garantia} aoMudar={(v) => setF((o) => ({ ...o, garantia: o.garantia === v ? '' : v }))} />
+              <label className="campo" style={{ maxWidth: 280 }}><span>Código do contrato <span className="suave" style={{ fontWeight: 500 }}>(opcional)</span></span>
+                <input maxLength={30} value={f.codigo_contrato} onChange={(e) => setF((o) => ({ ...o, codigo_contrato: e.target.value.toUpperCase() }))} placeholder="Ex.: CA0028" />
+              </label>
+              <label className="campo"><span>Observações</span><textarea maxLength={1000} value={f.obs} onChange={muda('obs')} placeholder="Ponto de referência, animais no imóvel, horário do porteiro…" /></label>
               {/* campo-isca contra robôs: invisível para pessoas */}
               <input tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.site} onChange={muda('site')} style={{ position: 'absolute', left: -9999, width: 1, height: 1, opacity: 0 }} />
+            </Bloco>
+
+            <Bloco titulo="4. Partes do contrato (quem assina a vistoria)">
+              <span className="suave pequeno">Locador, locatário, fiador… Só o nome é obrigatório. Sem nomes, a folha de assinaturas sai com as linhas em branco.</span>
+              <EditorPartes valor={partes} aoMudar={setPartes} />
             </Bloco>
 
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>

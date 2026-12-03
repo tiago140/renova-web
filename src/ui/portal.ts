@@ -6,7 +6,7 @@ import { useSyncExternalStore } from 'react';
 
 export const noPortal = typeof window !== 'undefined' && window.parent !== window;
 
-export type TelaPortal = 'agenda' | 'vpdfs' | 'config' | 'cadastros' | 'localizacao' | 'painel' | 'equipe' | 'imobiliarias';
+export type TelaPortal = 'agenda' | 'vpdfs' | 'config' | 'cadastros' | 'localizacao' | 'painel' | 'equipe' | 'imobiliarias' | 'avulsas';
 
 let telas: Set<string> | null = null; // null = o portal ainda não informou
 const ouvintes = new Set<() => void>();

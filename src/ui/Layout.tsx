@@ -31,7 +31,7 @@ export const MENU_GESTOR: ItemMenu[] = [
   // Hoje
   { para: '/operacao?aba=aovivo', nome: 'Operação', icone: 'map' },
   { para: '/agenda', nome: 'Agenda', icone: 'calendar' },
-  { para: '/pedidos-externos', nome: 'Pedidos externos', icone: 'calendar' },
+  { para: '/avulsas', nome: 'Vistorias avulsas', icone: 'calendar' },
   // Vistorias: uma entrada só (Lista, Revisão/correções, Laudos e Contestações são etapas da mesma tela)
   { para: '/vistorias', nome: 'Vistorias', icone: 'list-check' },
   { para: '/correcao', nome: 'Correção', icone: 'file-check' },

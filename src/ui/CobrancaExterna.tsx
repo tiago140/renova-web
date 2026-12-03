@@ -53,7 +53,7 @@ export function CobrancaExterna({ vistoriaId, liberada, abrirAoLiberar }: { vist
   );
 }
 
-function ModalCobranca({ vistoriaId, ped, aoFechar, aoConcluir }: { vistoriaId: string; ped: PedidoDaVistoria; aoFechar: () => void; aoConcluir: () => void }) {
+export function ModalCobranca({ vistoriaId, ped, aoFechar, aoConcluir }: { vistoriaId: string; ped: PedidoDaVistoria; aoFechar: () => void; aoConcluir: () => void }) {
   const aviso = useAviso();
   const [valor, setValor] = useState(ped.avulsa ? String(ped.avulsa.valor).replace('.', ',') : '');
   const [avisar, setAvisar] = useState(true);
