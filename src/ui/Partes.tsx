@@ -228,19 +228,22 @@ function EditorParte({ p, outras, aoMudar, aoRemover, contato, garantia }: { p: 
 /** Editor livre das partes: "+ Adicionar parte", papel (com "Outro" livre), física/empresa, sócios, procurador de quem.
  *  `contato` mostra e-mail e WhatsApp da pessoa física (no agendamento; na impressão não precisa). */
 /** Razão social com que a imobiliária assina: a parte "Administradora" (empresa) criada pelo seletor. */
-export interface RazaoImob { nome: string; cnpj: string }
+export interface RazaoImob { nome: string; cnpj: string; /** Como assina: "Imobiliária" (padrão) ou "Administradora". */ papel?: string }
 const cnpjFmt = (c: string) => (c.length === 14 ? c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : c);
 
 export function EditorPartes({ valor, aoMudar, contato = true, garantia, razoes }: { valor: Parte[]; aoMudar: (p: Parte[]) => void; contato?: boolean; garantia?: Garantia | string | null; razoes?: RazaoImob[] }) {
   // A imobiliária assina (Tiago, 02/12/2026): escolhe a razão social do contrato; vira a parte "Imobiliária" da folha.
   const lista = razoes ?? [];
-  const ehRazao = (p: Parte) => p.tipo === 'pj' && lista.some((r) => r.nome === p.nome.trim())
-    && (p.papel === 'administradora' || (p.papel === 'outro' && /^imobili[aá]ria/i.test(p.papel_livre?.trim() ?? '')));
-  const atual = valor.find(ehRazao)?.nome.trim() ?? '';
-  function escolherRazao(nome: string) {
-    const sem = valor.filter((p) => !ehRazao(p));
-    const r = lista.find((x) => x.nome === nome);
-    aoMudar(r ? [...sem, { papel: 'administradora', tipo: 'pj', nome: r.nome, documento: r.cnpj || null }] : sem);
+  // Cada razão social é opcional e independente: a imobiliária e a administradora podem assinar juntas.
+  const ehAdm = (r: RazaoImob) => /^administradora/i.test(r.papel ?? '');
+  const ehDaRazao = (p: Parte, r: RazaoImob) => p.tipo === 'pj' && p.nome.trim() === r.nome
+    && (p.papel === 'administradora' || (p.papel === 'outro' && /^(imobili[aá]ria|administradora)/i.test(p.papel_livre?.trim() ?? '')));
+  function alternarRazao(r: RazaoImob, marcar: boolean) {
+    const sem = valor.filter((p) => !ehDaRazao(p, r));
+    const parte: Parte = ehAdm(r)
+      ? { papel: 'outro', papel_livre: 'Administradora', tipo: 'pj', nome: r.nome, documento: r.cnpj || null }
+      : { papel: 'administradora', tipo: 'pj', nome: r.nome, documento: r.cnpj || null };
+    aoMudar(marcar ? [...sem, parte] : sem);
   }
   const nomes = (i: number) => valor.filter((x, k) => k !== i && x.papel !== 'procurador' && x.nome.trim()).map((x) => x.nome.trim());
   function proximoPapel(): PapelParte {
@@ -251,14 +254,16 @@ export function EditorPartes({ valor, aoMudar, contato = true, garantia, razoes 
   return (
     <div className="ped">
       {lista.length > 0 && (
-        <label className="campo" style={{ maxWidth: 560, margin: '10px 0' }}>
-          <span>Imobiliária assina o laudo</span>
-          <select className="entrada" value={atual} onChange={(e) => escolherRazao(e.target.value)}>
-            <option value="">Não assina</option>
-            {lista.map((r) => <option key={r.nome + r.cnpj} value={r.nome}>{r.nome}{r.cnpj ? ` · CNPJ ${cnpjFmt(r.cnpj)}` : ''}</option>)}
-          </select>
-          <span className="suave pequeno">Entra na folha de assinaturas como IMOBILIÁRIA, com a razão social e o CNPJ do contrato.</span>
-        </label>
+        <div className="campo" style={{ maxWidth: 620, margin: '10px 0' }}>
+          <span>Quem também assina o laudo <span className="suave" style={{ fontWeight: 500 }}>(opcional)</span></span>
+          {lista.map((r) => (
+            <label key={r.nome + r.cnpj} style={{ display: 'flex', gap: 8, alignItems: 'flex-start', fontWeight: 500, margin: '4px 0' }}>
+              <input type="checkbox" checked={valor.some((p) => ehDaRazao(p, r))} onChange={(e) => alternarRazao(r, e.target.checked)} />
+              <span><b>{ehAdm(r) ? 'Administradora' : 'Imobiliária'}:</b> {r.nome}{r.cnpj ? ` · CNPJ ${cnpjFmt(r.cnpj)}` : ''}</span>
+            </label>
+          ))}
+          <span className="suave pequeno">Cada uma marcada entra na folha de assinaturas com a razão social e o CNPJ. Não aparecem no cabeçalho do laudo.</span>
+        </div>
       )}
       {valor.length === 0 && <p className="suave pequeno ped-vazio">Nenhuma parte informada. No laudo impresso, a folha de assinaturas sai com linhas em branco para o locador e o locatário.</p>}
       {valor.map((p, i) => (

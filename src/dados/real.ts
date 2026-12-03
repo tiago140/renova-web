@@ -839,7 +839,7 @@ export const real: Dados = {
   async razoesImobiliaria(alvo) {
     if (!alvo.vistoriaId && !alvo.imobId) return [];
     const x = await sb().rpc('rv_razoes_imobiliaria', { p_vistoria: alvo.vistoriaId ?? null, p_imob: alvo.imobId ?? null });
-    return x.error || !Array.isArray(x.data) ? [] : (x.data as { nome: string; cnpj: string }[]);
+    return x.error || !Array.isArray(x.data) ? [] : (x.data as { nome: string; cnpj: string; papel?: string }[]);
   },
   async salvarPartesVistoria(vistoriaId, partes) {
     const r = await sb().rpc('rv_vistoria_partes_salvar', { p_vistoria_id: vistoriaId, p_partes: partes });

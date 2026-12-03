@@ -898,12 +898,17 @@ def assinaturas_do_laudo(partes):
     def eh_imob(p):
         # "Administradora" é a imobiliária: assina como IMOBILIÁRIA (Tiago, 02/12/2026)
         return _sem_acento(p.get("papel")) == "administradora" or (
-            _sem_acento(p.get("papel")) == "outro" and _sem_acento(_txt(p.get("papel_livre"))).startswith(("imobiliaria", "administradora")))
+            _sem_acento(p.get("papel")) == "outro" and _sem_acento(_txt(p.get("papel_livre"))).startswith("imobiliaria"))
 
-    for chave, um, varios in GRUPOS_PARTES[:2] + [("#imob", "IMOBILIÁRIA", "IMOBILIÁRIAS")] + GRUPOS_PARTES[2:]:
-        sel = [p for p in lista if (eh_imob(p) if chave == "#imob" else
+    # A segunda empresa que assina como ADMINISTRADORA (parte "Outro" com esse papel, ex.: a Solo na AE) tem o grupo dela.
+    def eh_adm(p):
+        return _sem_acento(p.get("papel")) == "outro" and _sem_acento(_txt(p.get("papel_livre"))).startswith("administradora")
+
+    for chave, um, varios in GRUPOS_PARTES[:2] + [("#adm", "ADMINISTRADORA", "ADMINISTRADORAS"),
+                                                       ("#imob", "IMOBILIÁRIA", "IMOBILIÁRIAS")] + GRUPOS_PARTES[2:]:
+        sel = [p for p in lista if (eh_imob(p) if chave == "#imob" else eh_adm(p) if chave == "#adm" else
                                     _sem_acento(p.get("papel")) == chave if chave
-                                    else _sem_acento(p.get("papel")) not in ("locador", "locatario") and not eh_imob(p))]
+                                    else _sem_acento(p.get("papel")) not in ("locador", "locatario") and not eh_imob(p) and not eh_adm(p))]
         itens = []
         for p in sel:
             nome, papel = _txt(p.get("nome")), _papel_rotulo(p)
@@ -916,7 +921,7 @@ def assinaturas_do_laudo(partes):
                 como = ("por procuração, conforme abaixo" if n_pp == len(socios)
                         else "pelos sócios e por procuração, conforme abaixo" if n_pp else "pelos sócios abaixo")
                 texto = f"Pessoa jurídica, representada {como}"
-                if not chave or chave == "#imob":
+                if not chave or chave in ("#imob", "#adm"):
                     texto = f"{papel} · pessoa jurídica, representada {como}"
                 itens.append({"tipo": "empresa", "titulo": " · ".join(x for x in [nome.upper(), doc] if x),
                               "texto": texto, "assinado": _assinado(p.get("assinado_em")),
