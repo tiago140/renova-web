@@ -12,6 +12,7 @@ import AjustesSeguranca from './Seguranca';
 import AjustesCustoIa from './AjustesCustoIa';
 import AjustesLicoesNova from './AjustesLicoesNova';
 import AjustesAutonomiaNova from './AjustesAutonomiaNova';
+import AjustesSombraNova from './AjustesSombraNova';
 import { RelatorioDatasLaudo } from './DataLaudo';
 import { RegistroAlteracoes } from './RegistroAlteracoes';
 import { useConta } from '../conta';
@@ -101,6 +102,8 @@ export default function Ajustes() {
       <div id="custo-ia" style={{ scrollMarginTop: 12 }}><AjustesCustoIa /></div>
       <div style={{ height: 16 }} />
       <div id="autonomia-nova" style={{ scrollMarginTop: 12 }}><AjustesAutonomiaNova /></div>
+      <div style={{ height: 16 }} />
+      <div id="sombra-nova" style={{ scrollMarginTop: 12 }}><AjustesSombraNova /></div>
       <div style={{ height: 16 }} />
       <div id="licoes-nova" style={{ scrollMarginTop: 12 }}><AjustesLicoesNova /></div>
       <div style={{ height: 16 }} />
