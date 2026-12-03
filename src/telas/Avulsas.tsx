@@ -202,7 +202,7 @@ export default function Avulsas() {
                       </div>
                       <div>
                         <div className="suave pequeno">Vistoria</div>
-                        <div className="forte">{p.agenda ? `${dataBr(p.agenda.dia)} às ${String(p.agenda.inicio).slice(11, 16)}` : `Deseja ${dataBr(p.dia_desejado)}${p.periodo ? ` (${PERIODO[p.periodo] ?? p.periodo})` : ''}`}</div>
+                        <div className="forte">{p.agenda ? `${dataBr(p.agenda.dia)} ${/^\d{4}-/.test(p.agenda.inicio) ? `às ${p.agenda.inicio.slice(11, 16)}` : `(${p.agenda.inicio.toLowerCase()})`}` : `Deseja ${dataBr(p.dia_desejado)}${p.periodo ? ` (${PERIODO[p.periodo] ?? p.periodo})` : ''}`}</div>
                         <div className="pequeno">{p.agenda?.vist_nome ?? (p.agenda ? 'Sem vistoriador definido' : 'Aguardando confirmação')}</div>
                         <div className="pequeno">Garantia: {rotuloGarantia(p.garantia) ?? 'não informada'} · {p.acompanhada ? 'acompanhada' : 'sem acompanhamento'}</div>
                       </div>
@@ -274,8 +274,10 @@ function ModalTratar({ p, a, aoFechar, aoFeito }: { p: PedidoA; a: Alteracao; ao
 function ModalConfirmar({ p, aoFechar, aoFeito }: { p: Pedido; aoFechar: () => void; aoFeito: () => void }) {
   const aviso = useAviso();
   const [dia, setDia] = useState(p.dia_desejado.slice(0, 10));
-  const [hora, setHora] = useState(p.periodo === 'tarde' ? '14:00' : '09:00');
-  const [acomp, setAcomp] = useState(!!p.acompanhada);
+  // Mesma regra do agendamento padrão: sem acompanhamento = período (Manhã/Tarde); acompanhada (e toda saída) = horário fixo.
+  const fixa = p.tipo === 'SAIDA';
+  const [acomp, setAcomp] = useState(fixa || !!p.acompanhada);
+  const [hora, setHora] = useState(fixa || p.acompanhada ? '' : p.periodo === 'tarde' ? 'Tarde' : p.periodo === 'manha' ? 'Manhã' : '');
   const [garantia, setGarantia] = useState(p.garantia ?? '');
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
@@ -294,7 +296,13 @@ function ModalConfirmar({ p, aoFechar, aoFeito }: { p: Pedido; aoFechar: () => v
       <p style={{ margin: 0 }}>{p.tipo} em <b>{p.logradouro}, {p.numero}</b> para {p.nome}. Ao confirmar, o sistema cria o imóvel, o agendamento na <b>Renova Vistorias</b>, as partes informadas e o cliente avulso (para a cobrança).</p>
       <div style={{ display: 'grid', gap: 12, gridTemplateColumns: '1fr 1fr' }}>
         <label className="campo"><span>Data</span><input type="date" value={dia} onChange={(e) => setDia(e.target.value)} /></label>
-        <label className="campo"><span>Horário</span><input type="time" value={hora} onChange={(e) => setHora(e.target.value)} /></label>
+      </div>
+      <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={acomp} disabled={fixa} onChange={(e) => { setAcomp(e.target.checked); setHora(''); }} /><span>Vistoria acompanhada{fixa ? ' (saída é sempre acompanhada)' : ''}</span></label>
+      <div className="campo">
+        <span>{acomp ? 'Horário *' : 'Período *'}</span>
+        <div className="opcoes" role="group">
+          {(acomp ? ['09:00', '10:30', '12:00', '13:00', '14:30', '16:00'] : ['Manhã', 'Tarde']).map((h) => <button key={h} type="button" className="opcao" aria-pressed={hora === h} onClick={() => setHora(h)}>{h}{h === 'Manhã' ? ' (9:00–11:30)' : h === 'Tarde' ? ' (13:00–16:00)' : ''}</button>)}
+        </div>
       </div>
       <div className="suave pequeno">O cliente pediu {dataBr(p.dia_desejado)}{p.periodo ? `, ${PERIODO[p.periodo] ?? p.periodo}` : ''}.</div>
       {p.tipo === 'ENTRADA' && (
@@ -305,7 +313,6 @@ function ModalConfirmar({ p, aoFechar, aoFeito }: { p: Pedido; aoFechar: () => v
           </select>
         </label>
       )}
-      <label style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={acomp} onChange={(e) => setAcomp(e.target.checked)} /><span>Vistoria acompanhada</span></label>
       {erro && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{erro}</span></div>}
     </Modal>
   );

@@ -63,7 +63,7 @@ export function AlertaAlteracoesExternas() {
         <div>
           <div className="suave pequeno">Vistoria de {p.tipo.toLowerCase()} ({p.status})</div>
           <div className="forte">{p.imovel}</div>
-          <div className="pequeno">{p.agenda ? `${p.agenda.codigo_rv ?? ''} · ${dataBr(p.agenda.dia)} às ${String(p.agenda.inicio).slice(11, 16) || String(p.agenda.inicio).slice(0, 5)}` : `Ainda não confirmada · pediu ${dataBr(p.dia_desejado)}`}</div>
+          <div className="pequeno">{p.agenda ? `${p.agenda.codigo_rv ?? ''} · ${dataBr(p.agenda.dia)} ${/^\d{4}-/.test(p.agenda.inicio) ? `às ${p.agenda.inicio.slice(11, 16)}` : `(${p.agenda.inicio.toLowerCase()})`}` : `Ainda não confirmada · pediu ${dataBr(p.dia_desejado)}`}</div>
         </div>
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
