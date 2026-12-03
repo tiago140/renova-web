@@ -27,6 +27,7 @@ import { papelForaDaGarantia, pessoaRepetida, rotuloPapel } from '../ui/Partes';
 import { BotaoMedidores } from '../ui/Medidores';
 import { BotaoChaves, SenhaFechadura } from '../ui/Chaves';
 import { BotaoZipFotos } from '../ui/ZipFotos';
+import { CobrancaExterna } from '../ui/CobrancaExterna';
 import { ExcluidosDoLaudo, excluirDoLaudo, usePodeExcluirLaudo } from '../ui/ExcluirLaudo';
 import { ModalApagarVistoria, useSouDono } from '../ui/ApagarVistoria';
 import { DocumentoTexto } from './DocumentoTexto';
@@ -52,6 +53,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
   const ia = useRevisaoIa(id, r.recarregar);
   const autoIniciada = useRef(false);
   const [liberar, setLiberar] = useState(false);
+  const [acabouDeLiberar, setAcabouDeLiberar] = useState(0);
   const souDono = useSouDono();
   const navegar = useNavigate();
   const [apagarV, setApagarV] = useState(false);
@@ -185,6 +187,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
       </Topo>
       <FalhaAtualizar erro={r.erro} dados={rc} tentar={r.recarregar} />
       {conta.gestor && <FaixaCorrecao c={corr} />}
+      {conta.gestor && id && <CobrancaExterna vistoriaId={id} liberada={liberada} abrirAoLiberar={acabouDeLiberar} />}
       <AvisoFotos f={fotosUrls} />
       {travaPartes.length > 0 && (
         <div className="aviso aviso-erro" role="alert" style={{ marginBottom: 14 }}>
@@ -321,7 +324,7 @@ export default function Revisao({ solo = false }: { solo?: boolean } = {}) {
       )}
 
       {apagarV && <ModalApagarVistoria vistoriaId={id} aoFechar={() => setApagarV(false)} aoApagar={() => navegar('/vistorias')} />}
-      {liberar && <ModalLiberar rc={rc} pendDados={pendDados} aoFechar={() => setLiberar(false)} aoLiberar={() => { setLiberar(false); r.recarregar(); }} />}
+      {liberar && <ModalLiberar rc={rc} pendDados={pendDados} aoFechar={() => setLiberar(false)} aoLiberar={() => { setLiberar(false); setAcabouDeLiberar((n) => n + 1); r.recarregar(); }} />}
       {ver && <Visualizador fotos={ver.fotos} inicio={ver.i} aoFechar={() => setVer(null)} />}
     </FalhaFotoCtx.Provider>
   );

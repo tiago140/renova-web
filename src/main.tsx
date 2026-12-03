@@ -8,6 +8,8 @@ import { Carregando, ProvedorAvisos } from './ui/comum';
 // quem abre o link no celular não baixa o painel nem o cliente do Supabase.
 const Externo = lazy(() => import('./externo/Externo'));
 const Interno = lazy(() => import('./Interno'));
+// Agendamento externo (/agendar): público, sem login, para clientes avulsos.
+const Agendar = lazy(() => import('./externo/Agendar'));
 
 createRoot(document.getElementById('raiz')!).render(
   <StrictMode>
@@ -16,6 +18,7 @@ createRoot(document.getElementById('raiz')!).render(
         <Suspense fallback={<Carregando />}>
           <Routes>
             <Route path="/l/:token" element={<Externo />} />
+            <Route path="/agendar" element={<Agendar />} />
             <Route path="/*" element={<Interno />} />
           </Routes>
         </Suspense>

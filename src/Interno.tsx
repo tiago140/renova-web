@@ -35,6 +35,7 @@ const Indicadores = lazy(() => import('./telas/Indicadores'));
 const Rescisoes = lazy(() => import('./telas/Rescisoes'));
 const AgendarRescisao = lazy(() => import('./telas/Rescisoes').then((m) => ({ default: m.AgendarRescisao })));
 const Orcamentos = lazy(() => import('./telas/Orcamentos'));
+const PedidosExternos = lazy(() => import('./telas/PedidosExternos'));
 const Busca = lazy(() => import('./telas/Busca'));
 const PersonalizacaoLaudo = lazy(() => import('./telas/PersonalizacaoLaudo'));
 
@@ -191,6 +192,7 @@ export default function Interno() {
               <>
                 <Route path="/operacao" element={<Operacao />} />
                 <Route path="/correcao" element={<CorrecaoTela />} />
+                <Route path="/pedidos-externos" element={<PedidosExternos />} />
                 <Route path="/contestacoes/:id" element={<ContestacaoTela />} />
                 <Route path="/imobiliarias" element={<Imobiliarias />} />
                 <Route path="/imobiliarias/:id" element={<ImobiliariaFicha />} />
