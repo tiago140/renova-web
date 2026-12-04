@@ -154,7 +154,11 @@ function PartesParaAssinatura({ vistoriaId, acao, aoFim }: { vistoriaId: string;
   const [erro, setErro] = useState('');
   const [salvando, setSalvando] = useState(false);
   useEffect(() => {
-    if (carga.dados && partes === null) setPartes(carga.dados.partes);
+    // Sem ninguém cadastrado: já abre com as linhas de locador e locatário para preencher (Tiago, 04/12/2026).
+    if (carga.dados && partes === null) {
+      setPartes(carga.dados.partes.length ? carga.dados.partes
+        : [{ papel: 'locador', tipo: 'pf', nome: '' }, { papel: 'locatario', tipo: 'pf', nome: '' }]);
+    }
   }, [carga.dados, partes]);
   const semServidor = !carga.carregando && !carga.erro && carga.dados === null;
   const original = carga.dados?.partes ?? [];
@@ -184,6 +188,10 @@ function PartesParaAssinatura({ vistoriaId, acao, aoFim }: { vistoriaId: string;
     if (!partes) return;
     const e = erroPartes(partes, gar.dados);
     if (e) return setErro(e);
+    // Antes de imprimir ou gerar o PDF com a folha de assinaturas: locador e locatário com nome (Tiago, 04/12/2026).
+    const com = (papel: string) => partes.some((p) => p.papel === papel && p.nome.trim());
+    const falta = [!com('locador') && 'o locador', !com('locatario') && 'o locatário'].filter(Boolean);
+    if (falta.length) return setErro(`Informe ${falta.join(' e ')} para ${verbo} com a folha de assinaturas, ou use "${acao === 'pdf' ? 'Gerar' : 'Imprimir'} sem assinaturas".`);
     if (!mudou) return aoFim('seguir');
     setSalvando(true);
     setErro('');
@@ -200,7 +208,7 @@ function PartesParaAssinatura({ vistoriaId, acao, aoFim }: { vistoriaId: string;
       rodape={(
         <>
           <button className="btn" onClick={() => aoFim(null)} disabled={salvando}>Cancelar</button>
-          {mudou && <button className="btn" onClick={() => aoFim('seguir')} disabled={salvando}>Ignorar e {verbo}</button>}
+          <button className="btn" onClick={() => aoFim('sem_assinaturas')} disabled={salvando}>{acao === 'pdf' ? 'Gerar' : 'Imprimir'} sem assinaturas</button>
           <button className="btn btn-primario" onClick={salvarEGerar} disabled={salvando || (!partes && !semServidor)}>
             {salvando ? 'Salvando…' : mudou ? `Salvar e ${verbo}` : acao === 'pdf' ? 'Gerar o PDF' : 'Imprimir'}
           </button>
