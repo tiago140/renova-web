@@ -789,23 +789,39 @@ def fecho(vistoria):
                      estilo_fecho)
 
 
-def faixa_liberada_chaves(revistoria=False):
+def texto_liberada(laudo, cont, revistoria, n_amb, n_aprov=0):
+    """Texto automático da faixa "liberada para entrega de chaves" (Tiago, 03/12/2026): o vistoriador não escreve
+    nada; o sistema conclui pelos números do próprio laudo. Só é usado quando não há pendência (sem_pendencias)."""
+    amb = f"{_num(n_amb)} {'ambiente' if n_amb == 1 else 'ambientes'}"
+    if revistoria:
+        n = n_aprov or 0
+        rep = f"{'o reparo pedido' if n == 1 else f'os {_num(n)} reparos pedidos'} na vistoria de saída"
+        return (f"Na revistoria, {rep} {'foi conferido e aprovado' if n == 1 else 'foram conferidos e aprovados'}. "
+                "Não há pendência: o imóvel está liberado para a entrega das chaves.")
+    itens = cont.get("itens") or 0
+    ch = laudo.get("chaves") if isinstance(laudo.get("chaves"), dict) else {}
+    q = ch.get("saida")
+    chaves = (f" e {'a chave foi devolvida' if q == 1 else f'as {_num(q)} chaves foram devolvidas'}"
+              if isinstance(q, int) and q > 0 else "")
+    return (f"Os {_num(itens)} itens dos {amb} foram conferidos com a vistoria de entrada e estão conformes. "
+            f"Não há reparo nem faxina pendente{chaves}: o imóvel está liberado para a entrega das chaves.")
+
+
+def faixa_liberada_chaves(texto):
     """Faixa verde do topo (Tiago, 03/12/2026): vistoria liberada e sem nenhuma pendência — o imóvel está pronto
-    para a entrega das chaves. Saída: nenhum reparo nem faxina; revistoria: todos os reparos aprovados."""
+    para a entrega das chaves. Saída: nenhum reparo, faxina ou chave a menos; revistoria: todos os reparos aprovados."""
     est_t = ParagraphStyle("lib_t", fontName=SANS_X, fontSize=_f(15), leading=_f(18), textColor=colors.white,
                            alignment=1)
     est_s = ParagraphStyle("lib_s", fontName=SANS, fontSize=_f(9.5), leading=_f(13), textColor=colors.white,
                            alignment=1)
-    sub = ("Todos os reparos pedidos na saída foram aprovados. Nenhuma pendência." if revistoria
-           else "Nenhum reparo nem faxina pendente: o imóvel foi devolvido conforme a entrada.")
     t = Table([[Paragraph("VISTORIA LIBERADA PARA ENTREGA DE CHAVES", est_t)],
-               [Paragraph(sub, est_s)]], colWidths=[LARGURA_UTIL])
+               [Paragraph(_txt(texto), est_s)]], colWidths=[LARGURA_UTIL])
     t.setStyle(TableStyle([
         ("BACKGROUND", (0, 0), (-1, -1), VERDE_ENTRADA),
         ("ROUNDEDCORNERS", [3 * mm] * 4),
         ("TOPPADDING", (0, 0), (-1, 0), 4.5 * mm), ("BOTTOMPADDING", (0, -1), (-1, -1), 4.5 * mm),
         ("TOPPADDING", (0, 1), (-1, 1), 1 * mm), ("BOTTOMPADDING", (0, 0), (-1, 0), 0.5 * mm),
-        ("LEFTPADDING", (0, 0), (-1, -1), 4 * mm), ("RIGHTPADDING", (0, 0), (-1, -1), 4 * mm),
+        ("LEFTPADDING", (0, 0), (-1, -1), 6 * mm), ("RIGHTPADDING", (0, 0), (-1, -1), 6 * mm),
     ]))
     return [t, Spacer(1, 4 * mm)]
 
@@ -922,7 +938,7 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
     txt = textos_do(v, pers, dias, v.get("prazo_obs") or "")
     story = [TituloLaudo(v["titulo"], tipo, centralizado=True)]
     if sem_pendencias(v, cont, revistoria, n_reprov if revistoria else 0):
-        story += faixa_liberada_chaves(revistoria)
+        story += faixa_liberada_chaves(texto_liberada(v, cont, revistoria, len(ambientes), n_aprov if revistoria else 0))
     story += [CartaoDestaque(destaques), Spacer(1, 4 * mm)]
     if v.get("introducao"):
         story += [Paragraph(v["introducao"], estilo_texto), Spacer(1, 3 * mm)]

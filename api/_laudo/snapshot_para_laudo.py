@@ -1743,8 +1743,7 @@ def _web_saida(web, laudo, L, dias, pers):
     if S.sem_pendencias(laudo, cont, revistoria, n_reprov):
         web["liberada_chaves"] = {
             "titulo": "Vistoria liberada para entrega de chaves",
-            "texto": ("Todos os reparos pedidos na saída foram aprovados. Nenhuma pendência." if revistoria
-                      else "Nenhum reparo nem faxina pendente: o imóvel foi devolvido conforme a entrada.")}
+            "texto": S.texto_liberada(laudo, cont, revistoria, len(ambientes), n_aprov)}
     n_fotos_apont = 0
     web["rotulo_anterior"] = rot_ant
     _textos_web(web, laudo, L, dias, pers, laudo.get("prazo_obs") or "")
