@@ -1,6 +1,6 @@
 // Cancelar vistoria (Tiago, 26/11/2026): enquanto está pendente, a equipe Renova e a própria imobiliária cancelam pelo
 // painel. Desde 01/12/2026: todos cancelam até a vistoria estar no app; no app, só o vistoriador ou a equipe Renova
-// (o banco confere: rv_cancelar_bloqueio).
+// (o banco confere: rv_cancelar_bloqueio). Desde 04/12/2026 o motivo é opcional para todos.
 import { useState } from 'react';
 import { useConta } from '../conta';
 import { sb } from '../dados/supabase';
@@ -25,7 +25,8 @@ export function ModalCancelar({ agendaId, aoFechar, aoCancelar }: { agendaId: st
   const aviso = useAviso();
   const [motivo, setMotivo] = useState('');
   const [salvando, setSalvando] = useState(false);
-  const precisaMotivo = !conta.gestor;
+  // 04/12/2026 (Tiago): o motivo é opcional para todos, inclusive a imobiliária.
+  const precisaMotivo = false;
   async function cancelar() {
     if (salvando || (precisaMotivo && !motivo.trim())) return;
     setSalvando(true);

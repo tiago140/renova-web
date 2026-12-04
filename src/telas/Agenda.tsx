@@ -587,7 +587,8 @@ function Detalhe({ a, aoFechar, recarregarAgenda }: { a: Agendamento; aoFechar: 
   // Cancelar: enquanto o vistoriador não aceitou nem começou (o banco confere de novo).
   // Tiago, 01/12/2026: todos cancelam enquanto a vistoria não está no app (o aceite não trava mais); no app, só o
   // vistoriador ou a equipe Renova.
-  const podeCancelar = !a.cancelada && !frustrada && !vist.carregando && (conta.gestor || !vist.dados) && (conta.gestor || a.dia >= hojeIso());
+  // 04/12/2026: a imobiliária cancela também agendamento de dia que já passou, desde que a vistoria não esteja no app.
+  const podeCancelar = !a.cancelada && !frustrada && !vist.carregando && (conta.gestor || !vist.dados);
   const linhas: [string, string | null | undefined][] = [
     ['Quando', `${diaLongo(a.dia)} · ${quandoTexto(a)}`],
     ['Tipo', rotuloTipo(a.tipo)],
