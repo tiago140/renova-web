@@ -486,8 +486,9 @@ class Selo(Flowable):
 
     TAM = _f(10.5)
 
-    def __init__(self, selo, cor, texto=None, solido=True, estilo=None):
+    def __init__(self, selo, cor, texto=None, solido=True, estilo=None, ok=False):
         super().__init__()
+        self.ok = ok   # selo positivo (conforme, aprovado): ✓ no círculo em vez do "!" (Tiago, 03/12/2026)
         self.selo = selo.upper()
         self.cor, self.solido = cor, solido
         self.p = Paragraph(texto, estilo or estilo_reparo) if texto else None
@@ -525,8 +526,15 @@ class Selo(Flowable):
             cy = topo + self.TAM * 0.33
             c.circle(2.2 * mm, cy, 2 * mm, stroke=0, fill=1)
             c.setFillColor(colors.white)
-            c.setFont(SANS_X, 9)
-            c.drawCentredString(2.2 * mm, cy - 1.15 * mm, "!")
+            if self.ok:
+                c.setStrokeColor(colors.white)
+                c.setLineWidth(0.9)
+                c.setLineCap(1)
+                c.setLineJoin(1)
+                c.lines([(1.25 * mm, cy, 1.95 * mm, cy - 0.75 * mm), (1.95 * mm, cy - 0.75 * mm, 3.2 * mm, cy + 0.8 * mm)])
+            else:
+                c.setFont(SANS_X, 9)
+                c.drawCentredString(2.2 * mm, cy - 1.15 * mm, "!")
             c.setFillColor(self.cor)
             c.setFont(fonte, self.TAM)
         for i, linha in enumerate(self.linhas):
@@ -550,7 +558,7 @@ def _quadro_item(it, cor_tipo, rot_ant="Entrada", rot_atual="Saída", mostrar_an
         titulo += f'&nbsp;&nbsp;<font name="{SANS_X}" size="{_f(6.8)}" color="{_hex(CINZA)}">ITEM NOVO</font>'
     linhas = [[Paragraph(titulo, estilo_titulo_item)]]
     ant = rot_ant.lower()
-    if it.get("faxina"):
+    if it.get("faxina") or conforme:   # conforme sem texto da entrada: nada de "sem descrição na entrada"
         ent = it.get("entrada_texto") or ""
     else:
         ent = it.get("entrada_texto") or (f"item não constava na {ant}." if novo else f"sem descrição na {ant}.")
@@ -560,7 +568,8 @@ def _quadro_item(it, cor_tipo, rot_ant="Entrada", rot_atual="Saída", mostrar_an
     if ent and mostrar_anterior:
         linhas.append([Paragraph(f'<font name="{SANS_X}" size="{_f(8.6)}">{_txt(rot_ant.upper())}:</font>&nbsp;'
                                  f'{_txt(ent)}', estilo_entrada)])
-    if not it.get("faxina") and (not rev or it.get("descricao")):
+    # Item conforme sem texto na saída: sem a linha "SAÍDA: —" (Tiago, 03/12/2026); fica só o selo verde.
+    if not it.get("faxina") and (not rev or it.get("descricao")) and not (conforme and not it.get("descricao")):
         linhas.append([Paragraph(f'<font name="{SANS_X}" size="{_f(8.8)}" color="{_hex(ESCURO)}">'
                                  f'{_txt(rot_atual.upper())}:</font>&nbsp;{_txt(it.get("descricao")) or "—"}',
                                  estilo_saida)])
@@ -584,7 +593,8 @@ def _quadro_item(it, cor_tipo, rot_ant="Entrada", rot_atual="Saída", mostrar_an
     # Sem redundância (Tiago, 01/12/2026): quando o reparo repete o texto da saída, fica só o selo
     # ("Reparo necessário") depois da descrição; o texto não é impresso duas vezes.
     repetido = conforme or (not rev and not it.get("faxina") and _n(reparo) == _n(it.get("descricao")))
-    linhas.append([Selo(selo, cor, None if repetido else _txt(reparo), solido=False)])
+    linhas.append([Selo(selo, cor, None if repetido else _txt(reparo), solido=False,
+                        ok=conforme or (it.get("situacao") == "aprovado"))])
     t = Table(linhas, colWidths=[LARGURA_UTIL], splitInRow=1)
     t.setStyle(TableStyle([
         ("LINEBELOW", (0, -1), (-1, -1), 0, colors.white),
@@ -779,6 +789,34 @@ def fecho(vistoria):
                      estilo_fecho)
 
 
+def faixa_liberada_chaves(revistoria=False):
+    """Faixa verde do topo (Tiago, 03/12/2026): vistoria liberada e sem nenhuma pendência — o imóvel está pronto
+    para a entrega das chaves. Saída: nenhum reparo nem faxina; revistoria: todos os reparos aprovados."""
+    est_t = ParagraphStyle("lib_t", fontName=SANS_X, fontSize=_f(15), leading=_f(18), textColor=colors.white,
+                           alignment=1)
+    est_s = ParagraphStyle("lib_s", fontName=SANS, fontSize=_f(9.5), leading=_f(13), textColor=colors.white,
+                           alignment=1)
+    sub = ("Todos os reparos pedidos na saída foram aprovados. Nenhuma pendência." if revistoria
+           else "Nenhum reparo nem faxina pendente: o imóvel foi devolvido conforme a entrada.")
+    t = Table([[Paragraph("VISTORIA LIBERADA PARA ENTREGA DE CHAVES", est_t)],
+               [Paragraph(sub, est_s)]], colWidths=[LARGURA_UTIL])
+    t.setStyle(TableStyle([
+        ("BACKGROUND", (0, 0), (-1, -1), VERDE_ENTRADA),
+        ("ROUNDEDCORNERS", [3 * mm] * 4),
+        ("TOPPADDING", (0, 0), (-1, 0), 4.5 * mm), ("BOTTOMPADDING", (0, -1), (-1, -1), 4.5 * mm),
+        ("TOPPADDING", (0, 1), (-1, 1), 1 * mm), ("BOTTOMPADDING", (0, 0), (-1, 0), 0.5 * mm),
+        ("LEFTPADDING", (0, 0), (-1, -1), 4 * mm), ("RIGHTPADDING", (0, 0), (-1, -1), 4 * mm),
+    ]))
+    return [t, Spacer(1, 4 * mm)]
+
+
+def sem_pendencias(laudo, cont, revistoria, n_reprov):
+    """Liberada e sem nada a fazer (faixa "liberada para entrega de chaves")."""
+    if not laudo.get("liberada"):
+        return False
+    return n_reprov == 0 if revistoria else cont["apontamentos"] == 0
+
+
 def gerar_saida(vistoria: dict, saida, fotos_entrada=False, colunas=4, cache=None, processos=None,
                 fotos_no_pdf=None, personalizacao=None, somente_reparo=False, lado_a_lado=False, completo=None):
     """PDF da vistoria de saída. Formato do dict no topo do módulo.
@@ -876,7 +914,10 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
                                 ("Fotos/vídeos", _num(n_midias))]   # duração: só interna (não vai ao laudo)
     dias = _dias_prazo(v.get("prazo_contestacao"))
     txt = textos_do(v, pers, dias, v.get("prazo_obs") or "")
-    story = [TituloLaudo(v["titulo"], tipo, centralizado=True), CartaoDestaque(destaques), Spacer(1, 4 * mm)]
+    story = [TituloLaudo(v["titulo"], tipo, centralizado=True)]
+    if sem_pendencias(v, cont, revistoria, n_reprov if revistoria else 0):
+        story += faixa_liberada_chaves(revistoria)
+    story += [CartaoDestaque(destaques), Spacer(1, 4 * mm)]
     if v.get("introducao"):
         story += [Paragraph(v["introducao"], estilo_texto), Spacer(1, 3 * mm)]
     texto = (f"{_num(len(reps))} fotos {'neste PDF' if completo else 'dos apontamentos neste PDF'}. Todas as fotos e os vídeos em resolução cheia "

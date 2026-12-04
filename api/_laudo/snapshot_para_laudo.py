@@ -64,7 +64,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 44   # 44: nomes de ambientes e itens sem caixa alta, sempre no mesmo padrão; 43: saída completa com os itens sem pendência (fotos e vídeos) e faxina item a item ("Realizar limpeza"); 42: sugestão de reparos opcional (ligada em Opções ou na personalização), título e reparo em vermelho; 39: sugestão de reparos e assinaturas do vistoriador/Renova fora do automático; 38: glossário por região (Piracicaba: "pintura usada"); 37: classificação da saída conferida pelo revisor (já constava na entrada, alteração); 36: ritmo único de espaçamento no início e entre os itens do ambiente (entrada ~3,5 mm; saída ~5,3 mm); 35: cor no nome/nº do ambiente e dos itens, ambientes da entrada a partir da pág. 3, constatação com texto próprio e sem contestação, contestação da entrada na saída; 34: empresa assinando por procuração (p.p.); 33: selos novos da saída, reparos por responsável e nome de quem assina pela Renova; 32: dois códigos — o da Renova (REVIST) no título e no rodapé, e o código do contrato (da imobiliária) no cartão; 31: assinaturas sempre em folha nova, empresa junto dos sócios; 30: medidor sem foto não mostra o quadro "FOTO NÃO ENVIADA"; 29: assinatura desenhada do vistoriador e da Renova na folha de assinaturas; 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
+VERSAO_CONVERSOR = 45   # 45: faixa verde "liberada para entrega de chaves" (saída/revistoria sem pendência), item conforme sem "SAÍDA: —", ✓ nos selos positivos e sem folha de assinaturas quando ninguém assina; 44: nomes de ambientes e itens sem caixa alta, sempre no mesmo padrão; 43: saída completa com os itens sem pendência (fotos e vídeos) e faxina item a item ("Realizar limpeza"); 42: sugestão de reparos opcional (ligada em Opções ou na personalização), título e reparo em vermelho; 39: sugestão de reparos e assinaturas do vistoriador/Renova fora do automático; 38: glossário por região (Piracicaba: "pintura usada"); 37: classificação da saída conferida pelo revisor (já constava na entrada, alteração); 36: ritmo único de espaçamento no início e entre os itens do ambiente (entrada ~3,5 mm; saída ~5,3 mm); 35: cor no nome/nº do ambiente e dos itens, ambientes da entrada a partir da pág. 3, constatação com texto próprio e sem contestação, contestação da entrada na saída; 34: empresa assinando por procuração (p.p.); 33: selos novos da saída, reparos por responsável e nome de quem assina pela Renova; 32: dois códigos — o da Renova (REVIST) no título e no rodapé, e o código do contrato (da imobiliária) no cartão; 31: assinaturas sempre em folha nova, empresa junto dos sócios; 30: medidor sem foto não mostra o quadro "FOTO NÃO ENVIADA"; 29: assinatura desenhada do vistoriador e da Renova na folha de assinaturas; 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
 #                         numa página; 14: textos do corpo 7% maiores, "Cuide" com fundo branco
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
@@ -737,6 +737,7 @@ def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_r
     else:
         conv = {"gerador": "laudo", "tipo": tipo, "laudo": _converter_laudo(base, e)}
     lau = conv["laudo"]
+    lau["liberada"] = (rev.get("situacao") or "") in LIBERADAS   # faixa "liberada para entrega de chaves" (saída)
     if versao_partes in VERSOES_PARTES:
         partes = partes_da_versao(partes, versao_partes)
     ass = assinaturas_do_laudo(partes)
@@ -753,6 +754,11 @@ def converter(snapshot, correcoes=None, revisao=None, imobiliaria=None, codigo_r
     quem = vistoriadores_do_laudo(vistoriadores, lau.get("vistoriador"), v.get("fim"))
     if len(quem) > 1:
         lau["vistoriador"] = "\n".join(q["nome"] + (" (líder)" if q.get("lider") else "") for q in quem)
+    # Sem nenhuma parte cadastrada, nada de linhas em branco de locador/locatário (Tiago, 03/12/2026): a folha só
+    # existe se alguém assina (partes, Renova ou vistoriador). Sem ninguém, o laudo termina sem a folha.
+    # Na versão de uma das partes (duas vias) a linha em branco continua.
+    if ass.get("vazio") and versao_partes not in VERSOES_PARTES:
+        ass["grupos"] = []
     ass["grupos"] = ass["grupos"] + assinaturas_renova(quem, rev, nomes, assinatura_renova, base.get("personalizacao"))
     tipo_txt = "Laudo de REVISTORIA" if tipo == "revistoria" else f"Laudo de vistoria de {rotulo.upper()}"
     if versao_partes in VERSOES_PARTES:
@@ -1734,6 +1740,11 @@ def _web_saida(web, laudo, L, dias, pers):
         dest["numeros"] = [("Ambientes", L._num(len(ambientes))), ("Apontamentos", L._num(cont["apontamentos"])),
                            ("Fotos/vídeos", L._num(n_midias))]   # duração: só interna (não vai ao laudo)
     web["cabecalho"] = _cab_web(dest)
+    if S.sem_pendencias(laudo, cont, revistoria, n_reprov):
+        web["liberada_chaves"] = {
+            "titulo": "Vistoria liberada para entrega de chaves",
+            "texto": ("Todos os reparos pedidos na saída foram aprovados. Nenhuma pendência." if revistoria
+                      else "Nenhum reparo nem faxina pendente: o imóvel foi devolvido conforme a entrada.")}
     n_fotos_apont = 0
     web["rotulo_anterior"] = rot_ant
     _textos_web(web, laudo, L, dias, pers, laudo.get("prazo_obs") or "")
@@ -1808,7 +1819,8 @@ def _web_saida(web, laudo, L, dias, pers):
                 itens_c.append({"numero": str(it.get("numero", "")), "nome": it.get("nome") or "", "novo": False,
                                 "faxina": False, "conforme": True,
                                 "anterior": "" if _n(ent_c) == _n(it.get("descricao")) else ent_c,
-                                "atual": it.get("descricao") or "—", "selo": S.SELO_CONFORME[0].upper(),
+                                # sem texto na saída: nada de "SAÍDA: —" (Tiago, 03/12/2026); fica o selo verde
+                                "atual": it.get("descricao") or None, "selo": S.SELO_CONFORME[0].upper(),
                                 "selo_cor": _hexcor(S.SELO_CONFORME[1]), "reparo": "",
                                 "fotos": fotos_c, "fotos_anteriores": fotos_ce})
             itens_c += [{"ref": k} for k, it in enumerate(lista) if it.get("faxina")]

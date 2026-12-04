@@ -166,6 +166,8 @@ export interface LaudoWebDados {
   contestacao_entrada?: { parte: string; local: string; texto: string; situacao: string; resposta: string }[];
   texto_legal?: string;
   rotulo_anterior?: string;
+  /** Saída/revistoria liberada e sem nenhuma pendência: faixa verde no topo (Tiago, 03/12/2026). */
+  liberada_chaves?: { titulo: string; texto: string };
   /** Entrada em duas vias (versão locador e versão locatário): o painel baixa os dois PDFs de uma vez. */
   duas_vias?: boolean;
   conclusao?: SeloWeb;

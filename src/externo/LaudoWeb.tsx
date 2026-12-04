@@ -107,6 +107,15 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
             <h1 style={{ color: laudo.cor }}>{titulo}</h1>
           </div>
         )}
+        {laudo.liberada_chaves && (
+          <div className="lw-liberada" role="status">
+            <span className="lw-liberada-ic" aria-hidden>✓</span>
+            <div>
+              <b>{laudo.liberada_chaves.titulo}</b>
+              <span>{laudo.liberada_chaves.texto}</span>
+            </div>
+          </div>
+        )}
         <Cartao laudo={laudo} logo={marca?.logo_url} />
         {saida && <RelacaoPendencias laudo={laudo} />}
         <CartoesVistoria laudo={laudo} parte="fotos" />
@@ -171,7 +180,7 @@ export function LaudoWeb({ laudo, renovar }: { laudo: LaudoWebDados; renovar?: (
         {finaisLegal && <p className="lw-corrido" dangerouslySetInnerHTML={html(finaisLegal)} />}
         <CartoesVistoria laudo={laudo} parte="contestacao" />
         <p className="lw-fecho">{laudo.fecho}</p>
-        {laudo.assinaturas && <Assinaturas a={laudo.assinaturas} />}
+        {!!laudo.assinaturas?.grupos?.length && <Assinaturas a={laudo.assinaturas} />}
       </div>
       )}
       <footer className="lw-rodape">
@@ -446,8 +455,11 @@ function ReparosPorResponsavel({ laudo }: { laudo: LaudoWebDados }) {
 
 /** "! REPARO NECESSÁRIO": círculo com "!" e o rótulo em caixa alta, na cor do selo (sem fundo). */
 function SeloAlerta({ selo, cor }: { selo: string; cor: string }) {
-  return <span className="lw-alerta" style={{ color: cor }}><i style={{ background: cor }}>!</i>{selo}</span>;
+  // Selo positivo (conforme a entrada, aprovado): ✓ no círculo em vez do "!" (Tiago, 03/12/2026).
+  const ok = /^(conforme|aprovado)/i.test(semPontuacaoSimples(selo));
+  return <span className="lw-alerta" style={{ color: cor }}><i style={{ background: cor }}>{ok ? '✓' : '!'}</i>{selo}</span>;
 }
+const semPontuacaoSimples = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
 
 const semPontuacao = (t: string | null | undefined) => (t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[.,]/g, ' ').replace(/\s+/g, ' ').trim();
 const mesmoTexto = (a: string | null | undefined, b: string | null | undefined) => semPontuacao(a) === semPontuacao(b);

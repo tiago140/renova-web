@@ -517,3 +517,12 @@ body.lw-sem-reparos .lw-sec-reparos { display: none !important; }
 .lw-foto-alvo { outline: 3px solid #B42318; outline-offset: 3px; border-radius: 6px; animation: lw-alvo 0.9s ease-in-out 3; }
 @keyframes lw-alvo { 50% { outline-color: transparent; } }
 @media print { .lw-rep-cod { color: inherit; text-decoration: none; } }
+
+/* Saída/revistoria liberada sem pendência: faixa verde no topo (Tiago, 03/12/2026) */
+.lw-liberada { display: flex; align-items: center; gap: 14px; margin: 0 0 16px; padding: 16px 20px; border-radius: 14px;
+  background: #137A45; color: #fff; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.lw-liberada b { display: block; font-size: 18px; font-weight: 800; letter-spacing: .02em; text-transform: uppercase; line-height: 1.2; }
+.lw-liberada span { display: block; font-size: 13.5px; opacity: .92; margin-top: 3px; }
+.lw-liberada .lw-liberada-ic { flex: none; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.18);
+  display: grid; place-items: center; font-size: 22px; font-weight: 800; margin: 0; opacity: 1; }
+@media (max-width: 520px) { .lw-liberada { padding: 12px 14px; } .lw-liberada b { font-size: 15px; } }
