@@ -64,7 +64,7 @@ sys.path.insert(0, str(Path(__file__).parent))   # laudo_pdf / saida_pdf ao lado
 
 import personalizacao_laudo as PL  # noqa: E402
 
-VERSAO_CONVERSOR = 46   # 46: pendências em cima e itens conformes embaixo; faxina sem foto aparece no ambiente; 45: faixa verde "liberada para entrega de chaves" (saída/revistoria sem pendência), item conforme sem "SAÍDA: —", ✓ nos selos positivos e sem folha de assinaturas quando ninguém assina; 44: nomes de ambientes e itens sem caixa alta, sempre no mesmo padrão; 43: saída completa com os itens sem pendência (fotos e vídeos) e faxina item a item ("Realizar limpeza"); 42: sugestão de reparos opcional (ligada em Opções ou na personalização), título e reparo em vermelho; 39: sugestão de reparos e assinaturas do vistoriador/Renova fora do automático; 38: glossário por região (Piracicaba: "pintura usada"); 37: classificação da saída conferida pelo revisor (já constava na entrada, alteração); 36: ritmo único de espaçamento no início e entre os itens do ambiente (entrada ~3,5 mm; saída ~5,3 mm); 35: cor no nome/nº do ambiente e dos itens, ambientes da entrada a partir da pág. 3, constatação com texto próprio e sem contestação, contestação da entrada na saída; 34: empresa assinando por procuração (p.p.); 33: selos novos da saída, reparos por responsável e nome de quem assina pela Renova; 32: dois códigos — o da Renova (REVIST) no título e no rodapé, e o código do contrato (da imobiliária) no cartão; 31: assinaturas sempre em folha nova, empresa junto dos sócios; 30: medidor sem foto não mostra o quadro "FOTO NÃO ENVIADA"; 29: assinatura desenhada do vistoriador e da Renova na folha de assinaturas; 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
+VERSAO_CONVERSOR = 47   # 47: item sem marcação não é "conforme" (selo cinza "sem comparação com a entrada") e tira a faixa de liberada; 46: pendências em cima e itens conformes embaixo; faxina sem foto aparece no ambiente; 45: faixa verde "liberada para entrega de chaves" (saída/revistoria sem pendência), item conforme sem "SAÍDA: —", ✓ nos selos positivos e sem folha de assinaturas quando ninguém assina; 44: nomes de ambientes e itens sem caixa alta, sempre no mesmo padrão; 43: saída completa com os itens sem pendência (fotos e vídeos) e faxina item a item ("Realizar limpeza"); 42: sugestão de reparos opcional (ligada em Opções ou na personalização), título e reparo em vermelho; 39: sugestão de reparos e assinaturas do vistoriador/Renova fora do automático; 38: glossário por região (Piracicaba: "pintura usada"); 37: classificação da saída conferida pelo revisor (já constava na entrada, alteração); 36: ritmo único de espaçamento no início e entre os itens do ambiente (entrada ~3,5 mm; saída ~5,3 mm); 35: cor no nome/nº do ambiente e dos itens, ambientes da entrada a partir da pág. 3, constatação com texto próprio e sem contestação, contestação da entrada na saída; 34: empresa assinando por procuração (p.p.); 33: selos novos da saída, reparos por responsável e nome de quem assina pela Renova; 32: dois códigos — o da Renova (REVIST) no título e no rodapé, e o código do contrato (da imobiliária) no cartão; 31: assinaturas sempre em folha nova, empresa junto dos sócios; 30: medidor sem foto não mostra o quadro "FOTO NÃO ENVIADA"; 29: assinatura desenhada do vistoriador e da Renova na folha de assinaturas; 28: vistoriadores da equipe no cartão e assinaturas automáticas da Renova e do(s) vistoriador(es); 27: metragem do agendamento vale mais que a digitada no app; 26: chaves corrigidas no painel valem mais que a descrição e o ambiente "Chaves" do app; 25: "Chaves em posse do locatário" (e locador, imobiliária, portaria) quando é uma das opções de com quem estão; 24: capa sem o horário de término quando o "fim" é de outro dia ou passa de 5 h do início; 23: chaves sem repetir "com chaves", sem selo verde e sem "Onde estão", quantidade lida da descrição ("cinco simples" = 5); 22: partes (locador, locatário, fiador) no cabeçalho; 21: assinaturas com o papel em destaque e nome longo em 2 linhas; 20: sem a duração (só interna); 19: chaves num lugar só (ambiente "Chaves" vai para a seção CHAVES, com "Onde estão"); 18: sem a linha abaixo de AMBIENTES; 17: reparo pelo que o defeito descreve (vidro, ventilador, tanque…), trecho com sujeito; 16: vídeos no PDF (quadro com ▶, link e QR que abrem o vídeo na web); 15: glossário inteiro
 #                         numa página; 14: textos do corpo 7% maiores, "Cuide" com fundo branco
 FUSO = timezone(timedelta(hours=-3))   # Brasília (sem horário de verão desde 2019)
 LIBERADAS = ("liberada", "em_contestacao", "encerrada")
@@ -1819,8 +1819,11 @@ def _web_saida(web, laudo, L, dias, pers):
                                 "faxina": False, "conforme": True,
                                 "anterior": "" if _n(ent_c) == _n(it.get("descricao")) else ent_c,
                                 # sem texto na saída: nada de "SAÍDA: —" (Tiago, 03/12/2026); fica o selo verde
-                                "atual": it.get("descricao") or None, "selo": S.SELO_CONFORME[0].upper(),
-                                "selo_cor": _hexcor(S.SELO_CONFORME[1]), "reparo": "",
+                                "atual": it.get("descricao") or None,
+                                # item sem marcação: "sem comparação com a entrada", nunca "conforme" (04/12/2026)
+                                "selo": (S.SELO_NAO_CONFERIDO if S.nao_conferido(it) else S.SELO_CONFORME)[0].upper(),
+                                "selo_cor": _hexcor((S.SELO_NAO_CONFERIDO if S.nao_conferido(it) else S.SELO_CONFORME)[1]),
+                                "reparo": "",
                                 "fotos": fotos_c, "fotos_anteriores": fotos_ce})
             n_it = len(amb.get("itens", []))
             n_ap_amb = sum(1 for it in lista if not it.get("faxina"))
@@ -1925,11 +1928,22 @@ def _web_saida(web, laudo, L, dias, pers):
             frase = f"<b>{S.frase_conformes(cont['conformes']) or 'Todos os itens tiveram alteração.'}</b>"
             if sem:
                 frase += f" Ambientes sem apontamentos: {escape(', '.join(sem))}."
+        elif cont.get("nao_conferidos"):
+            n = cont["nao_conferidos"]
+            frase = (f"<b>{L._num(n)} {'item sem comparação' if n == 1 else 'itens sem comparação'} com a entrada</b>: "
+                     "confira antes de entregar as chaves.")
         else:
             frase = "<b>Nenhuma alteração constatada:</b> " + (
                 f"os {L._num(cont['itens'])} itens foram devolvidos conforme a entrada." if cont["itens"]
                 else "imóvel devolvido conforme a entrada.")
-        web["conclusao"] = {"selo": "CONFORME A ENTRADA", "cor": "#2F9E44", "texto_html": frase}
+        sem_comp = not amb_web and cont.get("nao_conferidos")
+        so_pend = bool(amb_web) and not cont["conformes"]
+        if so_pend:
+            n = cont["apontamentos"]
+            frase = f"<b>{L._num(n)} {'pendência' if n == 1 else 'pendências'}</b>: nenhum item foi devolvido conforme a entrada."
+        web["conclusao"] = {"selo": "COM PENDÊNCIAS" if so_pend else "SEM COMPARAÇÃO COM A ENTRADA" if sem_comp
+                            else "CONFORME A ENTRADA",
+                            "cor": "#C92A2A" if so_pend else "#6B7280" if sem_comp else "#2F9E44", "texto_html": frase}
     # reparos por responsável (só saída; mesma lista do PDF: saida_pdf.reparos_por_responsavel)
     if not revistoria and pers["mostrar_sugestao_reparos"]:
         grupos = S.reparos_por_responsavel(ambientes)

@@ -242,8 +242,13 @@ def classificacao(item):
 
 
 def eh_apontamento(item):
-    """Saída: alterado/novo. Revistoria: todo item conferido (aprovado ou reprovado) entra no laudo."""
-    return (item.get("situacao") or "") in ("alterado", "novo", "aprovado", "reprovado")
+    """Saída: alterado/novo. Revistoria: todo item conferido (aprovado ou reprovado) entra no laudo.
+    Item sem marcação mas com texto na saída (laudo montado no painel) também é pendência: o texto descreve o que
+    tem de ser feito (Tiago, 04/12/2026)."""
+    sit = item.get("situacao") or ""
+    if sit in ("alterado", "novo", "aprovado", "reprovado"):
+        return True
+    return sit == "" and not item.get("faxina") and bool(str(item.get("descricao") or "").strip())
 
 
 FRASE_ANTIGA = ("Constam apenas os itens com alteração e as faxinas necessárias; os demais foram devolvidos "
@@ -284,8 +289,17 @@ def texto_faxina_item(item):
 
 
 def eh_conforme(item):
-    """Item sem pendência (devolvido conforme a entrada): só aparece na versão completa."""
-    return not item.get("faxina") and not eh_apontamento(item)
+    """Item conferido e sem alteração (devolvido conforme a entrada): só aparece na versão completa.
+    Só vale para o item marcado "igual"; item sem marcação não é conforme (Tiago, 04/12/2026)."""
+    return not item.get("faxina") and (item.get("situacao") or "") == "igual"
+
+
+def nao_conferido(item):
+    """Item da saída sem nenhuma marcação (nem igual nem alterado): não foi comparado com a entrada."""
+    return not item.get("faxina") and not eh_apontamento(item) and (item.get("situacao") or "") != "igual"
+
+
+SELO_NAO_CONFERIDO = ("Sem comparação com a entrada", CINZA)
 
 
 def itens_do_ambiente(amb, completo=False):
@@ -293,7 +307,8 @@ def itens_do_ambiente(amb, completo=False):
     bom (conforme a entrada) — Tiago, 04/12/2026."""
     if not completo:
         return apontamentos(amb)
-    return apontamentos(amb) + [it for it in amb.get("itens", []) if eh_conforme(it)]
+    return (apontamentos(amb) + [it for it in amb.get("itens", []) if eh_conforme(it)]
+            + [it for it in amb.get("itens", []) if nao_conferido(it)])
 
 
 def apontamentos(amb):
@@ -393,8 +408,11 @@ def contagem(vistoria):
                 faxinas += 1
             else:
                 alterados += 1
+    # conformes: só os marcados "igual" (item sem marcação e sem texto não conta como conforme — 04/12/2026)
+    conformes = sum(1 for a in vistoria["ambientes"] for it in a.get("itens", []) if eh_conforme(it))
+    nao_conf = sum(1 for a in vistoria["ambientes"] for it in a.get("itens", []) if nao_conferido(it))
     return {"itens": itens, "apontamentos": alterados + faxinas, "alterados": alterados, "faxinas": faxinas,
-            "conformes": itens - alterados, "por_classe": por}
+            "conformes": conformes, "nao_conferidos": nao_conf, "por_classe": por}
 
 
 def frase_conformes(n, sufixo=""):
@@ -594,8 +612,10 @@ def _quadro_item(it, cor_tipo, rot_ant="Entrada", rot_atual="Saída", mostrar_an
     # Sem redundância (Tiago, 01/12/2026): quando o reparo repete o texto da saída, fica só o selo
     # ("Reparo necessário") depois da descrição; o texto não é impresso duas vezes.
     repetido = conforme or (not rev and not it.get("faxina") and _n(reparo) == _n(it.get("descricao")))
+    if conforme and nao_conferido(it):
+        selo, cor = SELO_NAO_CONFERIDO
     linhas.append([Selo(selo, cor, None if repetido else _txt(reparo), solido=False,
-                        ok=conforme or (it.get("situacao") == "aprovado"))])
+                        ok=(conforme and eh_conforme(it)) or (it.get("situacao") == "aprovado"))])
     t = Table(linhas, colWidths=[LARGURA_UTIL], splitInRow=1)
     t.setStyle(TableStyle([
         ("LINEBELOW", (0, -1), (-1, -1), 0, colors.white),
@@ -831,6 +851,14 @@ def sem_pendencias(laudo, cont, revistoria, n_reprov):
     """Liberada e sem nada a fazer (faixa "liberada para entrega de chaves")."""
     if not laudo.get("liberada"):
         return False
+    itens = [it for a in laudo.get("ambientes") or [] for it in a.get("itens") or []]
+    if not itens:
+        return False
+    if revistoria:
+        if any((it.get("situacao") or "") != "aprovado" for it in itens):
+            return False
+    elif any(nao_conferido(it) for it in itens):
+        return False   # item sem marcação: a saída não foi comparada inteira com a entrada (Tiago, 04/12/2026)
     ch = laudo.get("chaves")
     if not revistoria and isinstance(ch, dict):
         # sem chaves na saída ou chave a menos que na entrada também é pendência: sem a faixa
@@ -890,7 +918,7 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
         lista = []
         for it in itens_do_ambiente(amb, completo):
             # faxina sem foto também aparece no ambiente, com o texto (Tiago, 04/12/2026)
-            conf = completo and eh_conforme(it)
+            conf = completo and (eh_conforme(it) or nao_conferido(it))
             if conf:
                 conformes.add(id(it))
             fs = [(f, n, tipo) for f, n in _agrupar(it.get("fotos") or [])]
@@ -1075,11 +1103,20 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
             frase = f"<b>{frase_conformes(cont['conformes']) or 'Todos os itens tiveram alteração.'}</b>"
             if sem:
                 frase += f" Ambientes sem apontamentos: {_txt(', '.join(sem))}."
+        elif cont.get("nao_conferidos"):
+            frase = (f"<b>{_num(cont['nao_conferidos'])} {'item sem comparação' if cont['nao_conferidos'] == 1 else 'itens sem comparação'} "
+                     "com a entrada</b>: confira antes de entregar as chaves.")
         else:
             frase = "<b>Nenhuma alteração constatada:</b> " + (
                 f"os {_num(cont['itens'])} itens foram devolvidos conforme a entrada." if cont["itens"]
                 else "imóvel devolvido conforme a entrada.")
-        linha_fim = LinhaSelo("CONFORME A ENTRADA", VERDE, frase)
+        sem_comp = not cont["apontamentos"] and cont.get("nao_conferidos")
+        so_pend = cont["apontamentos"] and not cont["conformes"]
+        if so_pend:   # nada foi devolvido conforme: o selo não pode ser verde (04/12/2026)
+            frase = (f"<b>{_num(cont['apontamentos'])} {'pendência' if cont['apontamentos'] == 1 else 'pendências'}</b>: "
+                     "nenhum item foi devolvido conforme a entrada.")
+        linha_fim = LinhaSelo("COM PENDÊNCIAS" if so_pend else "SEM COMPARAÇÃO COM A ENTRADA" if sem_comp
+                              else "CONFORME A ENTRADA", VERMELHO if so_pend else CINZA if sem_comp else VERDE, frase)
     story += [linha_fim, Spacer(1, 7 * mm)]
     # reparos por responsável (só saída; a imobiliária ou a opção de impressão podem tirar a lista)
     if not revistoria and pers.get("mostrar_sugestao_reparos", False):
