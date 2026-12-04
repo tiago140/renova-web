@@ -289,10 +289,11 @@ def eh_conforme(item):
 
 
 def itens_do_ambiente(amb, completo=False):
-    """Só reparos: os apontamentos. Completo: todos os itens na ordem da vistoria + a faxina do ambiente no fim."""
+    """Só reparos: os apontamentos. Completo: primeiro o que tem de ser feito (reparos e faxina), depois o que está
+    bom (conforme a entrada) — Tiago, 04/12/2026."""
     if not completo:
         return apontamentos(amb)
-    return list(amb.get("itens", [])) + [x for x in apontamentos(amb) if x.get("faxina")]
+    return apontamentos(amb) + [it for it in amb.get("itens", []) if eh_conforme(it)]
 
 
 def apontamentos(amb):
@@ -888,8 +889,7 @@ def _gerar_saida(vistoria, saida, pers, fotos_entrada, colunas, cache, processos
     for amb in ambientes:
         lista = []
         for it in itens_do_ambiente(amb, completo):
-            if it.get("faxina") and not it.get("fotos") and not completo:
-                continue   # só reparos: faxina de ambiente sem foto fica só no quadro do fim
+            # faxina sem foto também aparece no ambiente, com o texto (Tiago, 04/12/2026)
             conf = completo and eh_conforme(it)
             if conf:
                 conformes.add(id(it))

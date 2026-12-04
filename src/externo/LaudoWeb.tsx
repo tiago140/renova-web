@@ -379,9 +379,9 @@ function AmbienteLaudo({ a, laudo, abrir }: { a: AmbienteWeb; laudo: LaudoWebDad
   );
 }
 
-/** Faxina de ambiente sem foto: na versão "só reparos" fica só no quadro "Faxina" do fim (igual ao PDF). */
+/** Só reparos: toda pendência do ambiente aparece com o texto, inclusive a faxina sem foto (Tiago, 04/12/2026). */
 function AmbienteSaida({ a, laudo, abrir }: { a: AmbienteWeb; laudo: LaudoWebDados; abrir: AbrirFotos }) {
-  const itens = a.itens.filter(ehItemSaida).filter((i) => !(i.faxina && !i.fotos.length));
+  const itens = a.itens.filter(ehItemSaida);
   if (!itens.length) return null;
   return (
     <section className="lw-ambiente" style={{ '--numero': corDoAmbiente(a, laudo) } as CSSProperties}>
