@@ -188,10 +188,8 @@ function PartesParaAssinatura({ vistoriaId, acao, aoFim }: { vistoriaId: string;
     if (!partes) return;
     const e = erroPartes(partes, gar.dados);
     if (e) return setErro(e);
-    // Antes de imprimir ou gerar o PDF com a folha de assinaturas: locador e locatário com nome (Tiago, 04/12/2026).
-    const com = (papel: string) => partes.some((p) => p.papel === papel && p.nome.trim());
-    const falta = [!com('locador') && 'o locador', !com('locatario') && 'o locatário'].filter(Boolean);
-    if (falta.length) return setErro(`Informe ${falta.join(' e ')} para ${verbo} com a folha de assinaturas, ou use "${acao === 'pdf' ? 'Gerar' : 'Imprimir'} sem assinaturas".`);
+    // Nomes em branco: a folha sai em branco, com as linhas de locador e locatário sem nome, para assinar à mão
+    // (Tiago, 04/12/2026). Não é obrigatório preencher.
     if (!mudou) return aoFim('seguir');
     setSalvando(true);
     setErro('');
@@ -215,7 +213,7 @@ function PartesParaAssinatura({ vistoriaId, acao, aoFim }: { vistoriaId: string;
         </>
       )}>
       <p className="suave pequeno" style={{ margin: '0 0 10px' }}>
-        Quem assina a folha final do laudo. Só o nome é obrigatório; o CPF sai mascarado (***.456.789-**). Os dados ficam só neste laudo, sem cadastro de pessoas.
+        Quem assina a folha final do laudo. Deixe os nomes em branco para a folha sair com as linhas vazias, para assinar à mão. O CPF sai mascarado (***.456.789-**). Os dados ficam só neste laudo, sem cadastro de pessoas.
         {carga.dados && <> <b>{ORIGEM[carga.dados.origem]}</b></>}
       </p>
       {carga.erro ? <Erro erro={carga.erro} tentar={carga.recarregar} />
