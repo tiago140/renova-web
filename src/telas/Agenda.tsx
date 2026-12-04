@@ -588,7 +588,8 @@ function Detalhe({ a, aoFechar, recarregarAgenda }: { a: Agendamento; aoFechar: 
   // Tiago, 01/12/2026: todos cancelam enquanto a vistoria não está no app (o aceite não trava mais); no app, só o
   // vistoriador ou a equipe Renova.
   // 04/12/2026: a imobiliária cancela também agendamento de dia que já passou, desde que a vistoria não esteja no app.
-  const podeCancelar = !a.cancelada && !frustrada && !vist.carregando && (conta.gestor || !vist.dados);
+  // 04/12/2026: todos cancelam, também com a vistoria já no app; o banco só barra a já liberada (rv_cancelar_bloqueio).
+  const podeCancelar = !a.cancelada && !frustrada && !vist.carregando;
   const linhas: [string, string | null | undefined][] = [
     ['Quando', `${diaLongo(a.dia)} · ${quandoTexto(a)}`],
     ['Tipo', rotuloTipo(a.tipo)],
@@ -620,7 +621,7 @@ function Detalhe({ a, aoFechar, recarregarAgenda }: { a: Agendamento; aoFechar: 
       {podeCancelar && <BotaoCancelarVistoria agendaId={a.id} aoCancelar={() => { aoFechar(); recarregarAgenda(); }} />}
       {!a.cancelada && <div className="aviso aviso-info pequeno"><Icone nome="info" />{podeEditar
         ? 'Você pode editar enquanto a Renova não define o vistoriador.'
-        : podeCancelar ? 'Para mudar a data, fale com a Renova.' : 'O vistoriador já começou esta vistoria no app: para mudar data ou cancelar, fale com a Renova.'}</div>}
+        : 'Para mudar a data, fale com a Renova.'}</div>}
     </Modal>
   );
 }

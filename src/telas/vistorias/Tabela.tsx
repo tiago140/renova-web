@@ -444,7 +444,8 @@ function Linha({ l, imob, aoLiberar, liberando, partes }: { l: LinhaV; imob: boo
   }
   // Cancelar pela lista (Tiago, 01/12/2026): a mesma regra da agenda. A imobiliária cancela enquanto a vistoria não está
   // no app; a equipe Renova, até a liberação. O banco confere de novo (rv_cancelar_bloqueio).
-  if (l.agenda_id && !l.cancelada && l.etapa !== 'frustrada' && (imob ? l.etapa === 'agendada' && !v : !laudoPronto)) {
+  // 04/12/2026: a imobiliária também cancela com a vistoria no app, até a liberação (o banco confere).
+  if (l.agenda_id && !l.cancelada && l.etapa !== 'frustrada' && !laudoPronto) {
     menu.push({ rotulo: 'Cancelar vistoria', ic: 'cancelar', ao: () => setCancelar(true) });
   }
   if (souDono && v) menu.push({ rotulo: 'Apagar vistoria de teste', ic: 'lixo', ao: () => setApagar(true) });
