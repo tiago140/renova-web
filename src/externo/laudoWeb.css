@@ -531,3 +531,6 @@ body.lw-sem-reparos .lw-sec-reparos { display: none !important; }
 .lw-ass-branco { display: grid; gap: 7px; margin-top: 6px; font-size: 12px; color: #6B7280; }
 .lw-ass-branco span { display: flex; align-items: flex-end; gap: 6px; white-space: nowrap; }
 .lw-ass-branco i { flex: 1; border-bottom: 1px solid #C9D1DC; height: 12px; }
+
+/* Ninguém cadastrado: folha de assinaturas em branco, só o título (04/12/2026) */
+.lw-ass-folha-branca { min-height: 420px; }

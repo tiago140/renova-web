@@ -955,7 +955,7 @@ function Assinaturas({ a }: { a: AssinaturasWeb }) {
         });
         fechar();
         return (
-          <div key={g.titulo || 'branco'} className="lw-ass-grupo">
+          <div key={g.titulo || 'branco'} className={`lw-ass-grupo${(g as { em_branco?: boolean }).em_branco ? ' lw-ass-folha-branca' : ''}`}>
             {g.titulo && <div className="lw-ass-cab">{g.titulo}</div>}
             {partes}
           </div>

@@ -2392,7 +2392,10 @@ def pagina_assinaturas(laudo, abertura=None):
     for n_grupo, g in enumerate(ass["grupos"]):
         if n_grupo:
             story.append(Spacer(1, 6 * mm))   # só ENTRE os grupos: um espaço depois do último puxava uma página em branco
-        bloco = [CabecalhoPartes(g["titulo"]), Spacer(1, 1 * mm)] if g.get("titulo") else [Spacer(1, 2 * mm)]
+        if g.get("em_branco"):   # ninguém cadastrado: a folha fica em branco, só com o título (04/12/2026)
+            bloco = [Spacer(1, 150 * mm)]
+        else:
+            bloco = [CabecalhoPartes(g["titulo"]), Spacer(1, 1 * mm)] if g.get("titulo") else [Spacer(1, 2 * mm)]
         soltos = []   # pessoas seguidas: duas por linha
 
         def fechar():
