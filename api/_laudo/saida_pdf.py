@@ -814,6 +814,12 @@ def sem_pendencias(laudo, cont, revistoria, n_reprov):
     """Liberada e sem nada a fazer (faixa "liberada para entrega de chaves")."""
     if not laudo.get("liberada"):
         return False
+    ch = laudo.get("chaves")
+    if not revistoria and isinstance(ch, dict):
+        # sem chaves na saída ou chave a menos que na entrada também é pendência: sem a faixa
+        ent, sai = ch.get("entrada"), ch.get("saida")
+        if ch.get("com_chaves") is False or (isinstance(ent, int) and isinstance(sai, int) and sai < ent):
+            return False
     return n_reprov == 0 if revistoria else cont["apontamentos"] == 0
 
 
