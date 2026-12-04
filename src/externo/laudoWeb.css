@@ -526,3 +526,8 @@ body.lw-sem-reparos .lw-sec-reparos { display: none !important; }
 .lw-liberada .lw-liberada-ic { flex: none; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,255,255,.18);
   display: grid; place-items: center; font-size: 22px; font-weight: 800; margin: 0; opacity: 1; }
 @media (max-width: 520px) { .lw-liberada { padding: 12px 14px; } .lw-liberada b { font-size: 15px; } }
+
+/* Folha de assinatura "física" (ninguém cadastrado): campos para escrever à mão (04/12/2026) */
+.lw-ass-branco { display: grid; gap: 7px; margin-top: 6px; font-size: 12px; color: #6B7280; }
+.lw-ass-branco span { display: flex; align-items: flex-end; gap: 6px; white-space: nowrap; }
+.lw-ass-branco i { flex: 1; border-bottom: 1px solid #C9D1DC; height: 12px; }

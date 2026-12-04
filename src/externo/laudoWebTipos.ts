@@ -181,6 +181,8 @@ export interface LaudoWebDados {
 
 /** Folha final ASSINATURAS (snapshot_para_laudo.assinaturas_do_laudo + para_web): CPF já mascarado. */
 export interface BlocoAssinaturaWeb {
+  /** Folha "física" sem ninguém cadastrado: espaço com Nome/CPF/qualidade para escrever à mão (04/12/2026). */
+  em_branco?: boolean;
   tipo: 'pessoa';
   nome: string; // '' = linha em branco (sem partes informadas)
   linha: string; // "Locador · CPF ***.456.789-**"

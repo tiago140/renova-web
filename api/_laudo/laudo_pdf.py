@@ -2251,7 +2251,8 @@ class LinhaAssinaturas(Flowable):
         self.blocos = blocos[:2]
         self.assinado = any(b.get("assinado") for b in self.blocos)
         self.larg = (LARGURA_UTIL - self.VAO) / 2
-        self.nomes = [self._linhas_nome(b.get("nome")) for b in self.blocos]
+        # espaço em branco (folha "física"): duas linhas de campos para escrever à mão (nome/CPF e qualidade)
+        self.nomes = [["", ""] if b.get("em_branco") else self._linhas_nome(b.get("nome")) for b in self.blocos]
 
     def _linhas_nome(self, nome):
         if not nome:
@@ -2284,6 +2285,18 @@ class LinhaAssinaturas(Flowable):
             c.line(x, y_linha, x + larg, y_linha)
             _desenhar_assinatura(c, b.get("tracos"), x, y_linha + 0.6 * mm, min(larg * 0.72, 54 * mm), self.ESPACO_ASSINAR - 2.2 * mm)
             y = y_linha - 4.6 * mm
+            if b.get("em_branco"):
+                # folha física: campos com traço para preencher à mão
+                c.setFont(SANS, _f(8.4))
+                c.setFillColor(CINZA)
+                c.setStrokeColor(LINHA)
+                c.setLineWidth(0.4)
+                for rot, x2 in (("Nome:", larg), ("CPF:", larg * 0.6), ("Locador · Locatário · Outro:", larg)):
+                    c.drawString(x, y, rot)
+                    w = c.stringWidth(rot, SANS, _f(8.4)) + 1.5 * mm
+                    c.line(x + w, y - 0.6 * mm, x + x2, y - 0.6 * mm)
+                    y -= 5 * mm
+                continue
             for ln in self.nomes[i]:
                 c.setFillColor(ESCURO)
                 c.setFont(SANS_X, _f(self.TAM_NOME))
@@ -2379,7 +2392,7 @@ def pagina_assinaturas(laudo, abertura=None):
     for n_grupo, g in enumerate(ass["grupos"]):
         if n_grupo:
             story.append(Spacer(1, 6 * mm))   # só ENTRE os grupos: um espaço depois do último puxava uma página em branco
-        bloco = [CabecalhoPartes(g["titulo"]), Spacer(1, 1 * mm)]
+        bloco = [CabecalhoPartes(g["titulo"]), Spacer(1, 1 * mm)] if g.get("titulo") else [Spacer(1, 2 * mm)]
         soltos = []   # pessoas seguidas: duas por linha
 
         def fechar():

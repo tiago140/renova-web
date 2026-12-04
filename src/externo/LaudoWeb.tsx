@@ -915,8 +915,16 @@ function Assinaturas({ a }: { a: AssinaturasWeb }) {
         </svg>
       )}
       <div className="lw-ass-linha" />
-      {b.nome && <div className="lw-ass-nome">{b.nome}</div>}
-      <PapelAssinatura linha={b.linha} />
+      {b.em_branco ? (
+        <div className="lw-ass-branco">
+          <span>Nome: <i /></span>
+          <span>CPF: <i /></span>
+          <span>Locador · Locatário · Outro: <i /></span>
+        </div>
+      ) : <>
+        {b.nome && <div className="lw-ass-nome">{b.nome}</div>}
+        <PapelAssinatura linha={b.linha} />
+      </>}
       {b.assinado && <div className="lw-ass-ok">✓ Assinado digitalmente em {b.assinado}</div>}
     </div>
   );
@@ -947,8 +955,8 @@ function Assinaturas({ a }: { a: AssinaturasWeb }) {
         });
         fechar();
         return (
-          <div key={g.titulo} className="lw-ass-grupo">
-            <div className="lw-ass-cab">{g.titulo}</div>
+          <div key={g.titulo || 'branco'} className="lw-ass-grupo">
+            {g.titulo && <div className="lw-ass-cab">{g.titulo}</div>}
             {partes}
           </div>
         );
