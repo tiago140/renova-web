@@ -37,6 +37,7 @@ const AgendarRescisao = lazy(() => import('./telas/Rescisoes').then((m) => ({ de
 const Orcamentos = lazy(() => import('./telas/Orcamentos'));
 const Avulsas = lazy(() => import('./telas/Avulsas'));
 const Busca = lazy(() => import('./telas/Busca'));
+const Crm = lazy(() => import('./telas/Crm'));
 const PersonalizacaoLaudo = lazy(() => import('./telas/PersonalizacaoLaudo'));
 
 type Estado =
@@ -200,6 +201,7 @@ export default function Interno() {
                 <Route path="/ajustes" element={<Ajustes />} />
                 <Route path="/inteligencia" element={<Inteligencia />} />
                 <Route path="/indicadores" element={<Indicadores />} />
+                <Route path="/crm" element={<Crm />} />
               </>
             )}
             <Route path="*" element={<Navigate to="/agenda" replace />} />

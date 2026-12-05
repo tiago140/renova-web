@@ -39,6 +39,7 @@ export const MENU_GESTOR: ItemMenu[] = [
   // Clientes
   { para: '/imobiliarias', nome: 'Imobiliárias', icone: 'building-community' },
   { para: '/imoveis', nome: 'Imóveis', icone: 'home' },
+  { para: '/crm', nome: 'CRM', icone: 'target' },
   // Equipe ("Mapa ao vivo" saiu: era a mesma tela da Operação; "Ranking" e "Visão geral" saíram: o portal tem um
   // ranking só e Relatórios › Indicadores › Operação, que abrem /operacao?aba=ranking e ?aba=visao — as rotas continuam)
   { para: '/operacao?aba=metas', nome: 'Metas', icone: 'flag' },
@@ -94,7 +95,7 @@ export function grupoDaRota(gestor: boolean, caminho: string, busca: string): st
   if (!gestor) return raiz === 'vistorias' ? 'Minhas vistorias' : raiz === 'rescisoes' ? 'Rescisões' : raiz === 'agenda' ? (caminho !== '/agenda' ? 'Agendar vistoria' : 'Minhas vistorias') : '';
   if (raiz === 'operacao') return ['ranking', 'metas'].includes(q.get('aba') ?? '') ? 'Equipe' : q.get('aba') === 'visao' ? 'Relatórios' : 'Hoje';
   if (raiz === 'agenda') return 'Hoje';
-  return ({ vistorias: 'Vistorias', correcao: 'Vistorias', contestacoes: 'Vistorias', rescisoes: 'Vistorias', imoveis: 'Clientes', pessoas: 'Clientes', imobiliarias: 'Clientes', ajustes: 'Configurações' } as Record<string, string>)[raiz] ?? '';
+  return ({ vistorias: 'Vistorias', correcao: 'Vistorias', contestacoes: 'Vistorias', rescisoes: 'Vistorias', imoveis: 'Clientes', pessoas: 'Clientes', imobiliarias: 'Clientes', crm: 'Clientes', ajustes: 'Configurações' } as Record<string, string>)[raiz] ?? '';
 }
 
 const iniciais = (s: string) => s.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join('') || 'R';
@@ -256,7 +257,7 @@ function BuscaGlobal() {
 
 const ICONE_ROTA: Record<string, NomeIconePortal> = {
   operacao: 'map', agenda: 'calendar', vistorias: 'checklist', correcao: 'file-check', rescisoes: 'key', imoveis: 'home', contestacoes: 'message-report',
-  pessoas: 'users', imobiliarias: 'building-community', ajustes: 'settings', personalizacao: 'settings', busca: 'search', inteligencia: 'chart-pie', indicadores: 'trophy',
+  pessoas: 'users', imobiliarias: 'building-community', ajustes: 'settings', personalizacao: 'settings', busca: 'search', inteligencia: 'chart-pie', indicadores: 'trophy', crm: 'target',
 };
 
 /** Cabeçalho de página no padrão do portal (cartão branco, ícone marinho, faixa em degradê).
