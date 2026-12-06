@@ -12,7 +12,7 @@ import { CodigoRV } from '../ui/Ciclo';
 import { EscolhaGarantia } from '../ui/Garantia';
 import type { Garantia } from '../dados/tipos';
 import { EscolhaHorario, horarioParaSalvar, type ValorHorario } from '../ui/Horario';
-import { Carregando, Erro, FalhaAtualizar, Vazio, useCarregar } from '../ui/comum';
+import { Carregando, Erro, FalhaAtualizar, Modal, Vazio, useAviso, useCarregar } from '../ui/comum';
 import { dataBr, dataHoraBr, diaLongo, hojeIso, somarDias, mensagemErro, situacaoRescisao } from '../util';
 import { Confirmacao } from './Agendamento';
 
@@ -29,6 +29,7 @@ export default function Rescisoes() {
   const navegar = useNavigate();
   const { dados: lista, erro, carregando, recarregar } = useCarregar(() => dados.rescisoes(conta.escopo), [conta.escopo.imobId]);
   const [filtro, setFiltro] = useState('aberta');
+  const [fiadorDe, setFiadorDe] = useState<Rescisao | null>(null);
   const filtradas = useMemo(() => (lista ?? []).filter((r) => !filtro || (filtro === 'aberta' ? situacaoRescisao(r) === 'aberta' : situacaoRescisao(r) !== 'aberta')), [lista, filtro]);
   const abertas = (lista ?? []).filter((r) => situacaoRescisao(r) === 'aberta').length;
 
@@ -66,7 +67,7 @@ export default function Rescisoes() {
                       <td>{dataBr(r.data_desocupacao)}</td>
                       <td><span className={`selo ${cor}`}>{rot}</span>{r.laudo_liberado_em && <div className="suave mini">em {dataHoraBr(r.laudo_liberado_em)}</div>}</td>
                       <td className="pequeno">{quando(r) ?? <span className="suave">não agendada</span>}</td>
-                      <td style={{ textAlign: 'right' }}>{acao(r)}</td>
+                      <td style={{ textAlign: 'right' }}><div className="linha" style={{ gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>{r.status === 'ativa' && <button className="btn btn-p" onClick={() => setFiadorDe(r)}>Fiador</button>}{acao(r)}</div></td>
                     </tr>
                   );
                 })}
@@ -82,14 +83,67 @@ export default function Rescisoes() {
                   <div className="forte" style={{ fontFamily: 'var(--titulo)' }}>{r.imovel}</div>
                   <div className="suave pequeno">Inquilino: {r.inq_nome ?? '—'} · desocupa em {dataBr(r.data_desocupacao)}</div>
                   {quando(r) && <div className="pequeno"><Icone nome="agenda" tam={14} /> Saída: {quando(r)}</div>}
-                  <div>{acao(r)}</div>
+                  <div className="linha" style={{ gap: 6, flexWrap: 'wrap' }}>{acao(r)}{r.status === 'ativa' && <button className="btn btn-p" onClick={() => setFiadorDe(r)}>Fiador</button>}</div>
                 </div>
               );
             })}
           </div>
         </>
       )}
+      {fiadorDe && <FiadorDaRescisao r={fiadorDe} aoFechar={() => setFiadorDe(null)} />}
     </>
+  );
+}
+
+/** Fiador (Tiago, 05/12/2026): link próprio da rescisão, com a mesma visão do locatário. Nome fica na rescisão; CPF,
+ *  WhatsApp e e-mail vão para o cofre (LGPD). Ao incluir, o fiador recebe o link por e-mail. */
+function FiadorDaRescisao({ r, aoFechar }: { r: Rescisao; aoFechar: () => void }) {
+  const atual = useCarregar(async () => (await sb().rpc('rv_resc_fiador_ver', { p_rid: r.id })).data as
+    { nome: string | null; cpf: string | null; whats: string | null; email: string | null; link: string | null } | null, [r.id]);
+  const [f, setF] = useState({ nome: '', cpf: '', whats: '', email: '' });
+  const [salvando, setSalvando] = useState(false);
+  const [erro, setErro] = useState('');
+  const aviso = useAviso();
+  const tem = !!atual.dados?.nome;
+  useEffect(() => { if (atual.dados?.nome) setF((x) => ({ ...x, nome: atual.dados?.nome ?? '' })); }, [atual.dados?.nome]);
+  async function salvar(remover = false) {
+    setErro('');
+    if (!remover && f.nome.trim().split(/\s+/).length < 2) return setErro('Informe o nome completo do fiador.');
+    setSalvando(true);
+    try {
+      const x = await sb().rpc('rv_resc_fiador_salvar', remover ? { p_rid: r.id, p_nome: '' } : {
+        p_rid: r.id, p_nome: f.nome.trim(), p_cpf: f.cpf.trim() || null, p_whats: f.whats.trim() || null, p_email: f.email.trim() || null });
+      if (x.error) throw x.error;
+      aviso(remover ? 'Fiador removido da rescisão.' : tem ? 'Dados do fiador atualizados.' : 'Fiador incluído. O link foi enviado por e-mail.');
+      aoFechar();
+    } catch (e) { setErro(mensagemErro(e)); setSalvando(false); }
+  }
+  async function copiar() {
+    const l = atual.dados?.link; if (!l) return;
+    try { await navigator.clipboard.writeText(l); aviso('Link do fiador copiado.'); } catch { setErro('Não deu para copiar. Link: ' + l); }
+  }
+  return (
+    <Modal titulo={`Fiador · ${r.imovel ?? 'rescisão nº ' + (r.numero ?? '')}`} aoFechar={aoFechar} largura={520}
+      rodape={<>
+        {tem && <button className="btn btn-fantasma" disabled={salvando} onClick={() => salvar(true)}>Remover fiador</button>}
+        <span className="cresce" />
+        <button className="btn" onClick={aoFechar}>Fechar</button>
+        <button className="btn btn-primario" disabled={salvando} onClick={() => salvar()}>{salvando ? 'Salvando…' : tem ? 'Salvar' : 'Incluir e enviar o link'}</button>
+      </>}>
+      {!atual.dados && !atual.erro ? <Carregando /> : (
+        <div className="pilha">
+          <p className="ajuda" style={{ margin: 0 }}>O fiador acompanha a rescisão pelo link dele, com as mesmas etapas e prazos que o locatário vê. Ele só manda mensagens: as ações (contas, termo, orçamento) continuam com o locatário.</p>
+          {tem && <div className="aviso aviso-ok"><Icone nome="ok" /><span>Cadastrado: <b>{atual.dados?.nome}</b>{atual.dados?.email ? ` · ${atual.dados.email}` : ''}{atual.dados?.whats ? ` · ${atual.dados.whats}` : ''}</span></div>}
+          <label className="campo"><span>Nome completo</span><input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} /></label>
+          <label className="campo"><span>CPF {tem && atual.dados?.cpf ? `(atual ${atual.dados.cpf})` : ''}</span><input inputMode="numeric" value={f.cpf} onChange={(e) => setF({ ...f, cpf: e.target.value })} placeholder="o fiador entra no link com ele" /></label>
+          <label className="campo"><span>E-mail {tem && atual.dados?.email ? `(atual ${atual.dados.email})` : ''}</span><input type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} placeholder="recebe o link e os avisos" /></label>
+          <label className="campo"><span>WhatsApp {tem && atual.dados?.whats ? `(atual ${atual.dados.whats})` : ''}</span><input inputMode="tel" value={f.whats} onChange={(e) => setF({ ...f, whats: e.target.value })} /></label>
+          <p className="ajuda" style={{ margin: 0 }}>CPF, e-mail e WhatsApp ficam guardados protegidos (LGPD). Deixe em branco para manter o que já está salvo.</p>
+          {tem && atual.dados?.link && <button className="btn" onClick={copiar}>Copiar o link do fiador</button>}
+          {erro && <div className="aviso aviso-erro"><Icone nome="alerta" /><span>{erro}</span></div>}
+        </div>
+      )}
+    </Modal>
   );
 }
 
