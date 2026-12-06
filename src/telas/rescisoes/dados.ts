@@ -114,7 +114,7 @@ export const TIPOS_OCORRENCIA: Record<string, { nome: string; gravidade: 'alta' 
 
 export const ORIGEM: Record<string, string> = { locatario: 'Locatário', locador: 'Proprietário', fiador: 'Fiador', imobiliaria: 'Imobiliária', fixin: 'FixIn', renova: 'Renova', sistema: 'Sistema' };
 export const PAPEL: Record<string, string> = { inquilino: 'Locatário', locador: 'Proprietário', fiador: 'Fiador', imobiliaria: 'Imobiliária', renova: 'Renova', sistema: 'Sistema', nova: 'Nova' };
-export const GARANTIA: Record<string, string> = { seguro_fianca: 'Seguro fiança', caucao: 'Caução', fiador: 'Fiador', titulo: 'Título de capitalização', garantidora: 'Garantidora', sem: 'Sem garantia' };
+export { ROTULO_GARANTIA as GARANTIA } from '../../ui/Garantia';
 
 /** Melhor abordagem para o caso, a partir do fator que mais pesa na nota. */
 export function abordagem(s: Saude, oc: Ocorrencia[] = []): string {

@@ -34,6 +34,7 @@ const Inteligencia = lazy(() => import('./telas/Inteligencia'));
 const Indicadores = lazy(() => import('./telas/Indicadores'));
 const Rescisoes = lazy(() => import('./telas/rescisoes/VisaoGeral'));
 const RescisaoFicha = lazy(() => import('./telas/rescisoes/Ficha'));
+const NovaRescisao = lazy(() => import('./telas/rescisoes/NovaRescisao'));
 const CalculoTimbrado = lazy(() => import('./telas/rescisoes/CalculoTimbrado'));
 const AgendarRescisao = lazy(() => import('./telas/Rescisoes').then((m) => ({ default: m.AgendarRescisao })));
 const Orcamentos = lazy(() => import('./telas/Orcamentos'));
@@ -180,6 +181,7 @@ export default function Interno() {
             <Route path="/vistorias/:id" element={<Revisao />} />
             <Route path="/rescisoes" element={<Rescisoes />} />
             <Route path="/rescisoes/:id/agendar" element={<AgendarRescisao />} />
+            <Route path="/rescisoes/nova" element={<NovaRescisao />} />
             <Route path="/rescisoes/:id" element={<RescisaoFicha />} />
             <Route path="/orcamentos" element={<Orcamentos />} />
             <Route path="/busca" element={<Busca />} />

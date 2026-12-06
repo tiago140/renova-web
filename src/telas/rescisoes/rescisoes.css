@@ -141,3 +141,31 @@
   .rs-timbrado-fundo { background: #fff; padding: 0; }
   .rs-folha { box-shadow: none; max-width: none; min-height: 297mm; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+
+/* Operação (06/12/2026) */
+.rs-etapas li > div { min-width: 0; }
+.rs-et-acoes { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.rs-contas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.rs-contas li { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; font-size: .9rem; }
+.rs-seg-mini button { font-size: .75rem; padding: 4px 8px; }
+.rs-enviar-doc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.rs-enviar-doc select { padding: 6px 8px; border: 1px solid var(--rs-linha); border-radius: 6px; }
+.rs-card-textarea, .rs textarea { width: 100%; box-sizing: border-box; }
+
+.rs-novo { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .rs-novo { grid-template-columns: 1fr; } }
+.rs-passos { list-style: none; margin: 0; padding: 12px; display: grid; gap: 4px; background: var(--card, #fff); border: 1px solid var(--rs-linha); border-radius: 12px; position: sticky; top: 12px; }
+.rs-passos li { display: grid; grid-template-columns: 28px 1fr; gap: 10px; padding: 8px; border-radius: 8px; }
+.rs-passos li div { display: flex; flex-direction: column; min-width: 0; }
+.rs-passos li span:not(.rs-et-bola) { font-size: .76rem; color: var(--suave); }
+.rs-passos li.atual { background: var(--azul-claro, #eef3fc); }
+.rs-passos li.atual .rs-et-bola { border-color: var(--marinho, #182f50); color: #fff; background: var(--marinho, #182f50); }
+.rs-passos li.feito .rs-et-bola { background: var(--rs-ok); border-color: var(--rs-ok); color: #fff; }
+.rs-passos li.rs-pronto { display: flex; flex-direction: column; gap: 2px; border-top: 1px solid var(--rs-linha); border-radius: 0; margin-top: 6px; padding-top: 12px; }
+.rs-pronto .rs-medidor { background: var(--rs-linha); margin: 6px 0 0; }
+.rs-pronto .rs-medidor span { background: var(--rs-ok); }
+.rs-doc-linha { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px solid var(--rs-linha); flex-wrap: wrap; }
+.rs-doc-st { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: .8rem; background: var(--aviso-claro, #fdf3e2); color: var(--rs-aviso); flex-shrink: 0; }
+.rs-doc-st.ok { background: var(--ok-claro, #e6f4ec); color: var(--rs-ok); }
+.rs-calculado { background: var(--azul-claro, #eef3fc); }
+.rs-novo-pe { flex-wrap: wrap; gap: 8px; }

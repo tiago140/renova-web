@@ -9,6 +9,7 @@ import { Icone } from '../../ui/Icone';
 import { Carregando, Erro, Modal, Vazio, copiar, useAviso, useCarregar } from '../../ui/comum';
 import { mensagemErro } from '../../util';
 import { FiadorDaRescisao } from '../Rescisoes';
+import { AcoesEtapa, Contas, Encerrar, EnviarDocumento, Mensagem } from './Operacao';
 import type { Rescisao } from '../../dados/tipos';
 import {
   FAIXA, GARANTIA, ORIGEM, PAPEL, RESPONSAVEL, TIPOS_OCORRENCIA, abordagem, brl, carregarFicha, ddmm, difDias, estadoEtapa,
@@ -35,6 +36,10 @@ export default function Ficha() {
         sub={`Rescisão nº ${r.numero}${d.imob ? ' · ' + d.imob.nome : ''}${r.inq_nome ? ' · locatário ' + r.inq_nome : ''}`} />
       <div className="rs pilha">
         <Resumo d={d} />
+        <div className="linha" style={{ gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+          {r.status !== 'ativa' && <span className="selo">rescisão encerrada</span>}
+          <Encerrar d={d} recarregar={f.recarregar} />
+        </div>
         <div className="abas" role="tablist" aria-label="Rescisão">
           {ABAS.map(([k, t]) => (
             <button key={k} role="tab" aria-selected={aba === k} onClick={() => setParams(k === 'andamento' ? {} : { aba: k })}>
@@ -42,10 +47,10 @@ export default function Ficha() {
             </button>
           ))}
         </div>
-        {aba === 'andamento' && <Andamento d={d} />}
+        {aba === 'andamento' && <Andamento d={d} recarregar={f.recarregar} />}
         {aba === 'ocorrencias' && <Ocorrencias d={d} recarregar={f.recarregar} />}
         {aba === 'calculo' && <CalculoAba d={d} recarregar={f.recarregar} />}
-        {aba === 'documentos' && <Documentos d={d} />}
+        {aba === 'documentos' && <Documentos d={d} recarregar={f.recarregar} />}
         {aba === 'dados' && <Dados d={d} recarregar={f.recarregar} />}
       </div>
     </>
@@ -81,7 +86,7 @@ function Resumo({ d }: { d: TFicha }) {
           <dt>Desocupação prevista</dt><dd>{ddmm(r.data_limite)}</dd>
           <dt>Chaves</dt><dd>{r.chaves_em ? `entregues em ${ddmm(r.chaves_em)}` : 'com o locatário'}</dd>
           <dt>Vistoria de saída</dt><dd>{r.vistoria_em ? ddmm(r.vistoria_em) : r.agenda_id ? 'agendada' : 'não agendada'}</dd>
-          <dt>Garantia</dt><dd>{r.garantia ? GARANTIA[r.garantia] : 'não informada'}</dd>
+          <dt>Garantia</dt><dd>{r.garantia ? (GARANTIA as Record<string, string>)[r.garantia] ?? r.garantia : 'não informada'}</dd>
         </dl>
         {r.status === 'ativa' && !r.agenda_id && <Link className="btn btn-primario btn-p" to={`/rescisoes/${r.id}/agendar`}><Icone nome="agenda" tam={16} />Agendar vistoria de saída</Link>}
       </section>
@@ -91,7 +96,7 @@ function Resumo({ d }: { d: TFicha }) {
 
 const PAPEIS = [['inquilino', 'Locatário'], ['locador', 'Proprietário'], ['fiador', 'Fiador']] as const;
 
-function Andamento({ d }: { d: TFicha }) {
+function Andamento({ d, recarregar }: { d: TFicha; recarregar: () => void }) {
   const aviso = useAviso();
   const [tudo, setTudo] = useState(false);
   const eventos = d.eventos.filter((e) => tudo || e.tipo !== 'acesso');
@@ -110,8 +115,9 @@ function Andamento({ d }: { d: TFicha }) {
                   <div className="forte">{e.nome}</div>
                   <div className="suave pequeno">
                     {RESPONSAVEL[e.k] ?? '—'}
-                    {e.feita_em ? ` · feita em ${ddmm(e.feita_em)}` : e.prazo ? ` · até ${ddmm(e.prazo)}${st === 'atrasada' && dd != null ? ` · ${-dd} ${-dd === 1 ? 'dia' : 'dias'} de atraso` : ''}` : ''}
+                    {e.feita_em ? (e.feita_em.startsWith('-') ? ' · feita' : ` · feita em ${ddmm(e.feita_em)}`) : e.prazo ? ` · até ${ddmm(e.prazo)}${st === 'atrasada' && dd != null ? ` · ${-dd} ${-dd === 1 ? 'dia' : 'dias'} de atraso` : ''}` : ''}
                   </div>
+                  <AcoesEtapa d={d} e={e} idx={i} recarregar={recarregar} />
                 </div>
               </li>
             );
@@ -119,6 +125,7 @@ function Andamento({ d }: { d: TFicha }) {
         </ol>
       </section>
       <div className="pilha">
+        <Mensagem d={d} recarregar={recarregar} />
         <section className="card">
           <h2>Participantes</h2>
           <table className="tabela rs-part">
@@ -140,6 +147,7 @@ function Andamento({ d }: { d: TFicha }) {
           </table>
           <p className="ajuda" style={{ marginBottom: 0 }}>Cada parte entra no link com o próprio CPF. Os avisos de cada etapa saem por e-mail sozinhos.</p>
         </section>
+        <Contas d={d} recarregar={recarregar} />
         <section className="card">
           <div className="linha-entre"><h2>Linha do tempo</h2>
             <label className="pequeno"><input type="checkbox" checked={tudo} onChange={(e) => setTudo(e.target.checked)} /> mostrar acessos</label></div>
@@ -363,9 +371,9 @@ function CalculoAba({ d, recarregar }: { d: TFicha; recarregar: () => void }) {
 
 const CAT_DOC: Record<string, string> = { vist_entrada: 'Vistoria de entrada', vist_saida: 'Vistoria de saída', apolice: 'Apólice do seguro', contrato: 'Contrato', termo: 'Termo', comprovante: 'Comprovante', orcamento: 'Orçamento', outro: 'Outro' };
 
-function Documentos({ d }: { d: TFicha }) {
+function Documentos({ d, recarregar }: { d: TFicha; recarregar: () => void }) {
   const [erro, setErro] = useState('');
-  const esperados = useMemo(() => ['vist_entrada', 'contrato', ...(d.r.garantia === 'seguro_fianca' ? ['apolice'] : [])], [d.r.garantia]);
+  const esperados = useMemo(() => ['vist_entrada', 'contrato', ...(d.r.garantia === 'fianca' ? ['apolice'] : [])], [d.r.garantia]);
   async function abrir(id: string) {
     setErro('');
     const x = await sb().from('portal_resc_docs').select('path').eq('id', id).single();
@@ -381,7 +389,7 @@ function Documentos({ d }: { d: TFicha }) {
         <ul className="rs-check">{esperados.map((k) => { const tem = d.docs.some((x) => x.categoria === k); return <li key={k} className={tem ? 'ok' : ''}><span>{tem ? '✓' : '!'}</span>{CAT_DOC[k] ?? k}{!tem && <span className="suave"> · falta</span>}</li>; })}</ul>
       </section>
       <section className="card">
-        <h2>Documentos ({d.docs.length})</h2>
+        <div className="linha-entre" style={{ flexWrap: 'wrap', gap: 8 }}><h2>Documentos ({d.docs.length})</h2>{d.r.status === 'ativa' && <EnviarDocumento rid={d.r.id} aoEnviar={recarregar} />}</div>
         {!d.docs.length ? <p className="suave">Nenhum documento anexado.</p> : (
           <table className="tabela"><thead><tr><th>Documento</th><th>Tipo</th><th>Enviado</th><th>Partes veem</th><th /></tr></thead>
             <tbody>{d.docs.map((x) => (
@@ -435,8 +443,8 @@ function Dados({ d, recarregar }: { d: TFicha; recarregar: () => void }) {
       </section>
       <section className="card pilha">
         <h2>Garantia</h2>
-        <div className="rs-garantias">{Object.entries(GARANTIA).map(([k, v]) => <button key={k} aria-pressed={f.garantia === k} className="btn btn-p" onClick={() => setF({ ...f, garantia: k })}>{v}</button>)}</div>
-        {f.garantia === 'seguro_fianca' && <div className="rs-grade">
+        <div className="rs-garantias">{Object.entries(GARANTIA as Record<string, string>).map(([k, v]) => <button key={k} aria-pressed={f.garantia === k} className="btn btn-p" onClick={() => setF({ ...f, garantia: k })}>{v}</button>)}</div>
+        {f.garantia === 'fianca' && <div className="rs-grade">
           <label className="campo"><span>Seguradora</span><input value={gd.seguradora ?? ''} onChange={(e) => setGd({ ...gd, seguradora: e.target.value })} /></label>
           <label className="campo"><span>Nº da apólice</span><input value={gd.apolice ?? ''} onChange={(e) => setGd({ ...gd, apolice: e.target.value })} /></label>
           <label className="campo"><span>Corretora</span><input value={gd.corretora ?? ''} onChange={(e) => setGd({ ...gd, corretora: e.target.value })} /></label></div>}

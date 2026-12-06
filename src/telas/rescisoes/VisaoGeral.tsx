@@ -69,7 +69,10 @@ export default function VisaoGeral() {
 
   return (
     <>
-      <Topo titulo="Rescisões" sub="Todas as desocupações: em que etapa cada uma está, o que está atrasado e o que pode virar problema" />
+      <Topo titulo="Rescisões" sub="Todas as desocupações: em que etapa cada uma está, o que está atrasado e o que pode virar problema"
+>
+        <Link className="btn btn-primario" to="/rescisoes/nova"><Icone nome="mais" tam={16} />Nova rescisão</Link>
+      </Topo>
       <FalhaAtualizar erro={erro} dados={lista} tentar={recarregar} />
       {erro && !lista ? <Erro erro={erro} tentar={recarregar} /> : carregando && !lista ? <Carregando /> : (
         <div className="rs pilha">
