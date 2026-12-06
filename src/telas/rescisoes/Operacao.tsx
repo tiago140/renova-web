@@ -5,7 +5,7 @@ import { sb } from '../../dados/supabase';
 import { Icone } from '../../ui/Icone';
 import { Modal, useAviso } from '../../ui/comum';
 import { mensagemErro } from '../../util';
-import { estadoEtapa, type Etapa, type Ficha } from './dados';
+import { ORIGEM_SIT, SITUACAO, ddmm, estadoEtapa, type Etapa, type Ficha, type Situacao } from './dados';
 
 const rpc = async (nome: string, args: Record<string, unknown>) => {
   const x = await sb().rpc(nome, args);
@@ -173,5 +173,79 @@ export function Encerrar({ d, recarregar }: { d: Ficha; recarregar: () => void }
         </Modal>
       )}
     </>
+  );
+}
+
+/** Configurador da situação: a equipe define (Tranquila, Risco iminente, Com conflito, Sinistro, Resultado satisfatório)
+ *  ou deixa automática (Nova/IA e regras). "Pedir análise agora" chama a Nova na hora. */
+export function SituacaoRescisao({ d, recarregar }: { d: Ficha; recarregar: () => void }) {
+  const aviso = useAviso();
+  const s = d.situacao;
+  const [editando, setEditando] = useState(false);
+  const [valor, setValor] = useState<Situacao>(s.valor);
+  const [motivo, setMotivo] = useState('');
+  const [ocupado, setOcupado] = useState('');
+  async function salvar(v: Situacao | null) {
+    setOcupado('salvar');
+    try { await rpc('rv_resc_situacao_definir', { p_rid: d.r.id, p_valor: v, p_motivo: motivo }); aviso(v ? 'Situação definida.' : 'Situação volta a ser automática.'); setEditando(false); setMotivo(''); recarregar(); }
+    catch (e) { aviso(mensagemErro(e), true); } finally { setOcupado(''); }
+  }
+  async function analisar() {
+    setOcupado('ia');
+    try {
+      const x = await sb().functions.invoke('rescisao', { body: { acao: 'ia_analisar', id: d.r.id } });
+      if (x.error || !x.data?.ok) throw x.error ?? new Error(x.data?.motivo ?? 'A Nova não respondeu.');
+      aviso('A Nova analisou a rescisão.'); recarregar();
+    } catch (e) { aviso(mensagemErro(e), true); } finally { setOcupado(''); }
+  }
+  const lista: Situacao[] = d.r.status === 'ativa' ? ['tranquila', 'risco', 'conflito', 'sinistro', 'satisfatorio'] : ['satisfatorio', 'conflito', 'sinistro'];
+  return (
+    <section className={`card rs-sit-card ${SITUACAO[s.valor].cls}`}>
+      <div className="rs-sit-topo">
+        <div>
+          <div className="suave mini">SITUAÇÃO {d.r.status === 'ativa' ? '' : 'FINAL'}</div>
+          <div className="rs-sit-nome">{SITUACAO[s.valor].nome}</div>
+          <div className="pequeno">{s.motivo}</div>
+          <div className="suave mini">{ORIGEM_SIT[s.origem]}{s.origem === 'equipe' && s.por ? ` · ${s.por} · ${ddmm(s.em)}` : ''}{s.origem === 'ia' && s.ia ? ` · ${ddmm(s.ia.em)} ${s.ia.em.slice(11, 16)}` : ''}</div>
+          {s.origem === 'equipe' && s.ia && s.ia.valor !== s.valor && <div className="pequeno rs-ia-sugere"><span className="rs-ia">IA</span> A Nova sugere <b>{SITUACAO[s.ia.valor].nome}</b>: {s.ia.motivo}</div>}
+        </div>
+        <div className="rs-sit-acoes">
+          <button className="btn btn-p" onClick={() => { setValor(s.valor); setEditando(!editando); }}>Alterar situação</button>
+          {d.r.status === 'ativa' && <button className="btn btn-p btn-fantasma" disabled={ocupado === 'ia'} onClick={analisar}>{ocupado === 'ia' ? 'A Nova está lendo…' : 'Pedir análise da Nova agora'}</button>}
+        </div>
+      </div>
+      {editando && (
+        <div className="pilha rs-sit-edit">
+          <div className="rs-sits-trilho">
+            {lista.map((k) => <button key={k} className={`rs-sit-btn ${SITUACAO[k].cls}${valor === k ? ' sel' : ''}`} title={SITUACAO[k].ajuda} onClick={() => setValor(k)}><span>{SITUACAO[k].nome}</span></button>)}
+          </div>
+          <label className="campo"><span>Por quê (fica na linha do tempo interna)</span><input value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: locatário ameaçou não pagar os reparos" /></label>
+          <div className="linha" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <button className="btn btn-primario btn-p" disabled={!!ocupado} onClick={() => salvar(valor)}>Salvar situação</button>
+            {s.origem === 'equipe' && <button className="btn btn-p" disabled={!!ocupado} onClick={() => salvar(null)}>Voltar ao automático</button>}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+const PAPEL_NOTA: Record<string, string> = { inquilino: 'Locatário', locador: 'Proprietário', fiador: 'Fiador' };
+const PARA_NOTA: Record<string, string> = { imobiliaria: 'imobiliária', renova: 'Renova', vistoriador: 'vistoriador' };
+
+export function NotaClientesCard({ d }: { d: Ficha }) {
+  const n = d.nota_clientes;
+  return (
+    <section className="card">
+      <div className="linha-entre"><h2>Nota dos clientes</h2>{n && <span className="rs-nota-cli grande">★ {String(n.media).replace('.', ',')}</span>}</div>
+      {!n ? <p className="suave pequeno" style={{ margin: 0 }}>Ninguém avaliou ainda. O link pede a nota no fim da rescisão.</p> : (
+        <ul className="rs-notas">
+          {n.itens.map((i, k) => (
+            <li key={k}><span><b>{PAPEL_NOTA[i.de] ?? i.de}</b> avaliou {PARA_NOTA[i.para] ?? i.para}</span><b className={i.nota >= 9 ? 'ok' : i.nota >= 7 ? 'aviso' : 'ruim'}>{i.nota}</b>
+              {i.comentario && <p>"{i.comentario}"</p>}</li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

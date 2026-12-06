@@ -4,6 +4,20 @@ import { sb } from '../../dados/supabase';
 
 export interface Etapa { k: string; nome: string; prazo: string | null; feita_em: string | null; por?: string | null }
 export interface Fator { fator: string; pontos: number }
+export type Situacao = 'tranquila' | 'risco' | 'conflito' | 'sinistro' | 'satisfatorio';
+export interface SituacaoInfo { valor: Situacao; origem: 'equipe' | 'ia' | 'regra'; motivo: string | null; regra: Situacao; por: string | null; em: string | null;
+  ia: { valor: Situacao; motivo: string | null; em: string } | null }
+export interface NotaClientes { media: number; n: number; inquilino: number | null; locador: number | null; fiador: number | null;
+  itens: { de: string; para: string; nota: number; comentario: string | null; em: string }[] }
+export const SITUACAO: Record<Situacao, { nome: string; cls: string; ajuda: string }> = {
+  tranquila: { nome: 'Tranquila', cls: 'sit-tranquila', ajuda: 'Andando sem atrito.' },
+  risco: { nome: 'Risco iminente de conflito', cls: 'sit-risco', ajuda: 'Sinais de que pode virar conflito: reclamação, atraso, parte sumida, discordância.' },
+  conflito: { nome: 'Com conflito', cls: 'sit-conflito', ajuda: 'Disputa aberta: contestação forte, negociação, recusa de pagar.' },
+  sinistro: { nome: 'Sinistro', cls: 'sit-sinistro', ajuda: 'Garantia acionada ou a caminho.' },
+  satisfatorio: { nome: 'Resultado satisfatório', cls: 'sit-satisfatorio', ajuda: 'Concluída sem disputa.' },
+};
+export const ORIGEM_SIT: Record<string, string> = { equipe: 'definida pela equipe', ia: 'análise da Nova (IA)', regra: 'automática pelas regras' };
+
 export interface Saude { nota: number; faixa: 'bem' | 'atencao' | 'critica' | 'encerrada'; fatores: Fator[] }
 
 export interface LinhaResc {
@@ -12,7 +26,7 @@ export interface LinhaResc {
   data_aviso: string | null; data_limite: string | null; data_desocupacao: string | null; vistoria_em: string | null;
   agenda_id: string | null; criado_em: string; pend: boolean; etapas: Etapa[]; chaves_em: string | null;
   contas_pend: number; contas_total: number; docs: number; tem_entrada: boolean; ocorrencias: number;
-  calculo_publicado: boolean; acessos: Record<string, string> | null; duplicada: boolean; saude: Saude;
+  calculo_publicado: boolean; acessos: Record<string, string> | null; duplicada: boolean; saude: Saude; situacao: SituacaoInfo; nota_clientes: NotaClientes | null;
 }
 
 export interface Ocorrencia {
@@ -36,7 +50,7 @@ export interface Ficha {
   links: { inquilino: string; locador: string; fiador: string | null } | null;
   imob: { id: string; nome: string; cnpj: string | null; creci: string | null; logo_url: string | null; cor_marca: string | null;
     endereco: string | null; resc_email: string | null; resc_tel: string | null } | null;
-  etapas: Etapa[]; saude: Saude; eventos: EventoResc[]; acessos: Record<string, string> | null; docs: DocResc[];
+  etapas: Etapa[]; saude: Saude; situacao: SituacaoInfo; nota_clientes: NotaClientes | null; eventos: EventoResc[]; acessos: Record<string, string> | null; docs: DocResc[];
   ocorrencias: Ocorrencia[]; termos: { id: string; status: string; criado_em: string; assinado_em: string | null }[];
   avaliacoes: { de: string; para: string; nota: number }[];
 }

@@ -169,3 +169,32 @@
 .rs-doc-st.ok { background: var(--ok-claro, #e6f4ec); color: var(--rs-ok); }
 .rs-calculado { background: var(--azul-claro, #eef3fc); }
 .rs-novo-pe { flex-wrap: wrap; gap: 8px; }
+
+/* Situação e nota dos clientes (06/12/2026) */
+.rs { --sit-tranquila: #1f7a4d; --sit-risco: #b8862e; --sit-conflito: #c0392b; --sit-sinistro: #6b3fa0; --sit-satisfatorio: #255ec9; }
+.sit-tranquila { --sit: var(--sit-tranquila); } .sit-risco { --sit: var(--sit-risco); } .sit-conflito { --sit: var(--sit-conflito); }
+.sit-sinistro { --sit: var(--sit-sinistro); } .sit-satisfatorio { --sit: var(--sit-satisfatorio); }
+.rs-sits-trilho { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 6px 0 8px; }
+.rs-sit-btn { border: 1px solid var(--rs-linha); border-left: 5px solid var(--sit); background: #fff; border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; cursor: pointer; text-align: left; }
+.rs-sit-btn b { font-family: var(--titulo); font-size: 1.5rem; line-height: 1; color: var(--sit); }
+.rs-sit-btn span { font-size: .82rem; font-weight: 600; color: var(--texto); }
+.rs-sit-btn.sel { background: color-mix(in srgb, var(--sit) 10%, #fff); border-color: var(--sit); box-shadow: inset 0 0 0 1px var(--sit); }
+.rs-sit { display: inline-flex; align-items: center; gap: 5px; font-size: .78rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; color: #fff; background: var(--sit); white-space: nowrap; }
+.rs-ia { font-size: .62rem; font-weight: 800; letter-spacing: .04em; padding: 1px 4px; border-radius: 4px; background: rgba(255,255,255,.25); }
+.rs-ia-sugere .rs-ia { background: var(--azul-claro, #eef3fc); color: var(--marinho, #182f50); margin-right: 4px; }
+.rs-lado { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
+.rs-lado-n { display: flex; align-items: center; gap: 10px; }
+.rs-saude-mini { display: inline-flex; align-items: center; gap: 4px; }
+.rs-saude-mini b { font-family: var(--titulo); }
+.rs-nota-cli { font-weight: 700; color: #b8862e; white-space: nowrap; }
+.rs-nota-cli.grande { font-size: 1.3rem; }
+.rs .rs-cartao { border-left-color: var(--sit, var(--rs-ok)); }
+.rs-sit-card { border-left: 6px solid var(--sit); }
+.rs-sit-topo { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.rs-sit-nome { font-family: var(--titulo); font-size: 1.35rem; font-weight: 700; color: var(--sit); }
+.rs-sit-acoes { display: flex; gap: 6px; flex-wrap: wrap; align-items: flex-start; }
+.rs-sit-edit { margin-top: 10px; border-top: 1px solid var(--rs-linha); padding-top: 10px; }
+.rs-notas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: .88rem; }
+.rs-notas li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; border-bottom: 1px dashed var(--rs-linha); padding-bottom: 4px; }
+.rs-notas li p { grid-column: 1 / -1; margin: 0; color: var(--suave); font-style: italic; }
+.rs-notas b.ok { color: var(--rs-ok); } .rs-notas b.aviso { color: var(--rs-aviso); } .rs-notas b.ruim { color: var(--rs-ruim); }

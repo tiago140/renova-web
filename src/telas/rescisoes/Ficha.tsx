@@ -9,7 +9,7 @@ import { Icone } from '../../ui/Icone';
 import { Carregando, Erro, Modal, Vazio, copiar, useAviso, useCarregar } from '../../ui/comum';
 import { mensagemErro } from '../../util';
 import { FiadorDaRescisao } from '../Rescisoes';
-import { AcoesEtapa, Contas, Encerrar, EnviarDocumento, Mensagem } from './Operacao';
+import { AcoesEtapa, Contas, Encerrar, EnviarDocumento, Mensagem, NotaClientesCard, SituacaoRescisao } from './Operacao';
 import type { Rescisao } from '../../dados/tipos';
 import {
   FAIXA, GARANTIA, ORIGEM, PAPEL, RESPONSAVEL, TIPOS_OCORRENCIA, abordagem, brl, carregarFicha, ddmm, difDias, estadoEtapa,
@@ -35,6 +35,7 @@ export default function Ficha() {
       <Topo titulo={r.imovel} voltar={{ para: '/rescisoes', texto: 'Rescisões' }}
         sub={`Rescisão nº ${r.numero}${d.imob ? ' · ' + d.imob.nome : ''}${r.inq_nome ? ' · locatário ' + r.inq_nome : ''}`} />
       <div className="rs pilha">
+        <SituacaoRescisao d={d} recarregar={f.recarregar} />
         <Resumo d={d} />
         <div className="linha" style={{ gap: 8, justifyContent: 'flex-end', flexWrap: 'wrap' }}>
           {r.status !== 'ativa' && <span className="selo">rescisão encerrada</span>}
@@ -148,6 +149,7 @@ function Andamento({ d, recarregar }: { d: TFicha; recarregar: () => void }) {
           <p className="ajuda" style={{ marginBottom: 0 }}>Cada parte entra no link com o próprio CPF. Os avisos de cada etapa saem por e-mail sozinhos.</p>
         </section>
         <Contas d={d} recarregar={recarregar} />
+        <NotaClientesCard d={d} />
         <section className="card">
           <div className="linha-entre"><h2>Linha do tempo</h2>
             <label className="pequeno"><input type="checkbox" checked={tudo} onChange={(e) => setTudo(e.target.checked)} /> mostrar acessos</label></div>

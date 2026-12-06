@@ -8,10 +8,11 @@ import { Icone } from '../../ui/Icone';
 import { Carregando, Erro, FalhaAtualizar, Vazio, useCarregar } from '../../ui/comum';
 import { FiadorDaRescisao } from '../Rescisoes';
 import type { Rescisao } from '../../dados/tipos';
-import { FAIXA, carregarPainel, ddmm, difDias, estadoEtapa, etapaAtual, frasePrazo, type LinhaResc } from './dados';
+import { FAIXA, SITUACAO, type Situacao, carregarPainel, ddmm, difDias, estadoEtapa, etapaAtual, frasePrazo, type LinhaResc } from './dados';
 import './rescisoes.css';
 
 const ORDENS = {
+  situacao: ['Pela situação', 'Com conflito primeiro, depois sinistro, risco iminente e tranquilas. Empate: pela nota de saúde.'],
   saude: ['Mais críticas primeiro', 'Pela nota de saúde: soma de ocorrências abertas, reclamações, etapa atrasada, partes sem abrir o link e documentos que faltam.'],
   prazo: ['Prazo mais próximo', 'Pelo prazo da etapa em que a rescisão está agora; as atrasadas vêm primeiro.'],
   numero: ['Mais recentes', 'Pelo número da rescisão, da mais nova para a mais antiga.'],
@@ -28,10 +29,11 @@ export default function VisaoGeral() {
   const navegar = useNavigate();
   const [situacao, setSituacao] = useState<'ativa' | 'encerradas'>('ativa');
   const { dados: lista, erro, carregando, recarregar } = useCarregar(() => carregarPainel(situacao), [situacao, conta.escopo.imobId]);
-  const [ordem, setOrdem] = useState<Ordem>('saude');
+  const [ordem, setOrdem] = useState<Ordem>('situacao');
   const [busca, setBusca] = useState('');
   const [etapaF, setEtapaF] = useState('');
   const [fiadorDe, setFiadorDe] = useState<LinhaResc | null>(null);
+  const [sitF, setSitF] = useState<Situacao | ''>('');
 
   const doEscopo = useMemo(() => (lista ?? []).filter((r) => !conta.escopo.imobId || r.imob_id === conta.escopo.imobId), [lista, conta.escopo.imobId]);
   const n = useMemo(() => {
@@ -55,27 +57,50 @@ export default function VisaoGeral() {
     }
     return c;
   }, [doEscopo]);
+  const porSit = useMemo(() => {
+    const c: Partial<Record<Situacao, number>> = {};
+    for (const r of doEscopo) { const v = r.situacao?.valor; if (v) c[v] = (c[v] ?? 0) + 1; }
+    return c;
+  }, [doEscopo]);
+  const notaMedia = useMemo(() => {
+    const ns = doEscopo.flatMap((r) => r.nota_clientes?.itens.map((i) => i.nota) ?? []);
+    return ns.length ? { media: ns.reduce((a, b) => a + b, 0) / ns.length, n: ns.length } : null;
+  }, [doEscopo]);
   const hojeLista = useMemo(() => doEscopo.filter((r) => r.status === 'ativa' && (r.saude.nota >= 30 || frasePrazo(r).tom === 'ruim' || r.duplicada))
     .sort((a, b) => b.saude.nota - a.saude.nota).slice(0, 5), [doEscopo]);
 
   const filtradas = useMemo(() => {
     const q = busca.trim().toLowerCase();
     const l = doEscopo.filter((r) => (!q || [r.imovel, r.inq_nome, r.loc_nome, r.imobiliaria, String(r.numero)].some((x) => (x ?? '').toLowerCase().includes(q)))
-      && (!etapaF || (etapaF === 'pend' ? r.pend : !r.pend && etapaAtual(r.etapas).e?.k === etapaF)));
+      && (!sitF || r.situacao?.valor === sitF) && (!etapaF || (etapaF === 'pend' ? r.pend : !r.pend && etapaAtual(r.etapas).e?.k === etapaF)));
     const prazo = (r: LinhaResc) => { const e = etapaAtual(r.etapas).e; return e?.prazo ? difDias(e.prazo) : 9999; };
-    return [...l].sort((a, b) => ordem === 'saude' ? b.saude.nota - a.saude.nota || prazo(a) - prazo(b)
+    const peso: Record<string, number> = { conflito: 4, sinistro: 3, risco: 2, tranquila: 1, satisfatorio: 0 };
+    return [...l].sort((a, b) => ordem === 'situacao' ? (peso[b.situacao?.valor] ?? 0) - (peso[a.situacao?.valor] ?? 0) || b.saude.nota - a.saude.nota
+      : ordem === 'saude' ? b.saude.nota - a.saude.nota || prazo(a) - prazo(b)
       : ordem === 'prazo' ? prazo(a) - prazo(b) : b.numero - a.numero);
-  }, [doEscopo, busca, etapaF, ordem]);
+  }, [doEscopo, busca, etapaF, ordem, sitF]);
 
   return (
     <>
       <Topo titulo="Rescisões" sub="Todas as desocupações: em que etapa cada uma está, o que está atrasado e o que pode virar problema"
 >
-        <Link className="btn btn-primario" to="/rescisoes/nova"><Icone nome="mais" tam={16} />Nova rescisão</Link>
+        <Link className="btn btn-primario" to="/rescisoes/nova">+ Nova rescisão</Link>
       </Topo>
       <FalhaAtualizar erro={erro} dados={lista} tentar={recarregar} />
       {erro && !lista ? <Erro erro={erro} tentar={recarregar} /> : carregando && !lista ? <Carregando /> : (
         <div className="rs pilha">
+          <section className="card rs-sits" aria-label="Situação">
+            <div className="linha-entre"><h2>Situação {situacao === 'ativa' ? 'das rescisões em andamento' : 'final das encerradas'}</h2>
+              {notaMedia && <span className="rs-nota-cli" title={`${notaMedia.n} avaliações de locatários, proprietários e fiadores`}>★ {notaMedia.media.toFixed(1).replace('.', ',')} <span className="suave pequeno">nota dos clientes · {notaMedia.n} avaliações</span></span>}</div>
+            <div className="rs-sits-trilho">
+              {(situacao === 'ativa' ? ['tranquila', 'risco', 'conflito', 'sinistro'] as Situacao[] : ['satisfatorio', 'conflito', 'sinistro'] as Situacao[]).map((k) => (
+                <button key={k} className={`rs-sit-btn ${SITUACAO[k].cls}${sitF === k ? ' sel' : ''}`} title={SITUACAO[k].ajuda} onClick={() => setSitF(sitF === k ? '' : k)}>
+                  <b>{porSit[k] ?? 0}</b><span>{SITUACAO[k].nome}</span>
+                </button>
+              ))}
+            </div>
+            <p className="ajuda" style={{ margin: 0 }}>A Nova (IA) relê cada rescisão quando há movimento novo e sugere a situação; a equipe pode definir na ficha.</p>
+          </section>
           {situacao === 'ativa' && (
             <>
               <div className="rs-kpis">
@@ -123,10 +148,11 @@ export default function VisaoGeral() {
             </>
           )}
 
+
           <div className="rs-filtros">
             <div className="segmento">
-              <button aria-pressed={situacao === 'ativa'} onClick={() => setSituacao('ativa')}>Em andamento</button>
-              <button aria-pressed={situacao === 'encerradas'} onClick={() => setSituacao('encerradas')}>Encerradas</button>
+              <button aria-pressed={situacao === 'ativa'} onClick={() => { setSituacao('ativa'); setSitF(''); }}>Em andamento</button>
+              <button aria-pressed={situacao === 'encerradas'} onClick={() => { setSituacao('encerradas'); setSitF(''); }}>Encerradas</button>
             </div>
             <input className="rs-busca" type="search" placeholder="Buscar imóvel, locatário, proprietário ou nº" value={busca} onChange={(e) => setBusca(e.target.value)} />
             <label className="rs-ordem">
@@ -163,19 +189,21 @@ function Cartao({ r, gestor, abrir, fiador, agendar }: { r: LinhaResc; gestor: b
   const [fx, cor] = FAIXA[r.saude.faixa];
   const ativa = r.status === 'ativa';
   return (
-    <article className={`card rs-cartao faixa-${r.saude.faixa}`} onClick={abrir} role="link" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && abrir()}>
+    <article className={`card rs-cartao ${r.situacao ? SITUACAO[r.situacao.valor].cls : ''}`} onClick={abrir} role="link" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && abrir()}>
       <div className="rs-cartao-topo">
         <div className="rs-cartao-id">
           <div className="rs-num">nº {r.numero}{r.pend && <span className="selo selo-azul">em negociação</span>}{r.duplicada && <span className="selo selo-vermelho">Imóvel repetido</span>}</div>
           <div className="forte rs-imovel">{r.imovel}</div>
           <div className="suave pequeno">{[r.inq_nome && `Locatário: ${r.inq_nome}`, r.loc_nome && `Proprietário: ${r.loc_nome}`, gestor && r.imobiliaria].filter(Boolean).join(' · ')}</div>
         </div>
-        {ativa && (
-          <div className="rs-saude" title={r.saude.fatores.map((f) => `${f.fator} (+${f.pontos})`).join('\n') || 'Nada pesando'}>
-            <span className={`selo ${cor}`}>{fx}</span>
-            <b>{r.saude.nota}</b><span className="suave mini">de 100</span>
+        <div className="rs-lado">
+          {r.situacao && <span className={`rs-sit ${SITUACAO[r.situacao.valor].cls}`} title={`${r.situacao.motivo ?? ''} (${r.situacao.origem === 'ia' ? 'Nova (IA)' : r.situacao.origem === 'equipe' ? 'equipe' : 'regras'})`}>
+            {r.situacao.origem === 'ia' && <span className="rs-ia">IA</span>}{SITUACAO[r.situacao.valor].nome}</span>}
+          <div className="rs-lado-n">
+            {ativa && <span className="rs-saude-mini" title={r.saude.fatores.map((f) => `${f.fator} (+${f.pontos})`).join('\n') || 'Nada pesando'}><span className={`selo ${cor}`}>{fx}</span> <b>{r.saude.nota}</b><span className="suave mini">/100</span></span>}
+            {r.nota_clientes && <span className="rs-nota-cli" title={`Nota dos clientes: ${r.nota_clientes.n} avaliação(ões)`}>★ {String(r.nota_clientes.media).replace('.', ',')}</span>}
           </div>
-        )}
+        </div>
       </div>
 
       <div className="rs-barra" aria-label={`Etapa ${Math.min(at.feitas + 1, at.total)} de ${at.total}`}>
