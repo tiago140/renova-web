@@ -32,7 +32,9 @@ const ImobiliariaFicha = lazy(() => import('./telas/ImobiliariaFicha'));
 const Ajustes = lazy(() => import('./telas/Ajustes'));
 const Inteligencia = lazy(() => import('./telas/Inteligencia'));
 const Indicadores = lazy(() => import('./telas/Indicadores'));
-const Rescisoes = lazy(() => import('./telas/Rescisoes'));
+const Rescisoes = lazy(() => import('./telas/rescisoes/VisaoGeral'));
+const RescisaoFicha = lazy(() => import('./telas/rescisoes/Ficha'));
+const CalculoTimbrado = lazy(() => import('./telas/rescisoes/CalculoTimbrado'));
 const AgendarRescisao = lazy(() => import('./telas/Rescisoes').then((m) => ({ default: m.AgendarRescisao })));
 const Orcamentos = lazy(() => import('./telas/Orcamentos'));
 const Avulsas = lazy(() => import('./telas/Avulsas'));
@@ -137,7 +139,7 @@ export default function Interno() {
 
   // Uma experiência só: fora do portal (endereço /painel/ aberto direto), o painel abre dentro do portal
   // (tela "Operação vistorias"), e quem não entrou vê o login do portal. Impressões e relatório ficam soltos.
-  const solta = /^\/(vistorias\/[^/]+\/laudo|operacao\/relatorio)/.test(local.pathname);
+  const solta = /^\/(vistorias\/[^/]+\/laudo|operacao\/relatorio|rescisoes\/[^/]+\/calculo)/.test(local.pathname);
   const levarAoPortal = !EMBUTIDO && !DEMO && !solta && local.pathname !== '/nova-senha' &&
     (estado.fase === 'fora' || (estado.fase === 'dentro' && estado.perfil.tipo !== 'nenhum'));
   useEffect(() => {
@@ -162,6 +164,7 @@ export default function Interno() {
         <Routes>
           <Route path="/vistorias/frustrada/:agendaId" element={<FrustradaLaudo />} />
           <Route path="/vistorias/:id/laudo" element={<LaudoImpressao />} />
+          <Route path="/rescisoes/:id/calculo" element={<CalculoTimbrado />} />
           {gestor && <Route path="/vistorias/:id/texto" element={<div className="solo-pagina"><Revisao solo /></div>} />}
           {gestor && <Route path="/operacao/relatorio" element={<RelatorioOperacao />} />}
           <Route element={<Layout />}>
@@ -177,6 +180,7 @@ export default function Interno() {
             <Route path="/vistorias/:id" element={<Revisao />} />
             <Route path="/rescisoes" element={<Rescisoes />} />
             <Route path="/rescisoes/:id/agendar" element={<AgendarRescisao />} />
+            <Route path="/rescisoes/:id" element={<RescisaoFicha />} />
             <Route path="/orcamentos" element={<Orcamentos />} />
             <Route path="/busca" element={<Busca />} />
             {/* todas as contestações num quadro (equipe Renova: todas; imobiliária: as dela) */}

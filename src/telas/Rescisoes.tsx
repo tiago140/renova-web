@@ -97,7 +97,7 @@ export default function Rescisoes() {
 
 /** Fiador (Tiago, 05/12/2026): link próprio da rescisão, com a mesma visão do locatário. Nome fica na rescisão; CPF,
  *  WhatsApp e e-mail vão para o cofre (LGPD). Ao incluir, o fiador recebe o link por e-mail. */
-function FiadorDaRescisao({ r, aoFechar }: { r: Rescisao; aoFechar: () => void }) {
+export function FiadorDaRescisao({ r, aoFechar }: { r: Rescisao; aoFechar: () => void }) {
   const atual = useCarregar(async () => (await sb().rpc('rv_resc_fiador_ver', { p_rid: r.id })).data as
     { nome: string | null; cpf: string | null; whats: string | null; email: string | null; link: string | null } | null, [r.id]);
   const [f, setF] = useState({ nome: '', cpf: '', whats: '', email: '' });

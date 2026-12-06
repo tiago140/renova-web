@@ -23,8 +23,7 @@ export interface ItemMenu {
   icone: NomeIconePortal;
 }
 
-// Rescisões saiu do menu: a tela de Rescisões é a do portal (etapas, documentos, contas); de lá o botão
-// "Agendar vistoria de saída" abre /rescisoes/:id/agendar aqui. A rota /rescisoes continua existindo.
+// Rescisões voltou ao menu (05/12/2026): o módulo novo (visão geral, ficha, cálculo) fica no painel.
 // Dentro do portal quem desenha o menu é o portal (menu único, ver MENU_UNICO.md); estes menus valem para o modo demonstração.
 // Mesmos nomes, ícones e ordem do menu único do portal (gestao/app.js › NAV), só com as telas do painel.
 export const MENU_GESTOR: ItemMenu[] = [
@@ -36,6 +35,7 @@ export const MENU_GESTOR: ItemMenu[] = [
   { para: '/vistorias', nome: 'Vistorias', icone: 'list-check' },
   { para: '/correcao', nome: 'Correção', icone: 'file-check' },
   { para: '/contestacoes', nome: 'Contestações', icone: 'message-report' },
+  { para: '/rescisoes', nome: 'Rescisões', icone: 'key' },
   // Clientes
   { para: '/imobiliarias', nome: 'Imobiliárias', icone: 'building-community' },
   { para: '/imoveis', nome: 'Imóveis', icone: 'home' },
@@ -61,6 +61,7 @@ export const MENU_IMOB: ItemMenu[] = [
   // uma entrada só: a lista e a agenda são abas da mesma tela (AbasMinhasVistorias)
   { para: '/vistorias', nome: 'Minhas vistorias', icone: 'list-check' },
   { para: '/contestacoes', nome: 'Contestações', icone: 'message-report' },
+  { para: '/rescisoes', nome: 'Rescisões', icone: 'key' },
   { para: '/imoveis', nome: 'Imóveis', icone: 'home' },
   { para: '/personalizacao', nome: 'Personalização do laudo', icone: 'adjustments' },
 ];
