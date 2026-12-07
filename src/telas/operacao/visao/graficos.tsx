@@ -4,6 +4,7 @@
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
 import { ETAPAS, ROTULO_ETAPA, DICA_ETAPA, type Etapa, type PorEtapa } from '../../../dados/visao';
 import { dataLocal, rotuloTipo } from '../../../util';
+import { zoomApp } from '../../../util';
 
 // ---------------------------------------------------------------------------
 // Cores (tokens em visao.css; aqui só os nomes)
@@ -27,18 +28,18 @@ const BalaoCtx = createContext<{ mostrar: (x: number, y: number, c: ReactNode) =
 
 export function ProvedorBalao({ children }: { children: ReactNode }) {
   const [b, setB] = useState<Balao>(null);
-  const mostrar = useCallback((x: number, y: number, conteudo: ReactNode) => setB({ x, y, conteudo }), []);
+  const mostrar = useCallback((x: number, y: number, conteudo: ReactNode) => { const z = zoomApp(); setB({ x: x / z, y: y / z, conteudo }); }, []);
   const esconder = useCallback(() => setB(null), []);
   const api = useMemo(() => ({ mostrar, esconder }), [mostrar, esconder]);
   // mantém o balão dentro da tela
   const larg = 260;
-  const esq = b ? Math.max(8, Math.min(b.x + 14, window.innerWidth - larg - 8)) : 0;
-  const topo = b ? (b.y + 160 > window.innerHeight ? b.y - 14 : b.y + 16) : 0;
+  const esq = b ? Math.max(8, Math.min(b.x + 14, window.innerWidth / zoomApp() - larg - 8)) : 0;
+  const topo = b ? (b.y + 160 > window.innerHeight / zoomApp() ? b.y - 14 : b.y + 16) : 0;
   return (
     <BalaoCtx.Provider value={api}>
       {children}
       {b && (
-        <div className="vg-balao" role="tooltip" style={{ left: esq, top: topo, transform: b.y + 160 > window.innerHeight ? 'translateY(-100%)' : undefined }}>
+        <div className="vg-balao" role="tooltip" style={{ left: esq, top: topo, transform: b.y + 160 > window.innerHeight / zoomApp() ? 'translateY(-100%)' : undefined }}>
           {b.conteudo}
         </div>
       )}

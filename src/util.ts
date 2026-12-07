@@ -215,3 +215,10 @@ export const mensagemErro = (e: unknown) => {
   if (e && typeof e === 'object' && 'message' in e) return String((e as { message: unknown }).message);
   return 'Algo deu errado. Tente de novo.';
 };
+
+/** Zoom interno do painel (telas a 90% no computador; ver estilo.css). Coordenadas do ponteiro e da janela vêm em
+ *  pixels reais; o que é posicionado por estilo dentro da área com zoom precisa dividir por este fator. */
+export function zoomApp(): number {
+  const z = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--zoom-app'));
+  return z > 0 ? z : 1;
+}

@@ -1,23 +1,24 @@
 // Peças pequenas de gráfico da tela Vistorias (HTML/CSS, sem biblioteca), no mesmo desenho da Visão geral:
 // balão no ponteiro e no foco, legenda com texto, barra empilhada com 2 px de vão e "Ver como tabela".
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { zoomApp } from '../../util';
 
 type Balao = { x: number; y: number; conteudo: ReactNode } | null;
 const Ctx = createContext<{ mostrar: (x: number, y: number, c: ReactNode) => void; esconder: () => void }>({ mostrar: () => {}, esconder: () => {} });
 
 export function ProvedorBalao({ children }: { children: ReactNode }) {
   const [b, setB] = useState<Balao>(null);
-  const mostrar = useCallback((x: number, y: number, conteudo: ReactNode) => setB({ x, y, conteudo }), []);
+  const mostrar = useCallback((x: number, y: number, conteudo: ReactNode) => { const z = zoomApp(); setB({ x: x / z, y: y / z, conteudo }); }, []);
   const esconder = useCallback(() => setB(null), []);
   const api = useMemo(() => ({ mostrar, esconder }), [mostrar, esconder]);
   const larg = 260;
-  const cima = b ? b.y + 150 > window.innerHeight : false;
+  const cima = b ? b.y + 150 > window.innerHeight / zoomApp() : false;
   return (
     <Ctx.Provider value={api}>
       {children}
       {b && (
         <div className="vt-balao" role="tooltip"
-          style={{ left: Math.max(8, Math.min(b.x + 14, window.innerWidth - larg - 8)), top: cima ? b.y - 14 : b.y + 16, transform: cima ? 'translateY(-100%)' : undefined }}>
+          style={{ left: Math.max(8, Math.min(b.x + 14, window.innerWidth / zoomApp() - larg - 8)), top: cima ? b.y - 14 : b.y + 16, transform: cima ? 'translateY(-100%)' : undefined }}>
           {b.conteudo}
         </div>
       )}

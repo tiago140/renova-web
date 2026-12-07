@@ -1041,3 +1041,13 @@ tr.vt-cancelada > td:first-child { box-shadow: inset 4px 0 0 var(--cancelada); }
 .selo.cq-locador { background: #182F50; color: #fff; }
 .selo.cq-locatario { background: #B4480C; color: #fff; }
 .selo.cq-indef { background: var(--soft); color: var(--suave); }
+
+/* Telas internas a 90% no computador (Tiago, 06/12/2026): em 100% tudo ficava grande demais. Só o painel interno;
+   páginas de cliente (vistoria na web, agendamento, papel timbrado) continuam em 100%. Mapas e o visualizador de fotos
+   voltam a 100% por dentro, porque calculam posição do ponteiro em pixels reais. */
+@media (min-width: 900px) {
+  :root { --zoom-app: .9; }
+  .app, .fundo-modal { zoom: var(--zoom-app); }
+  .app { min-height: calc(100vh / var(--zoom-app)); }
+  .app .leaflet-container, .fundo-modal .leaflet-container, .app .lightbox { zoom: calc(1 / var(--zoom-app)); }
+}

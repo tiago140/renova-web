@@ -12,7 +12,7 @@ import { FiadorDaRescisao } from '../Rescisoes';
 import { AcoesEtapa, Contas, Encerrar, EnviarDocumento, Mensagem, NotaClientesCard, SituacaoRescisao } from './Operacao';
 import type { Rescisao } from '../../dados/tipos';
 import {
-  FAIXA, GARANTIA, ORIGEM, PAPEL, RESPONSAVEL, TIPOS_OCORRENCIA, abordagem, brl, carregarFicha, ddmm, difDias, estadoEtapa,
+  FAIXA, faixaVista, motivoFaixa, GARANTIA, ORIGEM, PAPEL, RESPONSAVEL, TIPOS_OCORRENCIA, abordagem, brl, carregarFicha, ddmm, difDias, estadoEtapa,
   etapaAtual, frasePrazo, totalCalculo, type Ficha as TFicha, type ItemCalculo, type Ocorrencia,
 } from './dados';
 import { Semaforo } from './Semaforo';
@@ -61,20 +61,22 @@ export default function Ficha() {
 
 function Resumo({ d }: { d: TFicha }) {
   const r = d.r;
-  const [fx, cor] = FAIXA[d.saude.faixa];
+  const faixa = faixaVista(d.saude, d.situacao); const puxou = motivoFaixa(d.saude, d.situacao);
+  const [fx, cor] = FAIXA[faixa];
   const at = etapaAtual(d.etapas);
   const p = frasePrazo({ ...r, etapas: d.etapas });
   return (
     <div className="rs-resumo">
-      <section className={`card rs-saude-card faixa-${d.saude.faixa}`}>
+      <section className={`card rs-saude-card faixa-${faixa}`}>
         <div className="linha-entre">
           <h2>Saúde da rescisão</h2>
           <span className={`selo ${cor}`}>{fx}</span>
         </div>
         <div className="rs-farol">
-          <Semaforo faixa={d.saude.faixa} tam={132} />
+          <Semaforo faixa={faixa} tam={132} />
           <div>
-            <div className={`rs-farol-fx faixa-${d.saude.faixa}`}>{fx}</div>
+            <div className={`rs-farol-fx faixa-${faixa}`}>{fx}</div>
+            {puxou && <div className="rs-farol-pq">{puxou}: pesa mais que a nota.</div>}
             <div className="rs-nota"><b>{d.saude.nota}</b><span>de 100 · quanto maior, mais chance de virar problema</span></div>
           </div>
         </div>

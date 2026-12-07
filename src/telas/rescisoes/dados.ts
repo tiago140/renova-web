@@ -102,6 +102,20 @@ export function frasePrazo(r: Pick<LinhaResc, 'etapas' | 'chaves_em' | 'status' 
   return { texto: `${chaves}${e.nome} até ${ddmm(e.prazo)} (${d} ${d === 1 ? 'dia' : 'dias'})`, tom: d <= 2 ? 'aviso' : 'ok' };
 }
 
+/** Faixa que a tela mostra: a pior entre a nota de saúde e a situação. Com conflito nunca aparece verde
+ *  nem amarelo; risco iminente e sinistro nunca aparecem verdes (Tiago, 06/12/2026). */
+export function faixaVista(saude: Saude, situacao?: SituacaoInfo | null): Saude['faixa'] {
+  if (saude.faixa === 'encerrada' || saude.faixa === 'critica') return saude.faixa;
+  const s = situacao?.valor;
+  if (s === 'conflito') return 'critica';
+  if (s === 'risco' || s === 'sinistro') return 'atencao';
+  return saude.faixa;
+}
+/** Quando a situação puxou a faixa para cima da nota, a frase que explica isso. */
+export function motivoFaixa(saude: Saude, situacao?: SituacaoInfo | null): string {
+  return faixaVista(saude, situacao) !== saude.faixa && situacao ? `Situação: ${SITUACAO[situacao.valor].nome}` : '';
+}
+
 export const FAIXA: Record<Saude['faixa'], [string, string]> = {
   bem: ['Indo bem', 'selo-verde'], atencao: ['Atenção', 'selo-laranja'], critica: ['Crítica', 'selo-vermelho'], encerrada: ['Encerrada', ''],
 };

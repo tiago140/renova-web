@@ -8,7 +8,7 @@ import { Icone } from '../../ui/Icone';
 import { Carregando, Erro, FalhaAtualizar, Vazio, useCarregar } from '../../ui/comum';
 import { FiadorDaRescisao } from '../Rescisoes';
 import type { Rescisao } from '../../dados/tipos';
-import { FAIXA, SITUACAO, type Situacao, carregarPainel, ddmm, difDias, estadoEtapa, etapaAtual, frasePrazo, type LinhaResc } from './dados';
+import { FAIXA, faixaVista, motivoFaixa, SITUACAO, type Situacao, carregarPainel, ddmm, difDias, estadoEtapa, etapaAtual, frasePrazo, type LinhaResc } from './dados';
 import { Carinha } from './Semaforo';
 import './rescisoes.css';
 
@@ -41,8 +41,8 @@ export default function VisaoGeral() {
     const ativas = doEscopo.filter((r) => r.status === 'ativa');
     return {
       ativas: ativas.length,
-      criticas: ativas.filter((r) => r.saude.faixa === 'critica').length,
-      atencao: ativas.filter((r) => r.saude.faixa === 'atencao').length,
+      criticas: ativas.filter((r) => faixaVista(r.saude, r.situacao) === 'critica').length,
+      atencao: ativas.filter((r) => faixaVista(r.saude, r.situacao) === 'atencao').length,
       ocorrencias: ativas.reduce((s, r) => s + r.ocorrencias, 0),
       atrasadas: ativas.filter((r) => frasePrazo(r).tom === 'ruim').length,
       chavesSemAcerto: ativas.filter((r) => r.chaves_em && etapaAtual(r.etapas).e).length,
@@ -67,7 +67,7 @@ export default function VisaoGeral() {
     const ns = doEscopo.flatMap((r) => r.nota_clientes?.itens.map((i) => i.nota) ?? []);
     return ns.length ? { media: ns.reduce((a, b) => a + b, 0) / ns.length, n: ns.length } : null;
   }, [doEscopo]);
-  const hojeLista = useMemo(() => doEscopo.filter((r) => r.status === 'ativa' && (r.saude.nota >= 30 || frasePrazo(r).tom === 'ruim' || r.duplicada))
+  const hojeLista = useMemo(() => doEscopo.filter((r) => r.status === 'ativa' && (r.saude.nota >= 30 || faixaVista(r.saude, r.situacao) !== 'bem' || frasePrazo(r).tom === 'ruim' || r.duplicada))
     .sort((a, b) => b.saude.nota - a.saude.nota).slice(0, 5), [doEscopo]);
 
   const filtradas = useMemo(() => {
@@ -134,7 +134,7 @@ export default function VisaoGeral() {
                     {hojeLista.map((r) => (
                       <li key={r.id}>
                         <Link to={`/rescisoes/${r.id}`}>
-                          <Carinha faixa={r.saude.faixa} tam={26} /><span className={`selo ${FAIXA[r.saude.faixa][1]}`}>{r.saude.nota}</span>
+                          <Carinha faixa={faixaVista(r.saude, r.situacao)} tam={26} /><span className={`selo ${FAIXA[faixaVista(r.saude, r.situacao)][1]}`}>{r.saude.nota}</span>
                           <b>nº {r.numero}</b> · {r.imovel}
                           <span className="suave"> — {r.duplicada ? 'outra rescisão ativa no mesmo imóvel' : frasePrazo(r).tom === 'ruim' ? frasePrazo(r).texto : r.saude.fatores[0]?.fator}</span>
                         </Link>
@@ -187,7 +187,8 @@ const PAPEIS: [string, string][] = [['inquilino', 'Locatário'], ['locador', 'Pr
 function Cartao({ r, gestor, abrir, fiador, agendar }: { r: LinhaResc; gestor: boolean; abrir: () => void; fiador: () => void; agendar: () => void }) {
   const at = etapaAtual(r.etapas);
   const p = frasePrazo(r);
-  const [fx, cor] = FAIXA[r.saude.faixa];
+  const faixa = faixaVista(r.saude, r.situacao); const puxou = motivoFaixa(r.saude, r.situacao);
+  const [fx, cor] = FAIXA[faixa];
   const ativa = r.status === 'ativa';
   return (
     <article className={`card rs-cartao ${r.situacao ? SITUACAO[r.situacao.valor].cls : ''}`} onClick={abrir} role="link" tabIndex={0} onKeyDown={(e) => e.key === 'Enter' && abrir()}>
@@ -201,7 +202,7 @@ function Cartao({ r, gestor, abrir, fiador, agendar }: { r: LinhaResc; gestor: b
           {r.situacao && <span className={`rs-sit ${SITUACAO[r.situacao.valor].cls}`} title={`${r.situacao.motivo ?? ''} (${r.situacao.origem === 'ia' ? 'Nova (IA)' : r.situacao.origem === 'equipe' ? 'equipe' : 'regras'})`}>
             {r.situacao.origem === 'ia' && <span className="rs-ia">IA</span>}{SITUACAO[r.situacao.valor].nome}</span>}
           <div className="rs-lado-n">
-            {ativa && <span className="rs-saude-mini" title={r.saude.fatores.map((f) => `${f.fator} (+${f.pontos})`).join('\n') || 'Nada pesando'}><Carinha faixa={r.saude.faixa} tam={54} /><span className="rs-saude-txt"><span className={`selo ${cor}`}>{fx}</span><span><b>{r.saude.nota}</b><span className="suave mini"> de 100</span></span></span></span>}
+            {ativa && <span className="rs-saude-mini" title={[puxou && `${puxou} (pesa mais que a nota)`, ...r.saude.fatores.map((f) => `${f.fator} (+${f.pontos})`)].filter(Boolean).join('\n') || 'Nada pesando'}><Carinha faixa={faixa} tam={54} /><span className="rs-saude-txt"><span className={`selo ${cor}`}>{fx}</span><span><b>{r.saude.nota}</b><span className="suave mini"> de 100</span></span></span></span>}
             {r.nota_clientes && <span className="rs-nota-cli" title={`Nota dos clientes: ${r.nota_clientes.n} avaliação(ões)`}>★ {String(r.nota_clientes.media).replace('.', ',')}</span>}
           </div>
         </div>

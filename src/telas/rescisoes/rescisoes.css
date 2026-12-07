@@ -218,3 +218,9 @@
 .rs-cartao .rs-carinha.faixa-critica { animation: rs-treme 1.8s ease-in-out infinite; }
 @keyframes rs-treme { 0%, 86%, 100% { transform: rotate(0); } 89% { transform: rotate(-9deg); } 92% { transform: rotate(9deg); } 95% { transform: rotate(-6deg); } }
 @media (prefers-reduced-motion: reduce) { .rs-cartao .rs-carinha.faixa-critica { animation: none; } }
+.rs-farol-pq { font-size: .85rem; font-weight: 600; color: var(--rs-aviso); margin-top: 2px; }
+/* Carinha, selo e nota sempre na mesma posição em todos os cartões; a estrela dos clientes fica à esquerda. */
+.rs-lado { min-width: 172px; }
+.rs-lado-n { flex-direction: row-reverse; justify-content: flex-start; }
+.rs-saude-mini { display: grid; grid-template-columns: 54px 92px; align-items: center; gap: 10px; }
+.rs-saude-txt { align-items: flex-end; width: 92px; }
