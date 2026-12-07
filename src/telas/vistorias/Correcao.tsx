@@ -282,7 +282,7 @@ export default function Correcao() {
           {selLinhas.some((l) => l.etapa !== 'liberada') && <button className="btn btn-ok-claro" onClick={() => setLiberarLote(true)}><Icone nome="ok" tam={16} />Liberar selecionadas</button>}
           <button className="btn" onClick={() => abrirVarias(selLinhas.slice(0, 12))}><Icone nome="link" tam={16} />Abrir em abas</button>
           <button className="btn btn-primario" onClick={() => setPedirNova(true)}><Icone nome="ia" tam={16} />Corrigir com a NOVA</button>
-          {conta.master && selLinhas.some((l) => l.etapa !== 'liberada') && <button className="btn" onClick={() => setDescreverLote(true)}><Icone nome="ia" tam={16} />Descrever sem texto (fotos)</button>}
+          {conta.master && selLinhas.some((l) => l.etapa !== 'liberada') && <button className="btn" onClick={() => setDescreverLote(true)}><Icone nome="ia" tam={16} />Correção completa (fotos)</button>}
           {souDono && selPendentes.length > 0 && <button className="btn btn-perigo" onClick={() => setExcluirLote(true)}><Icone nome="lixo" tam={16} />Excluir pendentes ({selPendentes.length})</button>}
         </div>
       )}
