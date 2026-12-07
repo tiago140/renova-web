@@ -15,6 +15,7 @@ import {
   FAIXA, GARANTIA, ORIGEM, PAPEL, RESPONSAVEL, TIPOS_OCORRENCIA, abordagem, brl, carregarFicha, ddmm, difDias, estadoEtapa,
   etapaAtual, frasePrazo, totalCalculo, type Ficha as TFicha, type ItemCalculo, type Ocorrencia,
 } from './dados';
+import { Semaforo } from './Semaforo';
 import './rescisoes.css';
 
 const ABAS = [['andamento', 'Andamento'], ['ocorrencias', 'Ocorrências'], ['calculo', 'Cálculo'], ['documentos', 'Documentos'], ['dados', 'Dados']] as const;
@@ -70,7 +71,13 @@ function Resumo({ d }: { d: TFicha }) {
           <h2>Saúde da rescisão</h2>
           <span className={`selo ${cor}`}>{fx}</span>
         </div>
-        <div className="rs-nota"><b>{d.saude.nota}</b><span>de 100 · quanto maior, mais chance de virar problema</span></div>
+        <div className="rs-farol">
+          <Semaforo faixa={d.saude.faixa} tam={132} />
+          <div>
+            <div className={`rs-farol-fx faixa-${d.saude.faixa}`}>{fx}</div>
+            <div className="rs-nota"><b>{d.saude.nota}</b><span>de 100 · quanto maior, mais chance de virar problema</span></div>
+          </div>
+        </div>
         <div className="rs-medidor" aria-hidden><span style={{ width: `${d.saude.nota}%` }} /><i style={{ left: '30%' }} /><i style={{ left: '60%' }} /></div>
         {d.saude.fatores.length ? (
           <ul className="rs-fatores">{d.saude.fatores.map((f) => <li key={f.fator}><span>{f.fator}</span><b>+{f.pontos}</b></li>)}</ul>

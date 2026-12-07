@@ -9,6 +9,7 @@ import { Carregando, Erro, FalhaAtualizar, Vazio, useCarregar } from '../../ui/c
 import { FiadorDaRescisao } from '../Rescisoes';
 import type { Rescisao } from '../../dados/tipos';
 import { FAIXA, SITUACAO, type Situacao, carregarPainel, ddmm, difDias, estadoEtapa, etapaAtual, frasePrazo, type LinhaResc } from './dados';
+import { Semaforo } from './Semaforo';
 import './rescisoes.css';
 
 const ORDENS = {
@@ -133,7 +134,7 @@ export default function VisaoGeral() {
                     {hojeLista.map((r) => (
                       <li key={r.id}>
                         <Link to={`/rescisoes/${r.id}`}>
-                          <span className={`selo ${FAIXA[r.saude.faixa][1]}`}>{r.saude.nota}</span>
+                          <Semaforo faixa={r.saude.faixa} tam={30} /><span className={`selo ${FAIXA[r.saude.faixa][1]}`}>{r.saude.nota}</span>
                           <b>nº {r.numero}</b> · {r.imovel}
                           <span className="suave"> — {r.duplicada ? 'outra rescisão ativa no mesmo imóvel' : frasePrazo(r).tom === 'ruim' ? frasePrazo(r).texto : r.saude.fatores[0]?.fator}</span>
                         </Link>
@@ -200,7 +201,7 @@ function Cartao({ r, gestor, abrir, fiador, agendar }: { r: LinhaResc; gestor: b
           {r.situacao && <span className={`rs-sit ${SITUACAO[r.situacao.valor].cls}`} title={`${r.situacao.motivo ?? ''} (${r.situacao.origem === 'ia' ? 'Nova (IA)' : r.situacao.origem === 'equipe' ? 'equipe' : 'regras'})`}>
             {r.situacao.origem === 'ia' && <span className="rs-ia">IA</span>}{SITUACAO[r.situacao.valor].nome}</span>}
           <div className="rs-lado-n">
-            {ativa && <span className="rs-saude-mini" title={r.saude.fatores.map((f) => `${f.fator} (+${f.pontos})`).join('\n') || 'Nada pesando'}><span className={`selo ${cor}`}>{fx}</span> <b>{r.saude.nota}</b><span className="suave mini">/100</span></span>}
+            {ativa && <span className="rs-saude-mini" title={r.saude.fatores.map((f) => `${f.fator} (+${f.pontos})`).join('\n') || 'Nada pesando'}><Semaforo faixa={r.saude.faixa} tam={46} /><span className="rs-saude-txt"><span className={`selo ${cor}`}>{fx}</span><span><b>{r.saude.nota}</b><span className="suave mini"> de 100</span></span></span></span>}
             {r.nota_clientes && <span className="rs-nota-cli" title={`Nota dos clientes: ${r.nota_clientes.n} avaliação(ões)`}>★ {String(r.nota_clientes.media).replace('.', ',')}</span>}
           </div>
         </div>

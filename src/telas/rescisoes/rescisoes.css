@@ -198,3 +198,19 @@
 .rs-notas li { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; border-bottom: 1px dashed var(--rs-linha); padding-bottom: 4px; }
 .rs-notas li p { grid-column: 1 / -1; margin: 0; color: var(--suave); font-style: italic; }
 .rs-notas b.ok { color: var(--rs-ok); } .rs-notas b.aviso { color: var(--rs-aviso); } .rs-notas b.ruim { color: var(--rs-ruim); }
+
+/* Semáforo da nota de saúde */
+.rs-semaforo { flex-shrink: 0; display: block; }
+.rs-semaforo.grande { filter: drop-shadow(0 4px 10px rgba(15, 31, 54, .25)); }
+.rs-luz-halo { transform-box: fill-box; transform-origin: center; animation: rs-pisca 1.6s ease-in-out infinite; }
+@keyframes rs-pisca { 0%, 100% { transform: scale(.85); opacity: .15; } 50% { transform: scale(1.25); opacity: .5; } }
+@media (prefers-reduced-motion: reduce) { .rs-luz-halo { animation: none; } }
+.rs-farol { display: flex; align-items: center; gap: 18px; margin: 6px 0 2px; }
+.rs-farol .rs-nota { flex-wrap: wrap; }
+.rs-farol .rs-nota b { font-size: 3.4rem; }
+.rs-farol-fx { font-family: var(--titulo); font-weight: 800; font-size: 1.5rem; line-height: 1.1; color: var(--rs-ok); text-transform: uppercase; letter-spacing: .02em; }
+.rs-farol-fx.faixa-atencao { color: var(--rs-aviso); } .rs-farol-fx.faixa-critica { color: var(--rs-ruim); } .rs-farol-fx.faixa-encerrada { color: var(--suave); }
+.rs-saude-mini { gap: 8px; }
+.rs-saude-txt { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
+.rs-saude-txt b { font-size: 1.35rem; line-height: 1; }
+.rs-hoje li a { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
