@@ -20,6 +20,7 @@ import { Icone } from '../../ui/Icone';
 import { Carregando, Erro, FalhaAtualizar, Modal, useAviso, useCarregar } from '../../ui/comum';
 import { hojeIso, mensagemErro, rotuloTipo, semAcento, somarDias } from '../../util';
 import { iniciais, LETRA_TIPO, nomeImob, nomeLugar } from './rotulos';
+import { ModalApagarLote, useSouDono } from '../../ui/ApagarVistoria';
 import './correcao.css';
 
 type Visao = 'quadro' | 'lista' | 'prazo' | 'pessoas';
@@ -175,6 +176,8 @@ export default function Correcao() {
   // Marcar/desmarcar várias de uma vez (cabeçalho da coluna do Quadro, "Selecionar todas" da barra).
   const marcarVarias = (ids: string[], marcar: boolean) => setSel((s) => { const n = new Set(s); ids.forEach((id) => (marcar ? n.add(id) : n.delete(id))); return n; });
   const [liberarLote, setLiberarLote] = useState(false);
+  const souDono = useSouDono(); const [excluirLote, setExcluirLote] = useState(false);
+  const selPendentes = selLinhas.filter((l) => l.etapa === 'pendente');
   // "Selecionar para a NOVA": as que estão na tela, abertas, que a NOVA ainda não revisou nem está revisando
   const paraNova = linhas.filter((l) => (l.etapa === 'pendente' || l.etapa === 'correcao') && !l.ia_em && !l.ia_progresso);
 
@@ -276,6 +279,7 @@ export default function Correcao() {
           {selLinhas.some((l) => l.etapa !== 'liberada') && <button className="btn btn-ok-claro" onClick={() => setLiberarLote(true)}><Icone nome="ok" tam={16} />Liberar selecionadas</button>}
           <button className="btn" onClick={() => abrirVarias(selLinhas.slice(0, 12))}><Icone nome="link" tam={16} />Abrir em abas</button>
           <button className="btn btn-primario" onClick={() => setPedirNova(true)}><Icone nome="ia" tam={16} />Corrigir com a NOVA</button>
+          {souDono && selPendentes.length > 0 && <button className="btn btn-perigo" onClick={() => setExcluirLote(true)}><Icone nome="lixo" tam={16} />Excluir pendentes ({selPendentes.length})</button>}
         </div>
       )}
       {pedirNova && (
@@ -284,6 +288,7 @@ export default function Correcao() {
             aviso(res.modo === 'agora' ? `A NOVA começou a corrigir ${res.vistorias} ${res.vistorias === 1 ? 'vistoria' : 'vistorias'} agora.`
               : `${res.vistorias} ${res.vistorias === 1 ? 'vistoria foi' : 'vistorias foram'} para a fila da NOVA (até 1 h).`); }} />
       )}
+      {excluirLote && <ModalApagarLote ids={selPendentes.map((l) => l.vistoria_id)} aoFechar={(mudou) => { setExcluirLote(false); if (mudou) { setSel(new Set()); recarregar(); } }} />}
       {liberarLote && <ModalLiberarLote ls={selLinhas.filter((l) => l.etapa !== 'liberada')} aoFechar={(mudou) => { setLiberarLote(false); if (mudou) { setSel(new Set()); recarregar(); } }} />}
       {liberarL && <ModalLiberarCartao l={liberarL} aoFechar={() => setLiberarL(null)} aoLiberar={() => { setLiberarL(null); recarregar(); }} />}
       {est.hist && <Historico id={est.hist} p={p} presenca={presenca} agora={agora} aoFechar={() => est.mudar({ hist: null })} aoMudou={r.recarregar} />}
