@@ -2,7 +2,7 @@
 // painel-ia, descrever_item). A NOVA escreve cada item do zero pelas fotos; o texto entra como correção da IA "a conferir"
 // (origem ia, tipo fato, situação aplicada), então fica para a revisão humana aceitar ou desfazer item por item.
 // Uma descrição por item, uma vez só (rv_ia_descricoes): repetir o lote não gasta de novo.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { dados } from '../../dados';
 import { sb } from '../../dados/supabase';
 import { DEMO } from '../../config';
@@ -53,6 +53,14 @@ export function ModalDescreverLote({ vistorias, aoFechar }: { vistorias: { id: s
   const [linhas, setLinhas] = useState<Alvo[] | null>(null);
   const [fase, setFase] = useState<'conferir' | 'rodando' | 'fim'>('conferir');
   const parar = useRef(false);
+  // Enquanto roda, o navegador pergunta antes de recarregar ou fechar a aba: em 07/12/2026 o lote parou no 3º item
+  // porque a página foi recarregada logo depois de começar.
+  useEffect(() => {
+    if (fase !== 'rodando') return;
+    const segurar = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = ''; };
+    window.addEventListener('beforeunload', segurar);
+    return () => window.removeEventListener('beforeunload', segurar);
+  }, [fase]);
   const alvos = linhas ?? lev.dados ?? [];
   const feitos = alvos.filter((a) => a.estado === 'ok').length; const falhas = alvos.filter((a) => a.estado === 'falhou');
   const porVistoria = vistorias.map((v) => ({ ...v, n: alvos.filter((a) => a.vistoria_id === v.id).length }));
@@ -94,7 +102,7 @@ export function ModalDescreverLote({ vistorias, aoFechar }: { vistorias: { id: s
             {!alvos.length && <div className="aviso">Nenhum item sem texto com foto nessas vistorias.</div>}
             {fase !== 'conferir' && (
               <>
-                <div><b>{feitos} de {alvos.length}</b> descritos{falhas.length ? ` · ${falhas.length} com falha` : ''}{fase === 'rodando' ? ' · deixe esta aba aberta até terminar' : ''}</div>
+                <div><b>{feitos} de {alvos.length}</b> descritos{falhas.length ? ` · ${falhas.length} com falha` : ''}{fase === 'rodando' ? ' · não recarregue nem feche esta aba até terminar' : ''}</div>
                 <div style={{ height: 8, borderRadius: 4, background: 'var(--line)', overflow: 'hidden' }}><div style={{ width: `${alvos.length ? (100 * (feitos + falhas.length)) / alvos.length : 0}%`, height: '100%', background: 'var(--brand)' }} /></div>
                 {falhas.length > 0 && <div className="pequeno" style={{ maxHeight: 140, overflow: 'auto' }}>{falhas.map((a) => <div key={a.vistoria_id + a.item_id}>{a.codigo} · {a.ambiente} › {a.item}: {a.msg}</div>)}</div>}
               </>
