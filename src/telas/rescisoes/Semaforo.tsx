@@ -16,3 +16,25 @@ export function Semaforo({ faixa, tam = 96 }: { faixa: Saude['faixa']; tam?: num
     </svg>
   );
 }
+
+const ROSTO: Record<Saude['faixa'], { fundo: string; borda: string; traco: string; nome: string }> = {
+  bem: { fundo: '#bfe8cf', borda: '#1e8a4c', traco: '#0f5a30', nome: 'feliz: indo bem' },
+  atencao: { fundo: '#fbd88a', borda: '#b9770e', traco: '#6e4605', nome: 'séria: atenção' },
+  critica: { fundo: '#f6b5b0', borda: '#c0392b', traco: '#7a1d14', nome: 'brava: crítica' },
+  encerrada: { fundo: '#e3e7ee', borda: '#9aa5b5', traco: '#5e6b7e', nome: 'neutra: encerrada' },
+};
+
+/** Carinha da nota de saúde, para os cartões da lista: feliz (verde), séria (amarela) ou brava (vermelha). */
+export function Carinha({ faixa, tam = 48 }: { faixa: Saude['faixa']; tam?: number }) {
+  const c = ROSTO[faixa];
+  return (
+    <svg className={`rs-carinha faixa-${faixa}`} width={tam} height={tam} viewBox="0 0 104 104" role="img" aria-label={`Carinha ${c.nome}`}>
+      <circle cx="52" cy="52" r="46" fill={c.fundo} stroke={c.borda} strokeWidth="5" />
+      <circle cx="36" cy={faixa === 'critica' ? 46 : 42} r="6.5" fill={c.traco} /><circle cx="68" cy={faixa === 'critica' ? 46 : 42} r="6.5" fill={c.traco} />
+      {faixa === 'critica' && <g stroke={c.traco} strokeWidth="5.5" strokeLinecap="round"><line x1="24" y1="30" x2="44" y2="37" /><line x1="80" y1="30" x2="60" y2="37" /></g>}
+      {faixa === 'bem' ? <path d="M29 60 Q52 86 75 60" fill="none" stroke={c.traco} strokeWidth="6" strokeLinecap="round" />
+        : faixa === 'critica' ? <path d="M30 78 Q52 58 74 78" fill="none" stroke={c.traco} strokeWidth="6" strokeLinecap="round" />
+        : <line x1="32" y1="68" x2="72" y2="68" stroke={c.traco} strokeWidth="6" strokeLinecap="round" />}
+    </svg>
+  );
+}

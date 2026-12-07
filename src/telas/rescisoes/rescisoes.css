@@ -214,3 +214,7 @@
 .rs-saude-txt { display: flex; flex-direction: column; align-items: flex-end; gap: 1px; }
 .rs-saude-txt b { font-size: 1.35rem; line-height: 1; }
 .rs-hoje li a { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.rs-carinha { flex-shrink: 0; display: block; }
+.rs-cartao .rs-carinha.faixa-critica { animation: rs-treme 1.8s ease-in-out infinite; }
+@keyframes rs-treme { 0%, 86%, 100% { transform: rotate(0); } 89% { transform: rotate(-9deg); } 92% { transform: rotate(9deg); } 95% { transform: rotate(-6deg); } }
+@media (prefers-reduced-motion: reduce) { .rs-cartao .rs-carinha.faixa-critica { animation: none; } }
