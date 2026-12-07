@@ -44,7 +44,7 @@ export default function Externo() {
           </div>
           <h1>{titulo}</h1>
           <p><b style={{ color: '#fff' }}>{d.vistoria.endereco}</b></p>
-          <p>Vistoria de {rotuloTipo(d.vistoria.tipo).toLowerCase()} · {dataBr(d.vistoria.data)}{d.vistoria.vistoriador ? ` · ${d.vistoria.vistoriador}` : ''}</p>
+          <p>Vistoria de {rotuloTipo(d.vistoria.tipo).toLowerCase()} · {dataBr(d.vistoria.data)}</p>{/* o vistoriador nunca aparece no cabeçalho (Tiago, 07/12/2026) */}
           <div className="ext-prazo"><Icone nome="relogio" tam={16} />{d.link.vencido ? `Prazo encerrado em ${dataHoraBr(d.link.expira_em)} · consulta do que foi enviado` : `Este link vale até ${dataHoraBr(d.link.expira_em)} (${prazoRestante(d.link.expira_em)})`}</div>
         </div>
       </header>

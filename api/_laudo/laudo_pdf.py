@@ -1408,10 +1408,9 @@ def _destaques(laudo, n_amb, n_itens, n_midias, pers=None):
     dias = _dias_prazo(tirar("prazo_contestacao", "prazo"))
     metragem = tirar("metragem", "metragem", "área")
     data_hora = tirar("data_hora", "data e hora", "data da vistoria")
-    vistoriador = tirar("vistoriador", "vistoriador")
-    # vistoria em equipe: um vistoriador por linha (o líder primeiro); o rótulo vai para o plural
-    rot_vist = "Vistoriadores" if "\n" in str(vistoriador or "") else "Vistoriador(a)"
-    vistoriador = "<br/>".join(x for x in str(vistoriador or "").split("\n") if x.strip())
+    # O vistoriador NUNCA aparece no cabeçalho (Tiago, 07/12/2026): sai da lista de dados e não é impresso aqui.
+    # Quem vistoriou continua só no bloco de assinaturas, no fim do documento.
+    tirar("vistoriador", "vistoriador")
     solicitante = tirar("solicitante", "solicitante")
     data_laudo = tirar("data_laudo", "data do laudo")
     impresso = laudo.get("impresso_em") or datetime.now().strftime("%d/%m/%Y %H:%M")
@@ -1421,17 +1420,15 @@ def _destaques(laudo, n_amb, n_itens, n_midias, pers=None):
     nome_imob = ((pers or {}).get("nome_exibicao") or "").strip() or unescape(solicitante or "")
     if nome_imob:
         tirar("revisao", "revisão", "revisao")   # quem revisou não vai no laudo impresso
-        resto = ([("Data do laudo", data_laudo, estilo_destaque)]
-                 + ([("Garantia", garantia, estilo_destaque)] if com_garantia else []))
         linhas = [[("Data e hora da vistoria", data_hora, estilo_destaque),
-                   (rot_vist, vistoriador, estilo_destaque), ("Metragem", metragem, estilo_metragem)]]
-        linhas += [resto[i:i + 3] for i in range(0, len(resto), 3)]
-    else:
-        linhas = [[("Data e hora da vistoria", data_hora, estilo_destaque),
-                   (rot_vist, vistoriador, estilo_destaque), ("Solicitante", solicitante, estilo_destaque)],
-                  [("Data do laudo", data_laudo, estilo_destaque), ("Metragem", metragem, estilo_metragem)]]
+                   ("Data do laudo", data_laudo, estilo_destaque), ("Metragem", metragem, estilo_metragem)]]
         if com_garantia:
             linhas.append([("Garantia", garantia, estilo_destaque)])
+    else:
+        linhas = [[("Data e hora da vistoria", data_hora, estilo_destaque),
+                   ("Solicitante", solicitante, estilo_destaque), ("Metragem", metragem, estilo_metragem)],
+                  [("Data do laudo", data_laudo, estilo_destaque)]
+                  + ([("Garantia", garantia, estilo_destaque)] if com_garantia else [])]
     # partes do contrato na 1ª faixa (Locador, Locatário, Fiador…), como no padrão antigo do Tiago (30/10/2026)
     # um nome por linha, com um marcador na cor do papel (dois locadores não se confundem com um só)
     partes = [(r, NomesDoPapel(v, cor_papel(r), estilo_destaque), estilo_destaque)
