@@ -45,6 +45,8 @@ export interface LinhaV {
   origem: 'vistoria' | 'agenda';
   /** Vistoria cancelada (rv_agendas_canceladas): só aparece na lista, em laranja; fora das contas. */
   cancelada?: { motivo: string | null; por_tipo: string; em: string } | null;
+  /** Base da saída/revistoria no agendamento (só equipe; rv_agenda_base_info): PDF anexado, vistoria nossa ligada, ZIP de fotos. */
+  base?: { pdf: boolean; origem: boolean; zip: boolean } | null;
   /** id da vistoria do app ou do agendamento */
   chave: string;
   vistoria_id: string | null;
@@ -326,6 +328,7 @@ export async function carregarPainel(de: string, ate: string, f: FiltrosV, escop
       sb().rpc('rv_canceladas_periodo', { p_de: de, p_ate: ate, p_imob_id: null }),
     ]);
     const painel = ok(p, 'ler as vistorias');
+    await juntarBase(painel.linhas);
     return { ...painel, linhas: [...painel.linhas, ...linhasCanceladas(c.error ? [] : (c.data as Cancelada[] | null) ?? [], filtros)] };
   }
   // imobiliária: a agenda dela vai até 92 dias por chamada
@@ -385,4 +388,18 @@ function linhasCanceladas(cs: Cancelada[], f: FiltrosV, imobNome: string | null 
       refazer_pendentes: 0, contestacoes_abertas: 0, atrasada: false, sem_registro: false, alerta: null, lat: null, lng: null,
       codigo_imovel: c.codigo_cliente, cancelada: { motivo: c.motivo, por_tipo: c.por_tipo, em: c.em },
     } as LinhaV));
+}
+
+/** Saída e revistoria: marca na linha se o PDF/base já está no agendamento. Se a leitura falhar, a lista segue sem o selo. */
+async function juntarBase(linhas: LinhaV[]) {
+  const quer = linhas.filter((l) => l.agenda_id && /^(SAIDA|REVISTORIA)$/.test(String(l.tipo ?? '').toUpperCase()));
+  if (!quer.length) return;
+  const ids = [...new Set(quer.map((l) => l.agenda_id as string))];
+  const r = await sb().rpc('rv_agenda_base_info', { p_ids: ids });
+  if (r.error || !Array.isArray(r.data)) return;
+  const por = new Map((r.data as { agenda_id: string; tem_origem: boolean; tem_pdf: boolean; tem_zip: boolean }[]).map((x) => [x.agenda_id, x]));
+  for (const l of quer) {
+    const x = por.get(l.agenda_id as string);
+    if (x) l.base = { pdf: x.tem_pdf, origem: x.tem_origem, zip: x.tem_zip };
+  }
 }

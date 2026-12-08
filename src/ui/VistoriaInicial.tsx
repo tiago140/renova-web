@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react';
 import { sb } from '../dados/supabase';
 import type { TipoAgenda } from '../dados/tipos';
 import { Icone } from './Icone';
-import { useCarregar } from './comum';
+import { useAviso, useCarregar } from './comum';
 import { mensagemErro } from '../util';
 
 export interface OrigemSugerida {
@@ -40,6 +40,17 @@ const ROTULO_POR: Record<OrigemSugerida['por'], string> = {
 };
 
 const dataBr = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '');
+/** Abre o arquivo anexado numa aba nova (link assinado por 5 minutos). */
+async function abrirAnexo(path: string): Promise<string | null> {
+  const r = await sb().storage.from('rescisoes').createSignedUrl(path, 300);
+  if (r.error || !r.data?.signedUrl) return r.error?.message ?? 'Não foi possível abrir o arquivo.';
+  window.open(r.data.signedUrl, '_blank', 'noopener');
+  return null;
+}
+function BotaoAbrir({ path }: { path: string }) {
+  const aviso = useAviso();
+  return <button type="button" className="btn btn-p" style={{ marginLeft: 8 }} onClick={async () => { const e = await abrirAnexo(path); if (e) aviso(e, true); }}>Abrir PDF</button>;
+}
 const nomeDoArq = (path: string) => path.split('/').pop()?.replace(/^\d+-/, '') ?? 'arquivo';
 
 /** Mensagem do que falta para poder salvar (null = pode). */
@@ -174,7 +185,7 @@ export function VistoriaInicial({ tipo, imovelId, codigoContrato, origemAtual, p
               <div className="base-arq">
                 <div className="rot-campo">1. Laudo da {nome} (PDF)</div>
                 <input type="file" accept="application/pdf,.pdf" onChange={(e) => aoMudar({ modo: 'pdf', arquivo: e.target.files?.[0] ?? null, zip })} />
-                {!arquivo && pdfAtual && <p className="suave pequeno" style={{ margin: 0 }}>Já anexado: <b>{nomeDoArq(pdfAtual)}</b>. Escolha outro só para trocar.</p>}
+                {!arquivo && pdfAtual && <p className="suave pequeno" style={{ margin: 0 }}>Já anexado: <b>{nomeDoArq(pdfAtual)}</b>.<BotaoAbrir path={pdfAtual} /> Escolha outro só para trocar.</p>}
                 <p className="suave pequeno" style={{ margin: 0 }}>Ao salvar, a Nova lê o PDF e o app recebe a {rev ? 'revistoria' : 'saída'} montada.</p>
               </div>
               {gestor && !rev && (

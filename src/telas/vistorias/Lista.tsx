@@ -82,6 +82,16 @@ export function SegVisao({ visao, aoVisao }: { visao: VisaoLista; aoVisao: (v: V
   );
 }
 
+/** Saída/revistoria ainda não feita: mostra se a base (PDF da entrada ou nossa vistoria) já está no agendamento. */
+function SeloBase({ l }: { l: LinhaV }) {
+  if (!l.base || l.cancelada || (l.etapa !== 'agendada' && l.etapa !== 'campo')) return null;
+  const rev = /^REVISTORIA$/i.test(String(l.tipo ?? ''));
+  const nome = rev ? 'saída' : 'entrada';
+  if (l.base.origem) return <span className="selo selo-verde" title={`A nossa vistoria de ${nome} está ligada como base.`}>Base ligada</span>;
+  if (l.base.pdf) return <Link className="selo selo-verde" to={`/agenda/${encodeURIComponent(l.agenda_id!)}`} title={`PDF da ${nome} anexado. Clique para abrir o agendamento e ver o PDF.`}>PDF da {nome} anexado</Link>;
+  return <Link className="selo selo-vermelho" to={`/agenda/${encodeURIComponent(l.agenda_id!)}`} title={`Falta a vistoria base: abra o agendamento e anexe o PDF da ${nome}.`}>Falta o PDF</Link>;
+}
+
 function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; aoLiberar: (l: LinhaV) => void; liberando: boolean }) {
   const navegar = useNavigate();
   const fotos = textoFotos(l);
@@ -102,6 +112,7 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
             {l.etapa === 'contestacao' ? <Icone nome="contestacao" tam={12} /> : <i style={{ background: corEtapaV(l.etapa) }} aria-hidden="true" />}
             {rotuloEtapa(l.etapa, imob)}
           </span>
+          {!imob && <SeloBase l={l} />}
           {!imob && l.desde && l.etapa !== 'agendada' && <span className={`vt-tempo${l.atrasada ? ' atraso' : ''}`} title="Tempo nesta etapa">{l.atrasada && '⚠ '}{haQuanto(l.desde)} nesta etapa</span>}
           {!imob && l.alerta && <span className={`selo ${l.alerta === 'prontas' ? 'selo-verde' : l.alerta === 'parada_app' ? 'selo-vermelho' : 'selo-aviso'}`}>{ROTULO_ALERTA[l.alerta]}</span>}
         </div>
