@@ -147,7 +147,7 @@ function TodasVistorias() {
     <ProvedorBalao>
       <div className="vt">
         <Topo titulo="Vistorias" sub={sub}>
-          {conta.gestor && !simples && pdfsPortal && <button className="btn" onClick={() => irNoPortal('vpdfs')}><Icone nome="imprimir" tam={16} />PDFs das rescisões</button>}
+          {conta.gestor && !simples && pdfsPortal && <button className="btn" onClick={() => irNoPortal('vpdfs')}><Icone nome="imprimir" tam={16} />Arquivo de PDFs</button>}
           {conta.gestor && !simples && <Link className="btn" to="/vistorias/importar-guess"><Icone nome="foto" tam={16} />Importar entrada da Guess</Link>}
           {conta.gestor && !simples && <Link className="btn" to="/vistorias/testar-laudo"><Icone nome="vistoria" tam={16} />Testar leitura de laudo</Link>}
           <Link className="btn btn-primario" to="/agenda/novo"><Icone nome="mais_" tam={16} />{imob ? 'Agendar vistoria' : 'Nova vistoria'}</Link>
