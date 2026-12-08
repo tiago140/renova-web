@@ -371,3 +371,10 @@
 .vt-perf { font-weight: 600; }
 .vt-perf.ok { color: var(--ok-c, #137a45); }
 .vt-perf.atraso { color: var(--bad, #b42318); }
+
+/* Seletor de vistoriador na lista: um clique escolhe e já atribui */
+.vt-sel { display: inline-flex; align-items: center; gap: 6px; }
+.vt-sel select { font: inherit; color: inherit; background: transparent; border: 1px dashed var(--line, #c9cfdb); border-radius: 6px; padding: 2px 4px; max-width: 170px; cursor: pointer; }
+.vt-sel.sem select { color: var(--bad); border-color: var(--bad); }
+.vt-sel select:hover:not(:disabled) { background: var(--bg-soft, #f4f6fa); }
+.vt-sel select:disabled { opacity: .6; cursor: progress; }

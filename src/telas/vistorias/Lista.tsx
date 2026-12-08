@@ -10,6 +10,7 @@ import { corDoTipo, corTipo, diaLongo, hojeIso, rotuloTipo, somarDias } from '..
 import { BotaoReenviar } from '../VistoriaDoApp';
 import { iniciais, nomeImob, nomeLugar } from './rotulos';
 import { QuemLiberou, TempoLiberacao } from './QuemLiberou';
+import { SeletorVistoriador, podeAtribuir } from './SeletorVistoriador';
 
 const H = 3600000;
 export function haQuanto(iso: string | null): string {
@@ -111,7 +112,9 @@ function Linha({ l, imob, aoLiberar, liberando }: { l: LinhaV; imob: boolean; ao
         {imob && <CicloImob l={l} />}
         <div className="vt-item-l3">
           {!imob && <span><Icone nome="predio" tam={14} />{nomeImob(l.imobiliaria)}</span>}
-          <span title={l.vistoriador_email ?? ''}><span className={`vt-av${l.vistoriador ? '' : ' sem'}`} aria-hidden="true">{l.vistoriador ? iniciais(l.vistoriador) : '?'}</span>{l.vistoriador ?? 'Sem vistoriador'}</span>
+          {!imob && podeAtribuir(l)
+            ? <SeletorVistoriador l={l} />
+            : <span title={l.vistoriador_email ?? ''}><span className={`vt-av${l.vistoriador ? '' : ' sem'}`} aria-hidden="true">{l.vistoriador ? iniciais(l.vistoriador) : '?'}</span>{l.vistoriador ?? 'Sem vistoriador'}</span>}
           <span><Icone nome="agenda" tam={14} />{l.data ? `${diaLongo(diaDe(l.data)).replace(/^(\w+)-feira/, '$1')} · ${horaDe(l.data)}` : '—'}</span>
           {fotos.t && <span className={fotos.pend ? 'vt-pend' : ''} title={fotos.dica}><Icone nome="foto" tam={14} />{fotos.t}</span>}
           {!imob && l.liberada_em && (l.etapa === 'liberada' || l.etapa === 'contestacao') ? <><QuemLiberou l={l} /><TempoLiberacao l={l} /></> : null}

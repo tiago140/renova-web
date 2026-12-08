@@ -18,6 +18,7 @@ import { rotuloEtapa, type EtapaV, type LinhaV, type PainelV } from '../../dados
 import { chaveTipo, corDoTipo, corTipo, diaLongo, hojeIso, HORARIOS, mensagemErro, rotuloTipo, somarDias, urlDoLink } from '../../util';
 import { SegVisao, destinoLinha, haQuanto, imobPodeEditar, textoFotos, type VisaoLista } from './Lista';
 import { iniciais, nomeImob, nomeLugar } from './rotulos';
+import { SeletorVistoriador, podeAtribuir } from './SeletorVistoriador';
 import { QuemLiberou, TempoLiberacao } from './QuemLiberou';
 import { baixarXlsx } from '../../dados/xlsx';
 import { DEMO } from '../../config';
@@ -494,9 +495,11 @@ function Linha({ l, imob, aoLiberar, liberando, partes }: { l: LinhaV; imob: boo
       </td>
       <td className="vtt-c-quem" data-rot={imob ? 'Vistoriador' : 'Imobiliária e vistoriador'}>
         {!imob && <div className="vtt-imob">{nomeImob(l.imobiliaria)}</div>}
-        <div className={`vtt-vist${l.vistoriador ? '' : ' sem'}`} title={l.vistoriador_email ?? ''}>
-          <span className="vtt-av" aria-hidden="true">{l.vistoriador ? iniciais(l.vistoriador) : '?'}</span>{l.vistoriador ?? (imob ? 'A definir' : 'Sem vistoriador')}
-        </div>
+        {!imob && podeAtribuir(l)
+          ? <div className="vtt-vist"><SeletorVistoriador l={l} /></div>
+          : <div className={`vtt-vist${l.vistoriador ? '' : ' sem'}`} title={l.vistoriador_email ?? ''}>
+            <span className="vtt-av" aria-hidden="true">{l.vistoriador ? iniciais(l.vistoriador) : '?'}</span>{l.vistoriador ?? (imob ? 'A definir' : 'Sem vistoriador')}
+          </div>}
       </td>
       <td className="vtt-c-quando" data-rot="Quando">
         <div className="vtt-ag">{agendada ? <>{diaCurto(agendada)} <b>{hora(agendada)}</b></> : <span className="suave">Sem agendamento</span>}</div>

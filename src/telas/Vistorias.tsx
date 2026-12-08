@@ -6,6 +6,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useConta } from '../conta';
 import { dados } from '../dados';
 import { carregarPainel, liberarLinha, rotuloEtapa, ETAPAS_IMOB, ETAPAS_V, ROTULO_ALERTA, type LinhaV } from '../dados/painelVistorias';
+import { EVENTO_ATRIBUIDO } from './vistorias/SeletorVistoriador';
 import { Topo } from '../ui/Layout';
 import { AbasMinhasVistorias } from '../ui/AbasMinhasVistorias';
 import { irNoPortal, usePodeNoPortal } from '../ui/portal';
@@ -66,6 +67,10 @@ function TodasVistorias() {
   const { dados: p, erro, carregando, recarregar } = useCarregar(
     () => carregarPainel(de, ate, filtros, conta.escopo, conta.imob?.nome ?? null), [chave], [chave], { aoVivo: 30000 });
   const membros = useCarregar(() => (conta.gestor ? dados.membros() : Promise.resolve([])), [conta.gestor]);
+  useEffect(() => {
+    window.addEventListener(EVENTO_ATRIBUIDO, recarregar);
+    return () => window.removeEventListener(EVENTO_ATRIBUIDO, recarregar);
+  }, [recarregar]);
   const imobs = useCarregar(() => (conta.gestor ? dados.imobiliarias() : Promise.resolve([])), [conta.gestor]);
   const [liberando, setLiberando] = useState<string | null>(null);
   // Gráficos (visão geral) e filtros extras recolhidos: a lista aparece já na primeira tela (Tiago, 03/11/2026).
