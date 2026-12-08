@@ -372,9 +372,20 @@
 .vt-perf.ok { color: var(--ok-c, #137a45); }
 .vt-perf.atraso { color: var(--bad, #b42318); }
 
-/* Seletor de vistoriador na lista: um clique escolhe e já atribui */
-.vt-sel { display: inline-flex; align-items: center; gap: 6px; }
-.vt-sel select { font: inherit; color: inherit; background: transparent; border: 1px dashed var(--line, #c9cfdb); border-radius: 6px; padding: 2px 4px; max-width: 170px; cursor: pointer; }
-.vt-sel.sem select { color: var(--bad); border-color: var(--bad); }
-.vt-sel select:hover:not(:disabled) { background: var(--bg-soft, #f4f6fa); }
-.vt-sel select:disabled { opacity: .6; cursor: progress; }
+/* Seletor de vistoriador na lista: menu próprio, abre devagar e só aceita clique depois de um instante */
+.vt-sel { display: inline-flex; align-items: center; gap: 6px; position: relative; }
+.vt-sel-bt { font: inherit; color: inherit; background: transparent; border: 1px dashed var(--line, #c9cfdb); border-radius: 6px; padding: 3px 8px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; max-width: 190px; transition: background .25s ease, border-color .25s ease; }
+.vt-sel-bt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vt-sel-bt i { font-style: normal; font-size: 11px; opacity: .7; }
+.vt-sel.sem .vt-sel-bt { color: var(--bad); border-color: var(--bad); }
+.vt-sel-bt:hover:not(:disabled) { background: var(--bg-soft, #f4f6fa); }
+.vt-sel-bt:disabled { opacity: .6; cursor: progress; }
+.vt-sel-menu { position: fixed; z-index: 60; width: 220px; max-height: 280px; overflow-y: auto; background: #fff; border: 1px solid var(--line, #d7dce6); border-radius: 10px; box-shadow: 0 10px 28px rgba(15, 31, 54, .18); padding: 4px; opacity: 0; transform: translateY(-6px); animation: vt-sel-entra .32s ease forwards; }
+.vt-sel-menu.sobe { transform: translateY(6px); }
+.vt-sel-op { display: block; width: 100%; text-align: left; font: inherit; color: #1f2a3a; background: transparent; border: 0; border-radius: 7px; padding: 8px 10px; cursor: default; transition: background .15s ease; }
+.vt-sel-menu.pronto .vt-sel-op { cursor: pointer; }
+.vt-sel-menu.pronto .vt-sel-op:hover { background: var(--bg-soft, #eef3fc); }
+.vt-sel-op.atual { font-weight: 700; }
+.vt-sel-op.nenhum { color: var(--bad); }
+@keyframes vt-sel-entra { to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .vt-sel-menu { animation-duration: .01s; } }
