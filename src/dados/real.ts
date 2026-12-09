@@ -743,6 +743,9 @@ export const real: Dados = {
   async salvarAmbientePainel(vistoriaId, ambiente) {
     return ok(await sb().rpc('rv_ambiente_painel_salvar', { p_vistoria: vistoriaId, p_ambiente: ambiente }) as R<{ id: string }>, 'gravar o ambiente');
   },
+  async renomearAmbiente(vistoriaId, ambienteId, nome) {
+    ok(await sb().rpc('rv_renomear_ambiente', { p_vistoria: vistoriaId, p_ambiente: ambienteId, p_nome: nome }), 'mudar o nome do ambiente');
+  },
   async excluirAmbientePainel(vistoriaId, ambienteId) {
     ok(await sb().rpc('rv_ambiente_painel_excluir', { p_vistoria: vistoriaId, p_id: ambienteId }), 'excluir o ambiente');
   },

@@ -176,6 +176,8 @@ export interface Dados {
   criarVistoriaWeb(agendaId: string): Promise<{ id: string; nova: boolean }>;
   /** Cria ou altera um ambiente pelo painel (itens e texto); devolve o id — só a equipe Renova. */
   salvarAmbientePainel(vistoriaId: string, ambiente: DadosAmbientePainel): Promise<{ id: string }>;
+  /** Muda o nome de um ambiente que veio do app (laudo, PDF, web e links passam a mostrar o novo nome) — só a equipe Renova. */
+  renomearAmbiente(vistoriaId: string, ambienteId: string, nome: string): Promise<void>;
   /** Exclui um ambiente criado pelo painel, com as fotos incluídas nele. */
   excluirAmbientePainel(vistoriaId: string, ambienteId: string): Promise<void>;
   corrigirTexto(c: { vistoria_id: string; item_id: string; ambiente: string; item: string; texto_original: string; texto_corrigido: string }): Promise<void>;

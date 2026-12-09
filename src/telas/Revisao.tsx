@@ -541,6 +541,45 @@ function NovoAmbientePainel({ vistoriaId, aoSalvar }: { vistoriaId: string; aoSa
 
 const NOME_TELHADO = 'Telhado · imagens de drone';
 
+/** Muda só o nome de um ambiente que veio do app (ex.: Área gourmet → Área de piscina). */
+function ModalRenomearAmbiente({ vistoriaId, ambiente, aoFechar, aoSalvar }: { vistoriaId: string; ambiente: AmbienteLaudo; aoFechar: () => void; aoSalvar: () => void }) {
+  const aviso = useAviso();
+  const [nome, setNome] = useState(semMarca(ambiente.nome));
+  const [salvando, setSalvando] = useState(false);
+  const mudou = nome.trim() !== semMarca(ambiente.nome).trim();
+  async function salvar() {
+    setSalvando(true);
+    try {
+      await dados.renomearAmbiente(vistoriaId, ambiente.id, nome.trim());
+      aviso('Nome do ambiente alterado.');
+      aoSalvar();
+    } catch (e) {
+      aviso(mensagemErro(e), true);
+    } finally {
+      setSalvando(false);
+    }
+  }
+  return (
+    <Modal titulo={`Renomear ${ambiente.nome}`} aoFechar={aoFechar} sujo={mudou}
+      rodape={(
+        <>
+          <span className="cresce" />
+          <button className="btn" onClick={aoFechar}>Cancelar</button>
+          <button className="btn btn-marinho" disabled={salvando || nome.trim().length < 2 || !mudou} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar'}</button>
+        </>
+      )}>
+      <div className="pilha" style={{ gap: 12 }}>
+        <label className="campo">
+          <span>Nome do ambiente *</span>
+          <input className="entrada" maxLength={80} autoFocus value={nome} placeholder="ex.: Área de piscina" onChange={(e) => setNome(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && mudou && nome.trim().length >= 2 && !salvando) void salvar(); }} />
+        </label>
+        <div className="suave pequeno">O novo nome vale para o laudo, o PDF, a versão web e os links, inclusive nas fotos do ambiente. Os itens e os textos continuam como estão.</div>
+      </div>
+    </Modal>
+  );
+}
+
 function ModalAmbientePainel({ vistoriaId, ambiente, aoFechar, aoSalvar }: { vistoriaId: string; ambiente?: AmbienteLaudo; aoFechar: () => void; aoSalvar: () => void }) {
   const aviso = useAviso();
   const soImob = !useConta().gestor; // imobiliária: só mexe nos itens que ela incluiu
@@ -966,6 +1005,7 @@ function Ambiente({ a, rc, urls, saida, recarregar, abrir }: { a: AmbienteLaudo;
   const podeImob = imobPodeIncluir(conta, rc);
   const [refazer, setRefazer] = useState(false);
   const [editar, setEditar] = useState(false);
+  const [renomear, setRenomear] = useState(false);
   const aviso = useAviso();
   const podeExcluir = usePodeExcluirLaudo();
   async function excluirDoApp() {
@@ -1006,11 +1046,13 @@ function Ambiente({ a, rc, urls, saida, recarregar, abrir }: { a: AmbienteLaudo;
           </>
         )}
         {(conta.gestor || podeImob) && !a.painel && <button className="btn btn-p so-desk" onClick={() => setEditar(true)} title="Incluir itens neste ambiente pelo painel (ou mudar os que foram incluídos)">+ Item</button>}
+        {conta.gestor && !a.painel && <button className="btn btn-p so-desk" onClick={() => setRenomear(true)} title="Mudar o nome deste ambiente (ex.: Área gourmet → Área de piscina)"><Icone nome="lapis" tam={15} />Renomear</button>}
         {conta.gestor && !a.painel && <button className="btn btn-p so-desk" onClick={() => setRefazer(true)}><Icone nome="refazer" tam={16} />Refazer ambiente</button>}
         {podeExcluir && !a.painel && <button className="btn btn-p btn-perigo" onClick={() => void excluirDoApp()} title="Excluir este ambiente inteiro do laudo (dá para restaurar)"><Icone nome="lixo" tam={15} /></button>}
         {/* celular: o índice lateral e o botão acima somem — ficam neste menu */}
         <MenuMais className="so-cel" rotulo={`Ações do ambiente ${a.nome}`} itens={[
           ...((conta.gestor || podeImob) && !a.painel ? [{ rotulo: 'Incluir item', ic: 'lapis' as const, ao: () => setEditar(true) }] : []),
+          ...(conta.gestor && !a.painel ? [{ rotulo: 'Renomear ambiente', ic: 'lapis' as const, ao: () => setRenomear(true) }] : []),
           ...(conta.gestor ? [{ rotulo: 'Refazer ambiente', ic: 'refazer' as const, ao: () => setRefazer(true) }] : []),
           ...(podeExcluir && !a.painel ? [{ rotulo: 'Excluir ambiente do laudo', ic: 'lixo' as const, ao: () => void excluirDoApp() }] : []),
           ...(rc.laudo.ambientes.length > 1 ? [{ rotulo: 'Ir para o ambiente', titulo: true }] : []),
@@ -1028,6 +1070,7 @@ function Ambiente({ a, rc, urls, saida, recarregar, abrir }: { a: AmbienteLaudo;
       )}
       {a.itens.map((i) => <Item key={i.id} i={i} a={a} rc={rc} urls={urls} recarregar={recarregar} abrir={abrir} />)}
       {editar && <ModalAmbientePainel vistoriaId={rc.resumo.id} ambiente={a} aoFechar={() => setEditar(false)} aoSalvar={() => { setEditar(false); recarregar(); }} />}
+      {renomear && <ModalRenomearAmbiente vistoriaId={rc.resumo.id} ambiente={a} aoFechar={() => setRenomear(false)} aoSalvar={() => { setRenomear(false); recarregar(); }} />}
       {refazer && <ModalRefazer vistoriaId={rc.resumo.id} ambienteId={a.id} itemId={null} titulo={`Refazer o ambiente ${a.nome}`} aoFechar={() => setRefazer(false)} aoSalvar={() => { setRefazer(false); recarregar(); }} />}
     </section>
   );
