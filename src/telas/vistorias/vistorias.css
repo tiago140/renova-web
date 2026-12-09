@@ -217,7 +217,12 @@
 .vtt-obs { display: flex; gap: 5px; align-items: flex-start; margin-top: 5px; font-size: 12px; color: #6b5a2e; background: #faf5e8;
   border-radius: 6px; padding: 3px 7px; width: fit-content; max-width: 100%; }
 .vtt-obs svg { flex: none; margin-top: 2px; }
-.vtt-c-quem { width: 196px; }
+.vtt-c-quem { width: 236px; }
+/* o seletor "Sem vistoriador" não pode passar da coluna e encostar no "Quando" (Tiago 09/12/2026) */
+.vtt-c-quem .vtt-vist { min-width: 0; }
+.vtt-c-quem .vt-sel { min-width: 0; max-width: calc(100% - 30px); }
+.vtt-c-quem .vt-sel-bt { min-width: 0; max-width: 100%; }
+.vtt tbody td.vtt-c-quando, .vtt thead th.vtt-c-quando { padding-left: 22px; }
 .vtt-imob { font-weight: 600; color: var(--ink); margin-bottom: 4px; }
 .vtt-vist { display: flex; align-items: center; gap: 7px; color: #3b3a37; }
 .vtt-vist.sem { color: var(--bad); }
@@ -241,7 +246,7 @@
 .vtt-c-acao > div { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
 
 /* telas médias: colunas mais estreitas e sem a linha "Atualizada há…" */
-@media (max-width: 1380px) { .vtt-c-vist { width: 214px; } .vtt-c-quem { width: 165px; } .vtt-c-quando { width: 140px; } .vtt-c-and { width: 150px; }
+@media (max-width: 1380px) { .vtt-c-vist { width: 214px; } .vtt-c-quem { width: 200px; } .vtt-c-quando { width: 146px; } .vtt-c-and { width: 150px; }
   .vtt-c-acao { width: 140px; } .vtt-sub.mini { display: none; } .vtt tbody td, .vtt thead th { padding-left: 10px; padding-right: 10px; } }
 
 /* celular: cada linha vira um cartão */
