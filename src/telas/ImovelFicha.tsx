@@ -37,7 +37,7 @@ export default function ImovelFicha() {
           <section className="card pilha">
             <div className="linha-entre">
               <h2>Dados do imóvel</h2>
-              {conta.gestor && !editar && <button className="btn btn-p" onClick={() => setEditar(true)}><Icone nome="lapis" tam={16} />Editar</button>}
+              {(conta.gestor || (conta.escopo.imobId && i.imob_id === conta.escopo.imobId)) && !editar && <button className="btn btn-p" onClick={() => setEditar(true)}><Icone nome="lapis" tam={16} />Editar</button>}
             </div>
             {editar ? (
               <FormImovel inicial={i} aoCancelar={() => setEditar(false)} aoSalvar={() => { setEditar(false); im.recarregar(); }} />

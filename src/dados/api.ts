@@ -147,7 +147,7 @@ export interface Dados {
   // Imóveis (rv_imoveis) e locações
   buscarImoveis(texto: string, escopo?: Escopo): Promise<Imovel[]>;
   imovel(id: string): Promise<Imovel | null>;
-  salvarImovel(i: Partial<Imovel> & { logradouro: string }): Promise<Imovel>;
+  salvarImovel(i: Partial<Imovel> & { logradouro: string }, escopo?: Escopo): Promise<Imovel>;
   locacoes(imovelId: string): Promise<Locacao[]>;
   locacao(id: string): Promise<Locacao | null>;
   salvarLocacao(l: Partial<Locacao> & { imovel_id: string }): Promise<Locacao>;

@@ -1,5 +1,6 @@
 // Escolher imóvel do cadastro único (busca por endereço/CEP) ou cadastrar um novo.
 import { useEffect, useState } from 'react';
+import { useConta } from '../conta';
 import { dados } from '../dados';
 import type { Escopo } from '../dados/api';
 import type { Imobiliaria, Imovel, Mobilia } from '../dados/tipos';
@@ -133,6 +134,7 @@ function valoresDaBusca(b: string): Partial<Imovel> {
 export function FormImovel({ inicial, aoSalvar, textoSalvar = 'Salvar', aoCancelar, salvarLocal }: {
   inicial?: Partial<Imovel>; aoSalvar: (i: Imovel) => void; textoSalvar?: string; aoCancelar?: () => void; salvarLocal?: boolean;
 }) {
+  const conta = useConta();
   const [v, setV] = useState<Partial<Imovel>>({ ...inicial }); // nada pré-marcado: tipo, mobília e planejados são escolhidos por quem cadastra
   const [erro, setErro] = useState('');
   const [buscandoCep, setBuscandoCep] = useState(false);
@@ -164,7 +166,7 @@ export function FormImovel({ inicial, aoSalvar, textoSalvar = 'Salvar', aoCancel
     if (salvarLocal) return aoSalvar({ id: '', ...v } as Imovel);
     setSalvando(true);
     try {
-      aoSalvar(await dados.salvarImovel({ ...v, logradouro: v.logradouro! }));
+      aoSalvar(await dados.salvarImovel({ ...v, logradouro: v.logradouro! }, conta.escopo));
     } catch (e) {
       setErro(mensagemErro(e));
     } finally {
@@ -177,7 +179,7 @@ export function FormImovel({ inicial, aoSalvar, textoSalvar = 'Salvar', aoCancel
       {/* Código na imobiliária em cima (Tiago, 27/11/2026); igual para a Renova e para a imobiliária. */}
       <div className="grade-form" style={salvarLocal ? { gridTemplateColumns: 'minmax(0, 260px)' } : undefined}>
         <label className="campo"><span>Código na imobiliária</span><input value={v.codigo_imobiliaria ?? ''} onChange={(e) => muda('codigo_imobiliaria', e.target.value.toUpperCase())} placeholder="Ex.: CA0028" maxLength={30} /></label>
-        {!salvarLocal && (
+        {!salvarLocal && conta.gestor && (
           <label className="campo" style={{ gridColumn: 'span 2' }}>
             <span>Imobiliária</span>
             <select value={v.imob_id ?? ''} onChange={(e) => muda('imob_id', e.target.value || null)}>

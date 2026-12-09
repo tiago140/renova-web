@@ -486,10 +486,14 @@ export const real: Dados = {
         : sb().rpc('rv_imob_vistorias', { p_imob_id: escopo!.imobId, busca: t, limite: 20 })
       ).then((r) => lista(r as R<LinhaRvVistoria[]>, 'buscar vistorias').map(deRvVistoria)),
       real.buscarImoveis(t, escopo).catch(() => [] as Imovel[]),
+      // A agenda da imobiliária é pesquisada no banco (a janela de 92 dias da rv_imob_agenda não serve para busca).
+      // Se a agenda falhar, a busca segue com o resto (vistorias, imóveis, rescisões) em vez de dar erro.
       termo
-        ? (gestor ? sb().rpc('rv_agenda', { de: dia(-400), ate: dia(120) }) : sb().rpc('rv_imob_agenda', { p_imob_id: escopo!.imobId, de: dia(-400), ate: dia(120) }))
-          .or(filtroAgenda).order('dia', { ascending: false }).limit(30)
-          .then((r) => lista(r as R<Agendamento[]>, 'buscar na agenda'), () => [] as Agendamento[])
+        ? Promise.resolve(gestor
+          ? sb().rpc('rv_agenda', { de: dia(-400), ate: dia(120) }).or(filtroAgenda).order('dia', { ascending: false }).limit(30)
+          : sb().rpc('rv_imob_agenda_busca', { p_imob_id: escopo!.imobId, busca: t, limite: 30 }))
+          .then((r) => lista(r as R<Agendamento[]>, 'buscar na agenda'))
+          .catch(() => [] as Agendamento[])
         : Promise.resolve([] as Agendamento[]),
       termo || num != null
         ? sb().rpc('rv_listar_rescisoes', {}).or(filtroResc).limit(20)
@@ -523,14 +527,17 @@ export const real: Dados = {
   async imovel(id) {
     return ok(await sb().from('rv_imoveis').select('*').eq('id', id).maybeSingle(), 'ler o imóvel') as Imovel | null;
   },
-  async salvarImovel(i) {
+  async salvarImovel(i, escopo) {
     const dados = {
       id: i.id ?? null, cep: soDigitos(i.cep) || null, logradouro: i.logradouro.trim(), numero: i.numero?.trim() ?? '',
       complemento: i.complemento?.trim() ?? '', bairro: i.bairro?.trim() ?? '', cidade: i.cidade?.trim() ?? '',
       uf: i.uf?.trim().toUpperCase() ?? '', tipo: i.tipo || null, m2: i.m2 ?? null, mobilia: i.mobilia ?? null,
       planejados: i.planejados ?? null, imob_id: i.imob_id ?? null, codigo_imobiliaria: i.codigo_imobiliaria?.trim() || null, obs: i.obs?.trim() ?? '',
     };
-    const id = ok(await sb().rpc('rv_upsert_imovel', { dados }), 'salvar o imóvel') as string;
+    // imobiliária: corrige só o imóvel dela (rv_imob_imovel_editar); equipe Renova: rv_upsert_imovel
+    const id = ok(escopo?.imobId
+      ? await sb().rpc('rv_imob_imovel_editar', { p_imob: escopo.imobId, p_dados: dados })
+      : await sb().rpc('rv_upsert_imovel', { dados }), 'salvar o imóvel') as string;
     const im = await real.imovel(id);
     if (!im) throw new ErroDados('Imóvel salvo, mas não foi possível abrir de novo.');
     return im;
