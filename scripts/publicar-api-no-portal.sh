@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
 # Copia a função do laudo (painel/api/laudo_pdf.py + api/_laudo/) e painel/requirements.txt para o portal Gestão Renova
-# (plataforma-escolar/gestao/, raiz do projeto Vercel "plataforma-escolar-gestao"), que a serve em
+# (Painel-Renova_2027/gestao/, raiz do projeto Vercel "plataforma-escolar-gestao"), que a serve em
 # https://portal.renovavistoria.com.br/api/laudo_pdf — mesmo domínio do painel (/painel/), sem CORS.
 # Garante também a entrada "functions" de api/laudo_pdf.py em gestao/vercel.json (o resto do arquivo fica como está).
 #
-# Uso:  painel/scripts/publicar-api-no-portal.sh [caminho/do/plataforma-escolar]
+# Uso:  painel/scripts/publicar-api-no-portal.sh [caminho/do/Painel-Renova_2027]
 # Antes: tools/sync_laudo_vercel.sh (se mudou o gerador em tools/). Depois: commit + push no repositório do portal.
 # Variáveis na Vercel (só nomes): SUPABASE_URL, SUPABASE_ANON_KEY, LAUDO_SEGREDO — nunca a service role.
 set -euo pipefail
 
 PAINEL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PORTAL_DIR="${1:-${PORTAL_DIR:-/home/user/plataforma-escolar}}"
+PORTAL_DIR="${1:-${PORTAL_DIR:-}}"
+if [ -z "$PORTAL_DIR" ]; then
+  for d in /home/user/painel-renova_2027 /home/user/Painel-Renova_2027 /home/user/plataforma-escolar; do
+    [ -d "$d/gestao" ] && PORTAL_DIR="$d" && break
+  done
+fi
 GESTAO="$PORTAL_DIR/gestao"
 
 [ -d "$GESTAO" ] || { echo "Portal não encontrado em $PORTAL_DIR (esperado gestao/)." >&2; exit 1; }

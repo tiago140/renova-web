@@ -1,16 +1,21 @@
 #!/usr/bin/env bash
 # Gera o Painel de vistorias para ser servido dentro do portal Gestão Renova
 # (https://portal.renovavistoria.com.br/painel/) e copia o resultado para
-# plataforma-escolar/gestao/painel/. Depois é só commitar no repositório do portal.
+# Painel-Renova_2027/gestao/painel/. Depois é só commitar no repositório do portal.
 #
-# Uso:  painel/scripts/publicar-no-portal.sh [caminho/do/plataforma-escolar]
+# Uso:  painel/scripts/publicar-no-portal.sh [caminho/do/Painel-Renova_2027]
 #
 # URL e chave "anon" PÚBLICAS do Supabase (mesmo projeto do portal; role=anon, a mesma usada no .env local);
 # quem pode ver o quê é decidido pelas regras do banco.
 set -euo pipefail
 
 PAINEL_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PORTAL_DIR="${1:-${PORTAL_DIR:-/home/user/plataforma-escolar}}"
+PORTAL_DIR="${1:-${PORTAL_DIR:-}}"
+if [ -z "$PORTAL_DIR" ]; then
+  for d in /home/user/painel-renova_2027 /home/user/Painel-Renova_2027 /home/user/plataforma-escolar; do
+    [ -d "$d/gestao" ] && PORTAL_DIR="$d" && break
+  done
+fi
 DESTINO="$PORTAL_DIR/gestao/painel"
 
 [ -d "$PORTAL_DIR/gestao" ] || { echo "Portal não encontrado em $PORTAL_DIR (esperado gestao/)." >&2; exit 1; }
